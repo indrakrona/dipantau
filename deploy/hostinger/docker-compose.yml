@@ -37,11 +37,17 @@ services:
       - data:/app/data
     labels:
       traefik.enable: "true"
-      traefik.http.routers.uptime.rule: Host(`${DOMAIN}`) || Host(`www.${DOMAIN}`) || Host(`${ALT_DOMAIN:-dipantau.31-97-67-61.sslip.io}`)
-      traefik.http.routers.uptime.entrypoints: websecure
-      traefik.http.routers.uptime.tls.certresolver: letsencrypt
-      traefik.http.routers.uptime.service: uptime
-      traefik.http.services.uptime.loadbalancer.server.port: "8080"
+      # Main domain (apex + www); certificate issued once DNS points here.
+      traefik.http.routers.dipantau.rule: Host(`${DOMAIN}`) || Host(`www.${DOMAIN}`)
+      traefik.http.routers.dipantau.entrypoints: websecure
+      traefik.http.routers.dipantau.tls.certresolver: letsencrypt
+      traefik.http.routers.dipantau.service: dipantau
+      # Fallback address with its own certificate, so it keeps working regardless.
+      traefik.http.routers.dipantau-alt.rule: Host(`${ALT_DOMAIN:-dipantau.31-97-67-61.sslip.io}`)
+      traefik.http.routers.dipantau-alt.entrypoints: websecure
+      traefik.http.routers.dipantau-alt.tls.certresolver: letsencrypt
+      traefik.http.routers.dipantau-alt.service: dipantau
+      traefik.http.services.dipantau.loadbalancer.server.port: "8080"
 
 volumes:
   data:
