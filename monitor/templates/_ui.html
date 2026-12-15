@@ -1,17 +1,12 @@
-{# Logo mark: an open eye ("dipantau" = being watched) with a live green pupil. #}
+{# Logo mark: pulse line on a dark tile. #}
 {% macro logo(dark=false, size=30) -%}
-<svg width="{{ size }}" height="{{ size }}" viewBox="0 0 32 32" aria-hidden="true" class="mark">
-  <rect width="32" height="32" rx="9" fill="{{ '#1C2A40' if dark else '#0E1726' }}"/>
-  <path d="M5 16c3.2-5 6.9-7.4 11-7.4s7.8 2.4 11 7.4c-3.2 5-6.9 7.4-11 7.4S8.2 21 5 16z" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"/>
-  <circle cx="16" cy="16" r="3.6" fill="#3DD68C"/>
-  <circle cx="17.3" cy="14.7" r="1" fill="#0E1726"/>
-</svg>
+<svg width="{{ size }}" height="{{ size }}" viewBox="0 0 28 28" aria-hidden="true" class="mark"><rect width="28" height="28" rx="7" fill="{{ '#1C2A40' if dark else '#0E1726' }}"/><path d="M6 15h4l2-5 4 9 2-4h4" fill="none" stroke="#3DD68C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
 {%- endmacro %}
 
-{# Wordmark: "di" accent + "Pantau" + muted ".com", split from APP_NAME. #}
+{# Wordmark: "di" accent + "Pantau", taken from APP_NAME without its ".com". #}
 {% macro wordmark(name) -%}
 {%- set base, _, tld = name.partition('.') -%}
-<span class="wm">{% if base[:2]|lower == 'di' %}<span class="wm-di">{{ base[:2] }}</span>{{ base[2:] }}{% else %}{{ base }}{% endif %}{% if tld %}<span class="wm-tld">.{{ tld }}</span>{% endif %}</span>
+<span class="wm">{% if base[:2]|lower == 'di' %}<span class="wm-di">{{ base[:2] }}</span>{{ base[2:] }}{% else %}{{ base }}{% endif %}</span>
 {%- endmacro %}
 
 {% macro brand(name, dark=false) -%}

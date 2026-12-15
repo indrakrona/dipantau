@@ -69,14 +69,18 @@
 <section id="pricing" class="band">
   <div class="wrap section">
     <div class="section-head"><h2>{{ tr('price_h') }}</h2><p class="lead">{{ tr('price_p') }}</p></div>
-    <div class="grid2">
-      {% for p in [('Basic', 'p_basic', false), ('Business', 'p_business', true)] %}
+    <div class="grid3">
+      {% for p in [('Basic', 'p_basic', false), ('Business', 'p_business', true), ('Managed', 'p_managed', false)] %}
       <div class="card plan{{ ' hi' if p[2] }}">
         <div class="plan-top"><h3>{{ p[0] }}</h3>{% if p[2] %}<span class="badge">{{ tr('popular') }}</span>{% endif %}</div>
         <p class="muted">{{ tr(p[1] ~ '_d') }}</p>
-        <p class="price">{{ tr(p[1] ~ '_price') }}<small> {{ tr('per_month') }}</small></p>
+        <p class="price">{{ tr(p[1] ~ '_price') }}{% if p[1] != 'p_managed' %}<small> {{ tr('per_month') }}</small>{% endif %}</p>
         <ul class="ticks">{% for item in tr(p[1] ~ '_i') %}<li>{{ tick }}{{ item }}</li>{% endfor %}</ul>
-        <a class="btn{{ '' if p[2] else ' ghost' }}" href="{{ '/signup' if allow_signup else '/login' }}">{{ tr('choose') }}</a>
+        {% if p[1] == 'p_managed' %}
+          <a class="btn ghost" href="{{ 'mailto:' ~ contact_email if contact_email else ('https://wa.me/' ~ contact_whatsapp if contact_whatsapp else '/signup') }}">{{ tr('contact_us') }}</a>
+        {% else %}
+          <a class="btn{{ '' if p[2] else ' ghost' }}" href="{{ '/signup' if allow_signup else '/login' }}">{{ tr('choose') }}</a>
+        {% endif %}
       </div>
       {% endfor %}
     </div>
