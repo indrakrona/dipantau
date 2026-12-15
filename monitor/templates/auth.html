@@ -3,7 +3,7 @@
 {% block title %}{{ tr('login') if mode == 'login' else tr('signup') }} · {{ app_name }}{% endblock %}
 {% block body %}
 <main class="auth">
-  <a class="brand" href="/">{{ ui.logo() }}<span>{{ app_name }}</span></a>
+  {{ ui.brand(app_name) }}
   <div class="card">
     <h1>{{ tr('login_h', app=app_name) if mode == 'login' else tr('signup_h', app=app_name) }}</h1>
     {% if msg %}<div class="alert info" role="status">{{ msg }}</div>{% endif %}

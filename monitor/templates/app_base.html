@@ -3,7 +3,7 @@
 {% block body %}
 <div class="shell">
   <aside class="side">
-    <a class="brand" href="/">{{ ui.logo(true) }}<span>{{ app_name }}</span></a>
+    {{ ui.brand(app_name, true) }}
     <nav aria-label="Dashboard">
       <a href="/app" {% if page == 'overview' %}aria-current="page"{% endif %}>{{ tr('overview') }}</a>
       <a href="/app/incidents" {% if page == 'incidents' %}aria-current="page"{% endif %}>{{ tr('incidents') }}</a>

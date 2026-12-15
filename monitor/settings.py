@@ -13,7 +13,7 @@ def _list(name):
 
 
 # Branding: change freely, nothing else depends on it.
-APP_NAME = os.getenv("APP_NAME", "Pantau")
+APP_NAME = os.getenv("APP_NAME", "diPantau.com")
 COMPANY_NAME = os.getenv("COMPANY_NAME", "PT Krona Indonesia")
 CONTACT_EMAIL = os.getenv("CONTACT_EMAIL", "")
 CONTACT_WHATSAPP = os.getenv("CONTACT_WHATSAPP", "")
@@ -52,5 +52,5 @@ SMTP_USER = os.getenv("SMTP_USER", "")
 SMTP_PASS = os.getenv("SMTP_PASS", "")
 SMTP_FROM = os.getenv("SMTP_FROM", SMTP_USER)
 
-USER_AGENT = os.getenv("USER_AGENT", f"{APP_NAME}UptimeMonitor/0.2")
+USER_AGENT = os.getenv("USER_AGENT", "diPantauBot/1.0 (+https://dipantau.com)")
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")

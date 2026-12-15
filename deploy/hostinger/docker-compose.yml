@@ -14,7 +14,7 @@ services:
     mem_limit: 384m
     cpus: 0.75
     environment:
-      APP_NAME: ${APP_NAME:-Pantau}
+      APP_NAME: ${APP_NAME:-diPantau.com}
       COMPANY_NAME: ${COMPANY_NAME:-PT Krona Indonesia}
       CONTACT_EMAIL: ${CONTACT_EMAIL:-}
       CONTACT_WHATSAPP: ${CONTACT_WHATSAPP:-}
@@ -37,7 +37,7 @@ services:
       - data:/app/data
     labels:
       traefik.enable: "true"
-      traefik.http.routers.uptime.rule: Host(`${DOMAIN}`)
+      traefik.http.routers.uptime.rule: Host(`${DOMAIN}`) || Host(`www.${DOMAIN}`) || Host(`${ALT_DOMAIN:-dipantau.31-97-67-61.sslip.io}`)
       traefik.http.routers.uptime.entrypoints: websecure
       traefik.http.routers.uptime.tls.certresolver: letsencrypt
       traefik.http.routers.uptime.service: uptime

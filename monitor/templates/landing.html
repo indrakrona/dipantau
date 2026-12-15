@@ -5,7 +5,7 @@
 {% set tick %}<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10" fill="none" stroke="#0F7A55" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>{% endset %}
 <header class="site-head">
   <nav aria-label="Main">
-    <a class="brand" href="/">{{ ui.logo() }}<span>{{ app_name }}</span></a>
+    {{ ui.brand(app_name) }}
     <div class="links">
       <a href="#features">{{ tr('nav_features') }}</a>
       <a href="#how">{{ tr('nav_how') }}</a>
@@ -69,19 +69,14 @@
 <section id="pricing" class="band">
   <div class="wrap section">
     <div class="section-head"><h2>{{ tr('price_h') }}</h2><p class="lead">{{ tr('price_p') }}</p></div>
-    <div class="grid3">
-      {% for p in [('Starter', 'p1', false), ('Business', 'p2', true), ('Managed', 'p3', false)] %}
+    <div class="grid2">
+      {% for p in [('Basic', 'p_basic', false), ('Business', 'p_business', true)] %}
       <div class="card plan{{ ' hi' if p[2] }}">
         <div class="plan-top"><h3>{{ p[0] }}</h3>{% if p[2] %}<span class="badge">{{ tr('popular') }}</span>{% endif %}</div>
         <p class="muted">{{ tr(p[1] ~ '_d') }}</p>
-        {% if p[1] == 'p3' %}<p class="price">{{ tr('custom') }}</p>
-        {% else %}<p class="price">{{ tr('price_tbd') }}<small> {{ tr('per_month') }}</small></p>{% endif %}
+        <p class="price">{{ tr(p[1] ~ '_price') }}<small> {{ tr('per_month') }}</small></p>
         <ul class="ticks">{% for item in tr(p[1] ~ '_i') %}<li>{{ tick }}{{ item }}</li>{% endfor %}</ul>
-        {% if p[1] == 'p3' %}
-          <a class="btn ghost" href="{{ 'mailto:' ~ contact_email if contact_email else '#' }}">{{ tr('contact_us') }}</a>
-        {% else %}
-          <a class="btn{{ '' if p[2] else ' ghost' }}" href="{{ '/signup' if allow_signup else '/login' }}">{{ tr('choose') }}</a>
-        {% endif %}
+        <a class="btn{{ '' if p[2] else ' ghost' }}" href="{{ '/signup' if allow_signup else '/login' }}">{{ tr('choose') }}</a>
       </div>
       {% endfor %}
     </div>

@@ -1,4 +1,4 @@
-# Uptime monitoring platform (working name: Pantau)
+# diPantau.com — website uptime monitoring
 
 A multi-client website monitoring platform. Clients sign up, add their websites and alert contacts, and get Telegram or email alerts when a site goes down or recovers, in English or Bahasa Indonesia.
 
