@@ -1,0 +1,120 @@
+{% extends "app_base.html" %}
+{% block title %}{{ tr('overview') }} · {{ app_name }}{% endblock %}
+{% block head %}<meta http-equiv="refresh" content="60">{% endblock %}
+{% block main %}
+<div class="topbar">
+  <div class="title">
+    <h1>{{ tr('overview') }}</h1>
+    <span class="small muted">{{ user.company or user.name }} · {{ tr('updated_now') }}</span>
+  </div>
+  {{ ui.lang_switch(lang, path, tr('language')) }}
+</div>
+
+{% if msg %}<div class="alert {{ 'ok' if msg_ok else 'info' }}" role="status">{{ msg }}</div>{% endif %}
+
+{% for d in down %}
+<div class="down-banner" role="alert">
+  <span class="dot down"></span>
+  <span class="txt"><strong>{{ d.name }} {{ tr('is_down') }}</strong> · {{ d.reason }} · {{ tr('since') }} {{ d.since }} ({{ d.down_for }})</span>
+  <a href="/app/incidents">{{ tr('view_incidents') }}</a>
+</div>
+{% endfor %}
+
+{% if contacts_count == 0 %}
+<div class="alert info">{{ tr('no_contacts_warn') }} <a href="/app/contacts">{{ tr('add_contacts') }}</a></div>
+{% endif %}
+
+<div class="stats">
+  <div class="card stat"><span class="small muted">{{ tr('stat_sites') }}</span><span class="v">{{ stat_sites }}</span></div>
+  <div class="card stat"><span class="small muted">{{ tr('stat_down') }}</span><span class="v{{ ' bad' if stat_down }}">{{ stat_down }}</span></div>
+  <div class="card stat"><span class="small muted">{{ tr('stat_uptime') }}</span><span class="v">{{ stat_uptime }}</span></div>
+  <div class="card stat"><span class="small muted">{{ tr('stat_resp') }}</span><span class="v">{{ stat_resp }}</span></div>
+</div>
+
+<details class="add" {% if open_add %}open{% endif %}>
+  <summary>+ {{ tr('add_site') }} <span class="small muted">· {{ tr('sites_used', n=stat_sites, max=max_sites) }}</span></summary>
+  {% if error %}<div class="panel-body"><div class="alert err" role="alert">{{ error }}</div></div>{% endif %}
+  <form method="post" action="/app/sites">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="form-grid">
+      <div class="field"><label for="url">{{ tr('site_url') }}</label>
+        <input id="url" name="url" type="url" required placeholder="https://www.example.co.id" value="{{ values.url or '' }}"></div>
+      <div class="field"><label for="name">{{ tr('site_name') }}</label>
+        <input id="name" name="name" type="text" placeholder="{{ tr('site_name_hint') }}" value="{{ values.name or '' }}"></div>
+      <div class="field"><label for="keyword">{{ tr('site_keyword') }}</label>
+        <input id="keyword" name="keyword" type="text" value="{{ values.keyword or '' }}" aria-describedby="kw-hint">
+        <span class="hint" id="kw-hint">{{ tr('site_keyword_hint') }}</span></div>
+      <div class="field"><label for="interval">{{ tr('site_interval') }}</label>
+        <select id="interval" name="interval">
+          {% for m in intervals %}<option value="{{ m }}" {% if values.interval == m|string %}selected{% endif %}>{{ tr('minutes', n=m) }}</option>{% endfor %}
+        </select></div>
+    </div>
+    <div class="form-actions"><button class="btn" type="submit">{{ tr('add_site') }}</button></div>
+  </form>
+</details>
+
+<section class="card panel" id="sites">
+  <div class="panel-head"><h2>{{ tr('websites') }}</h2></div>
+  {% if rows %}
+  <div class="scroll">
+  <table class="data">
+    <thead><tr>
+      <th scope="col">{{ tr('col_site') }}</th><th scope="col">{{ tr('col_status') }}</th>
+      <th scope="col" class="r">{{ tr('col_uptime') }}</th><th scope="col" class="r">{{ tr('col_resp') }}</th>
+      <th scope="col">{{ tr('col_ssl') }}</th><th scope="col">{{ tr('col_last') }}</th><th scope="col">{{ tr('col_actions') }}</th>
+    </tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr {% if r.state == 'down' %}class="is-down"{% endif %}>
+      <th scope="row"><span class="site-name">{{ r.name }}</span><a class="sub" href="{{ r.url }}" rel="noopener noreferrer" target="_blank">{{ r.url }}</a></th>
+      <td><span class="pill {{ r.state }}">{{ r.state_label }}</span></td>
+      <td class="r">{{ r.uptime }}</td>
+      <td class="r">{{ r.resp }}</td>
+      <td>{% if r.ssl != '–' %}<span {% if r.ssl_warn %}class="warn"{% endif %}>{{ r.ssl }}</span><div class="sub">{{ r.ssl_note }}</div>{% else %}–{% endif %}</td>
+      <td class="muted">{{ r.last }}</td>
+      <td><div class="actions">
+        <form method="post" action="/app/sites/{{ r.id }}/check" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="linkbtn" type="submit">{{ tr('check_now') }}</button></form>
+        <form method="post" action="/app/sites/{{ r.id }}/{{ 'resume' if r.paused else 'pause' }}" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="linkbtn" type="submit">{{ tr('resume') if r.paused else tr('pause') }}</button></form>
+        <form method="post" action="/app/sites/{{ r.id }}/delete" class="inline" data-confirm="{{ tr('confirm_delete') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="linkbtn danger" type="submit">{{ tr('delete') }}</button></form>
+      </div></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="empty">{{ tr('no_sites') }}</p>
+  {% endif %}
+</section>
+
+<div class="split">
+  <section class="card panel grow">
+    <div class="panel-head"><h2>{{ tr('chart_h') }}</h2>{% if chart_top %}<span class="small muted">max {{ chart_top }}</span>{% endif %}</div>
+    <div class="panel-body">
+      {% if chart_path %}
+      <svg class="chart" viewBox="0 0 640 120" role="img" aria-label="{{ tr('chart_h') }}">
+        <line x1="8" y1="112" x2="632" y2="112" stroke="#E3E7EE"/>
+        <line x1="8" y1="60" x2="632" y2="60" stroke="#EEF1F5"/>
+        <path d="{{ chart_path }}" fill="none" stroke="#1F4FE0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+        {% for x, y in chart_points %}<circle cx="{{ x }}" cy="{{ y }}" r="3" fill="#1F4FE0"/>{% endfor %}
+      </svg>
+      <div class="chart-axis small muted"><span>−24h</span><span>{{ tr('now') }}</span></div>
+      {% else %}<p class="empty">–</p>{% endif %}
+    </div>
+  </section>
+  <section class="card panel side-col">
+    <div class="panel-head"><h2>{{ tr('recent_incidents') }}</h2><a class="small" href="/app/incidents">{{ tr('view_incidents') }}</a></div>
+    <div class="panel-body">
+      {% for i in incidents %}
+      <div class="list-item">
+        <span class="dot {{ 'down' if i.ongoing else 'up' }}"></span>
+        <div class="body"><strong>{{ i.site }}</strong><span class="small muted">{{ i.reason }} · {{ i.started }}</span></div>
+        <span class="when{{ ' bad' if i.ongoing }}">{{ tr('ongoing') if i.ongoing else tr('resolved') }} · {{ i.duration }}</span>
+      </div>
+      {% else %}
+      <p class="muted small">{{ tr('no_incidents') }}</p>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+{% endblock %}

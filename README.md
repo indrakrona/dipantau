@@ -1,0 +1,85 @@
+# Uptime monitoring platform (working name: Pantau)
+
+A multi-client website monitoring platform. Clients sign up, add their websites and alert contacts, and get Telegram or email alerts when a site goes down or recovers, in English or Bahasa Indonesia.
+
+The brand name, company name and contact details are settings in `.env` (`APP_NAME`, `COMPANY_NAME`, `CONTACT_EMAIL`, `CONTACT_WHATSAPP`). Change them any time.
+
+## What's included
+
+**Public pages**
+- Landing page with features, how it works, pricing (prices are `Rp [PRICE]` placeholders in `monitor/i18n.py`)
+- Sign-up and login, EN/ID language switch on every page
+
+**Client dashboard**
+- Overview: down-site banners, summary numbers, websites table (status, 30-day uptime, response, SSL expiry, last check), 24-hour response chart, recent incidents
+- Add website (URL, name, optional keyword, check interval); check now, pause, resume, delete
+- Incidents history
+- Alert contacts (email, Telegram) with a "send test" button
+- Settings: name, company, alert language, password
+
+**Monitoring engine**
+- Checks every site on its own interval, retries once before declaring it down
+- One alert when a site goes down, one when it recovers (with outage duration), in the client's chosen language
+- Keyword check (catches defacement and blank pages)
+- SSL expiry warning 14 days ahead, at most once a day
+- Telegram bot replies to `/start` with the chat ID, so clients can add themselves
+
+**Security**
+- Passwords hashed with scrypt; sessions in HttpOnly, SameSite cookies (Secure when `BASE_URL` is https)
+- CSRF token on every form; login rate limit (5 failures per 15 minutes per IP and email)
+- Each client sees and changes only their own sites and contacts
+- Monitored URLs can't point at private or internal addresses (localhost, 10.x, 192.168.x, cloud metadata), checked by name, by IP and on every redirect
+- Content-Security-Policy, X-Frame-Options and other security headers
+
+## Deploy on the Hostinger VPS
+
+```bash
+# 1. Copy this folder to the VPS, e.g. /opt/uptime-platform
+cd /opt/uptime-platform
+cp .env.example .env          # fill in brand, Telegram and/or SMTP
+
+# 2. Build and start
+docker compose up -d --build
+docker compose logs -f
+```
+
+The container is capped at 384 MB RAM and 0.75 CPU.
+
+Open the site through an SSH tunnel until a domain is connected:
+
+```bash
+ssh -L 8080:127.0.0.1:8080 root@<vps-ip>     # then open http://localhost:8080
+```
+
+To put it on a domain, follow the comments in `docker-compose.yml`, then set `BASE_URL=https://your-domain` and `TRUST_PROXY=true` in `.env` and run `docker compose up -d`.
+
+### Invite-only mode
+
+Set `ALLOW_SIGNUP=false`, then create accounts yourself:
+
+```bash
+docker compose exec web python -m monitor create-user client@company.co.id "Client Name" --company "PT Client"
+```
+
+## Alert senders
+
+- **Telegram:** create a bot with `@BotFather`, put its token in `TELEGRAM_BOT_TOKEN` and its username in `TELEGRAM_BOT_USERNAME`. Clients message the bot `/start`, it replies with their chat ID, and they paste it into Alert contacts.
+- **Email:** any SMTP mailbox. Port 465 uses SSL; other ports use STARTTLS.
+
+## Run locally
+
+```bash
+pip install -r requirements.txt
+set -a && . ./.env && set +a
+python -m monitor                 # http://localhost:8080
+```
+
+To test against sites on your own machine, set `ALLOW_PRIVATE_TARGETS=true` (never in production).
+
+## Not built yet
+
+- Billing and plan limits per tier (today every account gets `MAX_SITES_PER_USER`)
+- WhatsApp alerts (needs a WhatsApp Business API provider)
+- Public status pages, monthly reports, multi-region checks, domain expiry
+- Admin panel (use `create-user` and the SQLite database for now)
+- Password reset by email

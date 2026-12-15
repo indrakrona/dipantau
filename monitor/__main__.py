@@ -1,0 +1,76 @@
+"""Run the platform:  python -m monitor
+Create a user (for invite-only mode):  python -m monitor create-user EMAIL NAME [--company C] [--admin]
+"""
+
+import argparse
+import asyncio
+import getpass
+import logging
+import signal
+
+import aiohttp
+from aiohttp import web
+
+from . import settings as cfg
+from .db import Store
+from .engine import Engine, Notifier, SafeResolver
+from .web import build_app
+
+log = logging.getLogger("main")
+
+
+async def serve():
+    store = Store(cfg.DB_PATH)
+    check_connector = aiohttp.TCPConnector(resolver=SafeResolver(), limit=cfg.MAX_CONCURRENT_CHECKS, ttl_dns_cache=60)
+    async with aiohttp.ClientSession(connector=check_connector) as check_session, aiohttp.ClientSession() as api_session:
+        notifier = Notifier(api_session)
+        engine = Engine(store, check_session, notifier, api_session)
+        runner = web.AppRunner(build_app(store, engine, notifier), access_log=None)
+        await runner.setup()
+        await web.TCPSite(runner, "0.0.0.0", cfg.PORT).start()
+        channels = [c for c in ("telegram", "email") if notifier.enabled(c)]
+        log.info("%s running on :%d · alerts via %s · sign-up %s", cfg.APP_NAME, cfg.PORT,
+                 ", ".join(channels) or "LOG ONLY (no channel configured)", "open" if cfg.ALLOW_SIGNUP else "closed")
+        tasks = [asyncio.create_task(c) for c in (
+            engine.scheduler(), engine.ssl_loop(), engine.prune_loop(), engine.telegram_listener())]
+        stop = asyncio.Event()
+        loop = asyncio.get_running_loop()
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            loop.add_signal_handler(sig, stop.set)
+        await stop.wait()
+        log.info("Shutting down")
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        await runner.cleanup()
+
+
+def create_user(args):
+    store = Store(cfg.DB_PATH)
+    if store.user_by_email(args.email):
+        raise SystemExit(f"User {args.email} already exists")
+    password = getpass.getpass("Password (min 10 characters): ")
+    if len(password) < 10:
+        raise SystemExit("Password too short")
+    store.create_user(args.email, args.name, args.company, password, cfg.DEFAULT_LANG, is_admin=args.admin)
+    print(f"Created {args.email}")
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="monitor")
+    sub = parser.add_subparsers(dest="cmd")
+    cu = sub.add_parser("create-user")
+    cu.add_argument("email")
+    cu.add_argument("name")
+    cu.add_argument("--company", default="")
+    cu.add_argument("--admin", action="store_true")
+    args = parser.parse_args()
+    logging.basicConfig(level=cfg.LOG_LEVEL, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    if args.cmd == "create-user":
+        create_user(args)
+    else:
+        asyncio.run(serve())
+
+
+if __name__ == "__main__":
+    main()

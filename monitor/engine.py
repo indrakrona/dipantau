@@ -1,0 +1,329 @@
+"""Monitoring engine: runs checks, tracks incidents, sends alerts."""
+
+import asyncio
+import datetime as dt
+import ipaddress
+import logging
+import smtplib
+import socket
+import ssl
+import time
+from dataclasses import dataclass
+from email.message import EmailMessage
+from urllib.parse import urlparse
+
+import aiohttp
+from aiohttp.abc import AbstractResolver
+from aiohttp.resolver import ThreadedResolver
+
+from . import settings as cfg
+from .i18n import fmt_duration, t
+
+log = logging.getLogger("engine")
+
+
+# --------------------------------------------------------------------------- safety
+
+class PrivateAddressError(OSError):
+    pass
+
+
+def is_public_ip(ip):
+    addr = ipaddress.ip_address(ip)
+    return not (addr.is_private or addr.is_loopback or addr.is_link_local or addr.is_multicast
+                or addr.is_reserved or addr.is_unspecified)
+
+
+class SafeResolver(AbstractResolver):
+    """Refuses to connect to private, loopback or link-local addresses (SSRF protection).
+
+    Every connection, including redirects, resolves through here, so a public
+    hostname that later points at an internal address is also refused.
+    """
+
+    def __init__(self):
+        self._inner = ThreadedResolver()
+
+    async def resolve(self, host, port=0, family=socket.AF_INET):
+        hosts = await self._inner.resolve(host, port, family)
+        if not cfg.ALLOW_PRIVATE_TARGETS:
+            for h in hosts:
+                if not is_public_ip(h["host"]):
+                    raise PrivateAddressError(f"{host} resolves to a private address")
+        return hosts
+
+    async def close(self):
+        await self._inner.close()
+
+
+async def host_is_public(host):
+    if cfg.ALLOW_PRIVATE_TARGETS:
+        return True
+    try:
+        infos = await asyncio.get_running_loop().getaddrinfo(host, None)
+    except socket.gaierror:
+        return True  # unresolvable now; the check itself will report it
+    return all(is_public_ip(info[4][0]) for info in infos)
+
+
+# --------------------------------------------------------------------------- formatting
+
+def fmt_time(ts):
+    return dt.datetime.fromtimestamp(ts, cfg.TZ).strftime("%d %b %Y %H:%M WIB" if cfg.TZ.key == "Asia/Jakarta" else "%d %b %Y %H:%M %Z")
+
+
+# --------------------------------------------------------------------------- checks
+
+@dataclass
+class Result:
+    ok: bool
+    ts: float
+    status_code: int | None = None
+    response_ms: float | None = None
+    error: str | None = None
+
+
+def _literal_ip_blocked(url):
+    """aiohttp skips the resolver for IP literals, so check those here."""
+    if cfg.ALLOW_PRIVATE_TARGETS:
+        return False
+    host = urlparse(url).hostname or ""
+    try:
+        return not is_public_ip(host)
+    except ValueError:
+        return False  # a hostname: SafeResolver checks it
+
+
+async def http_check(session, url, keyword, max_redirects=5):
+    ts = time.time()
+    start = time.monotonic()
+    try:
+        for _ in range(max_redirects + 1):
+            if _literal_ip_blocked(url):
+                return Result(False, ts, error="blocked: private address")
+            async with session.get(
+                url,
+                timeout=aiohttp.ClientTimeout(total=cfg.CHECK_TIMEOUT),
+                allow_redirects=False,
+                headers={"User-Agent": cfg.USER_AGENT},
+            ) as r:
+                if r.status in (301, 302, 303, 307, 308) and r.headers.get("Location"):
+                    url = str(r.url.join(aiohttp.client.URL(r.headers["Location"])))
+                    if urlparse(url).scheme not in ("http", "https"):
+                        return Result(False, ts, r.status, error="redirect to unsupported scheme")
+                    continue
+                body = (await r.content.read(2_000_000)).decode("utf-8", "replace") if keyword else ""
+                ms = (time.monotonic() - start) * 1000
+                if r.status >= 400:
+                    return Result(False, ts, r.status, ms, f"HTTP {r.status} {r.reason or ''}".strip())
+                if keyword and keyword not in body:
+                    return Result(False, ts, r.status, ms, f"keyword '{keyword}' not found on page")
+                return Result(True, ts, r.status, ms)
+        return Result(False, ts, error="too many redirects")
+    except asyncio.TimeoutError:
+        return Result(False, ts, error=f"timeout after {cfg.CHECK_TIMEOUT}s")
+    except aiohttp.ClientConnectorCertificateError as e:
+        return Result(False, ts, error=f"SSL certificate error: {e.certificate_error}")
+    except aiohttp.ClientConnectorError as e:
+        if isinstance(getattr(e, "os_error", None), PrivateAddressError) or isinstance(e.__cause__, PrivateAddressError):
+            return Result(False, ts, error="blocked: private address")
+        return Result(False, ts, error=f"connection failed: {e.os_error or e}")
+    except PrivateAddressError:
+        return Result(False, ts, error="blocked: private address")
+    except aiohttp.ClientError as e:
+        return Result(False, ts, error=f"{type(e).__name__}: {e}")
+
+
+async def cert_expiry(host, port=443):
+    if not await host_is_public(host):
+        raise PrivateAddressError(host)
+    ctx = ssl.create_default_context()
+    _, writer = await asyncio.wait_for(
+        asyncio.open_connection(host, port, ssl=ctx, server_hostname=host), cfg.CHECK_TIMEOUT
+    )
+    try:
+        cert = writer.get_extra_info("peercert")
+    finally:
+        writer.close()
+    return ssl.cert_time_to_seconds(cert["notAfter"])
+
+
+# --------------------------------------------------------------------------- notifications
+
+class Notifier:
+    def __init__(self, session):
+        self.session = session
+
+    @staticmethod
+    def enabled(channel):
+        return bool(cfg.TELEGRAM_BOT_TOKEN) if channel == "telegram" else bool(cfg.SMTP_HOST)
+
+    async def send_one(self, contact, subject, text):
+        if contact["channel"] == "telegram":
+            await self.telegram(contact["target"], text)
+        else:
+            await asyncio.to_thread(self.email, contact["target"], subject, text)
+
+    async def send_all(self, contacts, subject, text):
+        jobs = [self.send_one(c, subject, text) for c in contacts if self.enabled(c["channel"])]
+        if not jobs:
+            log.warning("No deliverable contact, alert only logged:\n%s", text)
+            return
+        for r in await asyncio.gather(*jobs, return_exceptions=True):
+            if isinstance(r, Exception):
+                log.error("Alert delivery failed: %s", r)
+
+    async def telegram(self, chat_id, text):
+        url = f"https://api.telegram.org/bot{cfg.TELEGRAM_BOT_TOKEN}/sendMessage"
+        payload = {"chat_id": chat_id, "text": text, "disable_web_page_preview": True}
+        async with self.session.post(url, json=payload, timeout=aiohttp.ClientTimeout(total=15)) as r:
+            if r.status != 200:
+                data = await r.json(content_type=None)
+                raise RuntimeError(data.get("description", f"HTTP {r.status}"))
+
+    @staticmethod
+    def email(to, subject, text):
+        msg = EmailMessage()
+        msg["Subject"] = subject
+        msg["From"] = cfg.SMTP_FROM
+        msg["To"] = to
+        msg.set_content(text)
+        if cfg.SMTP_PORT == 465:
+            server = smtplib.SMTP_SSL(cfg.SMTP_HOST, cfg.SMTP_PORT, timeout=20)
+        else:
+            server = smtplib.SMTP(cfg.SMTP_HOST, cfg.SMTP_PORT, timeout=20)
+            server.starttls()
+        with server as s:
+            if cfg.SMTP_USER:
+                s.login(cfg.SMTP_USER, cfg.SMTP_PASS)
+            s.send_message(msg)
+
+
+# --------------------------------------------------------------------------- engine
+
+class Engine:
+    def __init__(self, store, check_session, notifier, api_session):
+        self.store = store
+        self.check_session = check_session  # uses SafeResolver
+        self.api_session = api_session      # Telegram API etc.
+        self.notifier = notifier
+        self.sem = asyncio.Semaphore(cfg.MAX_CONCURRENT_CHECKS)
+        self.running = set()
+
+    async def scheduler(self):
+        while True:
+            try:
+                now = time.time()
+                for site in self.store.due_sites(now):
+                    if site["id"] in self.running:
+                        continue
+                    self.store.schedule(site["id"], now + site["interval"])
+                    self.running.add(site["id"])
+                    asyncio.create_task(self._run(site["id"]))
+            except Exception:
+                log.exception("Scheduler error")
+            await asyncio.sleep(2)
+
+    async def _run(self, site_id):
+        try:
+            async with self.sem:
+                await self.check_site(site_id)
+        except Exception:
+            log.exception("Check failed for site %s", site_id)
+        finally:
+            self.running.discard(site_id)
+
+    async def check_site(self, site_id):
+        site = self.store.site(site_id)
+        if site is None or site["paused"]:
+            return None
+        res = await http_check(self.check_session, site["url"], site["keyword"])
+        attempt = 0
+        while not res.ok and attempt < cfg.RETRIES and not res.error.startswith("blocked"):
+            attempt += 1
+            await asyncio.sleep(cfg.RETRY_DELAY)
+            res = await http_check(self.check_session, site["url"], site["keyword"])
+        site = self.store.site(site_id)  # may have been deleted or paused meanwhile
+        if site is None or site["paused"]:
+            return None
+        self.store.record_check(site_id, res)
+        await self.update_state(site, res)
+        return res
+
+    async def update_state(self, site, res):
+        incident = self.store.open_incident(site["id"])
+        if not res.ok and incident is None:
+            self.store.start_incident(site["id"], res.ts, res.error)
+            log.warning("DOWN %s (%s): %s", site["name"], site["url"], res.error)
+            await self.alert(site, "alert_down", "[DOWN]", reason=res.error, time=fmt_time(res.ts))
+        elif res.ok and incident is not None:
+            self.store.end_incident(incident["id"], res.ts)
+            log.info("UP %s", site["name"])
+            await self.alert(site, "alert_up", "[UP]", time=fmt_time(res.ts),
+                             duration_seconds=res.ts - incident["started"])
+
+    async def alert(self, site, key, tag, duration_seconds=None, **kw):
+        user = self.store.user(site["user_id"])
+        lang = user["lang"] if user else cfg.DEFAULT_LANG
+        if duration_seconds is not None:
+            kw["duration"] = fmt_duration(duration_seconds, lang)
+        text = t(lang, key, name=site["name"], url=site["url"], **kw)
+        contacts = self.store.contacts_for(site["user_id"])
+        await self.notifier.send_all(contacts, f"{tag} {site['name']}", text)
+
+    async def ssl_loop(self, every=6 * 3600):
+        await asyncio.sleep(20)
+        while True:
+            for site in self.store.https_sites():
+                try:
+                    await self.check_ssl(site)
+                except Exception as e:
+                    self.store.set_ssl(site["id"], None, str(e)[:200])
+            await asyncio.sleep(every)
+
+    async def check_ssl(self, site):
+        parsed = urlparse(site["url"])
+        expires = await cert_expiry(parsed.hostname, parsed.port or 443)
+        days = int((expires - time.time()) // 86400)
+        today = dt.datetime.now(cfg.TZ).date().isoformat()
+        prev = self.store.ssl_status(site["id"])
+        self.store.set_ssl(site["id"], expires, None)
+        if days > cfg.SSL_WARN_DAYS or (prev and prev["last_warned"] == today):
+            return
+        date = dt.datetime.fromtimestamp(expires, cfg.TZ).strftime("%d %b %Y")
+        await self.alert(site, "alert_ssl_expired" if days < 0 else "alert_ssl", "[SSL]", days=days, date=date)
+        self.store.set_ssl(site["id"], expires, None, last_warned=today)
+
+    async def prune_loop(self):
+        while True:
+            await asyncio.sleep(24 * 3600)
+            log.info("Pruned %d old checks", self.store.prune(cfg.KEEP_DAYS))
+
+    async def telegram_listener(self):
+        """Replies to /start with the chat ID, so users can paste it into the dashboard."""
+        if not cfg.TELEGRAM_BOT_TOKEN:
+            return
+        base = f"https://api.telegram.org/bot{cfg.TELEGRAM_BOT_TOKEN}"
+        offset = 0
+        while True:
+            try:
+                async with self.api_session.get(
+                    f"{base}/getUpdates", params={"timeout": 50, "offset": offset},
+                    timeout=aiohttp.ClientTimeout(total=60),
+                ) as r:
+                    data = await r.json(content_type=None)
+                for upd in data.get("result", []):
+                    offset = upd["update_id"] + 1
+                    msg = upd.get("message") or {}
+                    text = (msg.get("text") or "").strip()
+                    if text.startswith("/start") or text.startswith("/id"):
+                        chat_id = msg["chat"]["id"]
+                        reply = (f"{cfg.APP_NAME}\nChat ID: {chat_id}\n\n"
+                                 f"Paste this number into Alert contacts in your dashboard.\n"
+                                 f"Tempel angka ini di menu Kontak notifikasi pada dasbor Anda.")
+                        await self.notifier.telegram(chat_id, reply)
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                log.warning("Telegram listener: %s", e)
+                await asyncio.sleep(10)

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block body %}
+<div class="shell">
+  <aside class="side">
+    <a class="brand" href="/">{{ ui.logo(true) }}<span>{{ app_name }}</span></a>
+    <nav aria-label="Dashboard">
+      <a href="/app" {% if page == 'overview' %}aria-current="page"{% endif %}>{{ tr('overview') }}</a>
+      <a href="/app/incidents" {% if page == 'incidents' %}aria-current="page"{% endif %}>{{ tr('incidents') }}</a>
+      <a href="/app/contacts" {% if page == 'contacts' %}aria-current="page"{% endif %}>{{ tr('alert_contacts') }}</a>
+      <a href="/app/settings" {% if page == 'settings' %}aria-current="page"{% endif %}>{{ tr('settings') }}</a>
+    </nav>
+    <div class="who">
+      <strong>{{ user.name }}</strong>
+      <span>{{ user.company or user.email }}</span>
+      <form method="post" action="/logout" class="inline">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="linkbtn" type="submit">{{ tr('logout') }}</button>
+      </form>
+    </div>
+  </aside>
+  <main class="main">
+    {% block main %}{% endblock %}
+  </main>
+</div>
+{% endblock %}

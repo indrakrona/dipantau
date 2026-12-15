@@ -1,0 +1,47 @@
+# Uptime platform on the Hostinger VPS (Docker Manager + the existing Traefik project).
+# The image is built by .github/workflows/build.yml on every push to main.
+# To ship a new version: push to main, wait for the build, then run "update" on the project
+# in Docker Manager (or change DEPLOY_REV) so the container is recreated with the new image.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+services:
+  web:
+    logging: *logging
+    image: ghcr.io/indrakrona/dipantau:${IMAGE_TAG:-main}
+    restart: unless-stopped
+    mem_limit: 384m
+    cpus: 0.75
+    environment:
+      APP_NAME: ${APP_NAME:-Pantau}
+      COMPANY_NAME: ${COMPANY_NAME:-PT Krona Indonesia}
+      CONTACT_EMAIL: ${CONTACT_EMAIL:-}
+      CONTACT_WHATSAPP: ${CONTACT_WHATSAPP:-}
+      BASE_URL: https://${DOMAIN}
+      TRUST_PROXY: "true"
+      DEFAULT_LANG: ${DEFAULT_LANG:-id}
+      TZ_NAME: Asia/Jakarta
+      ALLOW_SIGNUP: ${ALLOW_SIGNUP:-false}
+      MAX_SITES_PER_USER: ${MAX_SITES_PER_USER:-25}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      DEPLOY_REV: ${DEPLOY_REV:-0}
+      TZ: Asia/Jakarta
+    volumes:
+      - data:/app/data
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.uptime.rule: Host(`${DOMAIN}`)
+      traefik.http.routers.uptime.entrypoints: websecure
+      traefik.http.routers.uptime.tls.certresolver: letsencrypt
+      traefik.http.routers.uptime.service: uptime
+      traefik.http.services.uptime.loadbalancer.server.port: "8080"
+
+volumes:
+  data:

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}{{ tr('login') if mode == 'login' else tr('signup') }} · {{ app_name }}{% endblock %}
+{% block body %}
+<main class="auth">
+  <a class="brand" href="/">{{ ui.logo() }}<span>{{ app_name }}</span></a>
+  <div class="card">
+    <h1>{{ tr('login_h', app=app_name) if mode == 'login' else tr('signup_h', app=app_name) }}</h1>
+    {% if msg %}<div class="alert info" role="status">{{ msg }}</div>{% endif %}
+    {% if error %}<div class="alert err" role="alert">{{ error }}</div>{% endif %}
+    {% if mode == 'signup' and not allow_signup %}
+      <p class="muted">{{ tr('signup_closed') }}</p>
+    {% else %}
+    <form method="post" action="/{{ mode }}" class="stack">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      {% if mode == 'login' %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+      {% if mode == 'signup' %}
+      <div class="field"><label for="name">{{ tr('your_name') }}</label>
+        <input id="name" name="name" type="text" autocomplete="name" required value="{{ values.name or '' }}"></div>
+      <div class="field"><label for="company">{{ tr('company') }}</label>
+        <input id="company" name="company" type="text" autocomplete="organization" value="{{ values.company or '' }}"></div>
+      {% endif %}
+      <div class="field"><label for="email">{{ tr('email') }}</label>
+        <input id="email" name="email" type="email" autocomplete="email" required value="{{ values.email or '' }}"></div>
+      <div class="field"><label for="password">{{ tr('password') }}</label>
+        <input id="password" name="password" type="password" required minlength="{{ 10 if mode == 'signup' else 1 }}"
+               autocomplete="{{ 'new-password' if mode == 'signup' else 'current-password' }}">
+        {% if mode == 'signup' %}<span class="hint">{{ tr('password_hint') }}</span>{% endif %}</div>
+      <button class="btn" type="submit">{{ tr('login') if mode == 'login' else tr('signup') }}</button>
+    </form>
+    {% endif %}
+    <p class="small muted">
+      {% if mode == 'login' %}{% if allow_signup %}{{ tr('no_account') }} <a href="/signup">{{ tr('signup') }}</a>{% endif %}
+      {% else %}{{ tr('have_account') }} <a href="/login">{{ tr('login') }}</a>{% endif %}
+    </p>
+  </div>
+  {{ ui.lang_switch(lang, path, tr('language')) }}
+</main>
+{% endblock %}

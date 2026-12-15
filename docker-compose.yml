@@ -1,0 +1,31 @@
+services:
+  web:
+    build: .
+    container_name: uptime-platform
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - uptime-data:/app/data
+    # Hard caps so the platform can never starve other services on the VPS
+    mem_limit: 384m
+    cpus: 0.75
+    # Reachable only from the VPS itself until a domain is set up.
+    # To publish on a domain through Traefik: remove "ports", uncomment the labels
+    # and network below, set your domain, and set BASE_URL=https://... and TRUST_PROXY=true in .env.
+    ports:
+      - "127.0.0.1:8080:8080"
+    # labels:
+    #   - traefik.enable=true
+    #   - traefik.http.routers.uptime.rule=Host(`monitor.example.com`)
+    #   - traefik.http.routers.uptime.entrypoints=websecure
+    #   - traefik.http.routers.uptime.tls.certresolver=letsencrypt
+    #   - traefik.http.services.uptime.loadbalancer.server.port=8080
+    # networks:
+    #   - traefik
+
+volumes:
+  uptime-data:
+
+# networks:
+#   traefik:
+#     external: true

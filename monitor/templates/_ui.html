@@ -1,0 +1,10 @@
+{% macro logo(dark=false) -%}
+<svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="{{ '#1C2A40' if dark else '#0E1726' }}"/><path d="M6 15h4l2-5 4 9 2-4h4" fill="none" stroke="#3DD68C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+{%- endmacro %}
+
+{% macro lang_switch(lang, path, label) -%}
+<div class="langs" role="group" aria-label="{{ label }}">
+  <a href="/lang/en?next={{ path|urlencode }}" aria-current="{{ 'true' if lang == 'en' else 'false' }}" hreflang="en">EN</a>
+  <a href="/lang/id?next={{ path|urlencode }}" aria-current="{{ 'true' if lang == 'id' else 'false' }}" hreflang="id">ID</a>
+</div>
+{%- endmacro %}

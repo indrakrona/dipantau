@@ -1,0 +1,34 @@
+{% extends "app_base.html" %}
+{% block title %}{{ tr('incidents') }} · {{ app_name }}{% endblock %}
+{% block main %}
+<div class="topbar">
+  <div class="title"><h1>{{ tr('incidents') }}</h1></div>
+  {{ ui.lang_switch(lang, path, tr('language')) }}
+</div>
+<section class="card panel">
+  {% if incidents %}
+  <div class="scroll">
+  <table class="data">
+    <thead><tr>
+      <th scope="col">{{ tr('col_site') }}</th><th scope="col">{{ tr('col_status') }}</th>
+      <th scope="col">{{ tr('started') }}</th><th scope="col">{{ tr('duration') }}</th>
+      <th scope="col">{{ tr('reason') }}</th>
+    </tr></thead>
+    <tbody>
+    {% for i in incidents %}
+    <tr {% if i.ongoing %}class="is-down"{% endif %}>
+      <th scope="row"><span class="site-name">{{ i.site }}</span><span class="sub">{{ i.url }}</span></th>
+      <td><span class="pill {{ 'down' if i.ongoing else 'up' }}">{{ tr('ongoing') if i.ongoing else tr('resolved') }}</span></td>
+      <td>{{ i.started }}</td>
+      <td>{{ i.duration }}</td>
+      <td>{{ i.reason }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="empty">{{ tr('no_incidents') }}</p>
+  {% endif %}
+</section>
+{% endblock %}
