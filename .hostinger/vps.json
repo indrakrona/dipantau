@@ -1,0 +1,7 @@
+{
+  "virtual_machine_id": 2143873,
+  "ipv4": "31.97.67.61",
+  "domain": "dipantau.31-97-67-61.sslip.io",
+  "deploy": "docker-manager",
+  "project_name": "dipantau"
+}
