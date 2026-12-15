@@ -1,4 +1,4 @@
-# Uptime platform on the Hostinger VPS (Docker Manager + the existing Traefik project).
+# diPantau.com on the Hostinger VPS (Docker Manager + the existing Traefik project).
 # The image is built by .github/workflows/build.yml on every push to main.
 # To ship a new version: push to main, wait for the build, then run "update" on the project
 # in Docker Manager (or change DEPLOY_REV) so the container is recreated with the new image.
@@ -10,6 +10,7 @@ services:
   web:
     logging: *logging
     image: ghcr.io/indrakrona/dipantau:${IMAGE_TAG:-main}
+    pull_policy: always
     restart: unless-stopped
     mem_limit: 384m
     cpus: 0.75
