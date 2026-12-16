@@ -1,0 +1,154 @@
+{
+ "media": {
+  "ms-cover.jpg": [
+   "Gangguan Microsoft 2026 - sampul",
+   "Pekerja kantor memegang kepala di depan laptop karena layanan tidak bisa diakses",
+   "Office worker holding his head in front of a laptop because services are down"
+  ],
+  "ms-server.jpg": [
+   "Lorong pusat data",
+   "Lorong pusat data dengan deretan rak server",
+   "Data centre aisle lined with server racks"
+  ],
+  "ms-airport.jpg": [
+   "Penumpang menunggu di bandara",
+   "Siluet penumpang menunggu di ruang tunggu bandara",
+   "Silhouette of a passenger waiting in an airport departure lounge"
+  ],
+  "chart-microsoft-id.webp": [
+   "Grafik gangguan Microsoft 2026 (ID)",
+   "Grafik batang durasi enam gangguan besar Microsoft 365 dan Azure sepanjang 2026",
+   "Bar chart of the duration of six major Microsoft 365 and Azure outages in 2026"
+  ],
+  "chart-microsoft-en.webp": [
+   "Grafik gangguan Microsoft 2026 (EN)",
+   "Grafik batang durasi enam gangguan besar Microsoft 365 dan Azure sepanjang 2026",
+   "Bar chart of the duration of six major Microsoft 365 and Azure outages in 2026"
+  ],
+  "cy-cover.jpg": [
+   "Serangan siber - sampul",
+   "Layar komputer menampilkan baris kode di ruangan gelap",
+   "Computer screen showing lines of code in a dark room"
+  ],
+  "cy-tokyo.jpg": [
+   "Tokyo saat senja",
+   "Pemandangan kota Tokyo dengan Tokyo Tower menyala saat senja",
+   "Tokyo skyline at dusk with Tokyo Tower lit up"
+  ],
+  "cy-jakarta.jpg": [
+   "Bundaran HI Jakarta",
+   "Monumen Selamat Datang di Bundaran HI Jakarta dikelilingi gedung tinggi",
+   "Selamat Datang Monument at Bundaran HI, Jakarta, surrounded by high-rises"
+  ],
+  "chart-cyber-id.webp": [
+   "Grafik ancaman siber Indonesia & Jepang (ID)",
+   "Grafik angka serangan siber Indonesia dan ransomware Indonesia serta Jepang tahun 2026",
+   "Chart of 2026 cyberattack figures for Indonesia and ransomware in Indonesia and Japan"
+  ],
+  "chart-cyber-en.webp": [
+   "Grafik ancaman siber Indonesia & Jepang (EN)",
+   "Grafik angka serangan siber Indonesia dan ransomware Indonesia serta Jepang tahun 2026",
+   "Chart of 2026 cyberattack figures for Indonesia and ransomware in Indonesia and Japan"
+  ],
+  "al-cover.jpg": [
+   "Notifikasi di ponsel - sampul",
+   "Tangan memegang ponsel Android dengan aplikasi di layar",
+   "Hand holding an Android phone with apps on the screen"
+  ],
+  "al-owner.jpg": [
+   "Pemilik usaha menelepon",
+   "Pemilik usaha kecil menelepon sambil bekerja di laptop",
+   "Small business owner on the phone while working on a laptop"
+  ],
+  "chart-alert-id.webp": [
+   "Ilustrasi waktu gangguan (ID)",
+   "Ilustrasi perbandingan lama downtime tanpa pemantauan dan dengan pemantauan tiap menit",
+   "Illustration comparing downtime without monitoring and with one-minute monitoring"
+  ],
+  "chart-alert-en.webp": [
+   "Ilustrasi waktu gangguan (EN)",
+   "Ilustrasi perbandingan lama downtime tanpa pemantauan dan dengan pemantauan tiap menit",
+   "Illustration comparing downtime without monitoring and with one-minute monitoring"
+  ]
+ },
+ "articles": [
+  {
+   "slug": "gangguan-microsoft-2026-dampak-bisnis",
+   "category": "Analisis",
+   "tags": "microsoft, azure, outage, cloud, downtime",
+   "cover": "ms-cover.jpg",
+   "files": "ms",
+   "charts": [
+    "chart-microsoft"
+   ],
+   "id": {
+    "title": "Gangguan Microsoft 2026: Pelajaran Mahal dari Outlook yang Mati Hampir Sehari",
+    "excerpt": "Outlook down hampir 24 jam, Azure Storage tumbang 11 jam, ratusan penerbangan batal. Apa yang terjadi pada layanan Microsoft sepanjang 2026, dan apa pelajarannya bagi bisnis di Indonesia.",
+    "points": "Gangguan Microsoft 365 pada 12–13 November 2026 berlangsung hampir 24 jam dan berdampak di puluhan negara.\nPenyebabnya bug tersembunyi sejak pembaruan Juli 2026, bukan serangan siber.\nGangguan Azure Storage 13–14 Desember berlangsung sekitar 11 jam; IndiGo membatalkan ratusan penerbangan.\nBisnis perlu jalur komunikasi cadangan dan pemantauan mandiri dari luar.",
+    "seo_title": "Gangguan Microsoft 2026: Kronologi, Penyebab & Dampak Bisnis",
+    "seo_desc": "Kronologi gangguan Microsoft 365 dan Azure 2026, penyebab resminya, dampaknya bagi bisnis, dan 5 langkah agar perusahaan Anda lebih siap menghadapi cloud down.",
+    "body_file": "ms.id.md"
+   },
+   "en": {
+    "title": "Microsoft's 2026 Outages: What a Day Without Outlook Taught Businesses",
+    "excerpt": "Outlook down for almost 24 hours, Azure Storage out for 11, hundreds of flights cancelled. What happened to Microsoft's services in 2026, and what businesses should learn from it.",
+    "points": "The 12–13 November 2026 Microsoft 365 outage lasted almost 24 hours and hit dozens of countries.\nThe cause was a hidden bug from a July 2026 update, not a cyberattack.\nThe 13–14 December Azure Storage outage lasted about 11 hours; IndiGo cancelled hundreds of flights.\nBusinesses need a backup communication channel and their own outside monitoring.",
+    "seo_title": "Microsoft Outages 2026: Timeline, Causes & Business Impact",
+    "seo_desc": "A timeline of the 2026 Microsoft 365 and Azure outages, their official causes, the impact on businesses, and five steps to prepare your company for cloud downtime.",
+    "body_file": "ms.en.md"
+   }
+  },
+  {
+   "slug": "serangan-siber-jepang-indonesia-2026",
+   "category": "Analisis",
+   "tags": "keamanan siber, ransomware, jepang, indonesia, bssn, ddos",
+   "cover": "cy-cover.jpg",
+   "files": "cy",
+   "charts": [
+    "chart-cyber"
+   ],
+   "id": {
+    "title": "Gelombang Serangan Siber di Jepang dan Indonesia 2026: Apa Artinya bagi Website Bisnis Anda",
+    "excerpt": "Jepang menyebutnya darurat siber, Indonesia mencatat serangan naik 93%. Rangkuman serangan siber 2026 di dua negara dan daftar periksa praktis untuk pemilik website.",
+    "points": "Jepang mencatat rekor 123 insiden ransomware pada semester I 2026; serangan ke IDC Frontier mengganggu 495 perusahaan dan pemda.\nIndonesia menghadapi 257,98 juta serangan siber pada semester I 2026, naik 93,33%.\nRansomware ke organisasi Indonesia naik menjadi 56 serangan hingga 23 November 2026.\nPerbarui perangkat lunak, aktifkan MFA, uji backup, dan pantau website dari luar.",
+    "seo_title": "Serangan Siber Jepang & Indonesia 2026: Data & Cara Melindungi Website",
+    "seo_desc": "Data terbaru serangan siber 2026 di Jepang dan Indonesia: ransomware, DDoS, defacement, peringatan BSSN & Komdigi, plus daftar periksa keamanan untuk website bisnis.",
+    "body_file": "cy.id.md"
+   },
+   "en": {
+    "title": "The 2026 Cyberattack Wave in Japan and Indonesia: What It Means for Your Business Website",
+    "excerpt": "Japan called it a cyber emergency; Indonesia saw attacks rise 93%. A round-up of 2026's cyberattacks in both countries and a practical checklist for website owners.",
+    "points": "Japan logged a record 123 ransomware incidents in H1 2026; the IDC Frontier attack disrupted 495 companies and local governments.\nIndonesia faced 257.98 million cyberattacks in H1 2026, up 93.33%.\nRansomware attacks on Indonesian organisations rose to 56 by 23 November 2026.\nUpdate software, turn on MFA, test backups and monitor your website from the outside.",
+    "seo_title": "Japan & Indonesia Cyberattacks 2026: Data and How to Protect Your Site",
+    "seo_desc": "The latest 2026 cyberattack data for Japan and Indonesia: ransomware, DDoS, defacement, BSSN and Komdigi warnings, and a security checklist for business websites.",
+    "body_file": "cy.en.md"
+   }
+  },
+  {
+   "slug": "pentingnya-notifikasi-uptime-website",
+   "category": "Panduan",
+   "tags": "uptime, downtime, monitoring, notifikasi, seo, ukm",
+   "cover": "al-cover.jpg",
+   "files": "al",
+   "charts": [
+    "chart-alert"
+   ],
+   "id": {
+    "title": "Uptime vs Downtime: Mengapa Website Bisnis Butuh Sistem Peringatan",
+    "excerpt": "Website mati jarang memberi tanda. Berapa biaya downtime sebenarnya, apa dampaknya pada pelanggan dan SEO, dan mengapa notifikasi otomatis menentukan lama gangguan.",
+    "points": "Uptime 99% berarti website boleh mati lebih dari 7 jam per bulan; 99,9% sekitar 43 menit.\nDowntime merugikan perusahaan Global 2000 sekitar US$600 miliar per tahun (Splunk, 2026).\n32% pelanggan meninggalkan brand favorit setelah satu pengalaman buruk (PwC).\nPemantauan tiap menit memangkas waktu untuk menyadari gangguan dari jam menjadi menit.",
+    "seo_title": "Uptime vs Downtime: Biaya Website Mati & Pentingnya Notifikasi",
+    "seo_desc": "Apa itu uptime dan downtime, berapa kerugian website mati bagi bisnis, dampaknya ke pelanggan dan SEO, serta cara memilih sistem peringatan website yang efektif.",
+    "body_file": "al.id.md"
+   },
+   "en": {
+    "title": "Uptime vs Downtime: Why Every Business Website Needs an Alert System",
+    "excerpt": "A website that goes down rarely announces it. What downtime really costs, how it hurts customers and SEO, and why automatic alerts decide how long an outage lasts.",
+    "points": "99% uptime allows more than 7 hours of downtime a month; 99.9% allows about 43 minutes.\nDowntime costs Global 2000 companies about US$600 billion a year (Splunk, 2026).\n32% of customers leave a brand they love after one bad experience (PwC).\nOne-minute monitoring cuts the time to notice an outage from hours to minutes.",
+    "seo_title": "Uptime vs Downtime: The Cost of a Dead Website & Why Alerts Matter",
+    "seo_desc": "What uptime and downtime mean, what a website outage costs a business, how it affects customers and SEO, and how to choose an effective website alert system.",
+    "body_file": "al.en.md"
+   }
+  }
+ ]
+}

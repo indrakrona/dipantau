@@ -1054,8 +1054,10 @@ def build_app(store, engine, notifier, billing=None):
     try:
         from . import media as media_mod
         media_mod.backfill(store)
+        from . import seed
+        seed.run(store)
     except Exception as e:  # never block start-up on the library
-        log.warning("media backfill skipped: %s", e)
+        log.warning("media backfill/seed skipped: %s", e)
     app.add_routes(public.routes(ctx))
     app.add_routes(content_admin.routes(ctx))
     return app
