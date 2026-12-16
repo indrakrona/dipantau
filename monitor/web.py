@@ -42,6 +42,9 @@ def normalize_wa(number):
 INTERVALS = (1, 2, 5, 10, 15, 30)  # minutes offered in the form
 
 env = Environment(loader=FileSystemLoader(HERE / "templates"), autoescape=select_autoescape(["html"]))
+# Cache-busting stamp for /static/style.css and app.js: changes whenever either file changes.
+env.globals["asset_v"] = hashlib.sha256(
+    b"".join((HERE / "static" / f).read_bytes() for f in ("style.css", "app.js"))).hexdigest()[:10]
 
 
 # --------------------------------------------------------------------------- helpers
