@@ -1,0 +1,47 @@
+{# Cookie notice and settings. Works without JavaScript (plain forms); app.js upgrades it in place. #}
+{% set has_optional = cookie_cats|length > 0 %}
+<div class="cookie-banner" role="region" aria-label="{{ tr('ck_title') }}" data-cookie-banner {% if not cookie_banner %}hidden{% endif %}>
+  <div class="cb-text">
+    <strong>{{ tr('ck_title') }}</strong>
+    <p>{% if cookie_text %}{{ cookie_text }}{% elif has_optional %}{{ tr('ck_text_optional') }}{% else %}{{ tr('ck_text_necessary') }}{% endif %}
+      <a href="/cookie">{{ tr('cookies_title') }}</a> · <a href="/privasi">{{ tr('privacy_title') }}</a></p>
+  </div>
+  <form method="post" action="/consent" class="cb-actions" data-consent-form>
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="next" value="{{ path }}">
+    {% if has_optional %}
+    <button class="btn ghost sm" type="button" data-cookie-settings>{{ tr('ck_customize') }}</button>
+    <button class="btn ghost sm" type="submit" name="choice" value="none">{{ tr('ck_reject') }}</button>
+    <button class="btn sm" type="submit" name="choice" value="all">{{ tr('ck_accept') }}</button>
+    {% else %}
+    <button class="btn ghost sm" type="button" data-cookie-settings>{{ tr('ck_details') }}</button>
+    <button class="btn sm" type="submit" name="choice" value="all">{{ tr('ck_ok') }}</button>
+    {% endif %}
+  </form>
+</div>
+
+<dialog class="cookie-dialog" id="cookie-dialog" aria-labelledby="ck-h" data-cookie-dialog
+        data-version="{{ cookie_version }}" data-ga="{{ tracking.ga4 or '' }}" data-px="{{ tracking.meta_pixel or '' }}">
+  <form method="post" action="/consent" data-consent-form>
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="next" value="{{ path }}">
+    <div class="ck-head"><h2 id="ck-h">{{ tr('ck_settings') }}</h2>
+      <button type="button" class="icon-btn" data-cookie-close aria-label="{{ tr('close') }}">{{ ic.icon('x', 20) }}</button></div>
+    <p class="small muted">{{ tr('ck_dialog_p') }} <a href="/cookie">{{ tr('cookies_title') }}</a>.</p>
+    <div class="ck-cats">
+      <div class="ck-cat">
+        <div><strong>{{ tr('ck_cat_necessary') }}</strong><p class="small muted">{{ tr('ck_cat_necessary_p') }}</p></div>
+        <span class="pill up">{{ tr('ck_always_on') }}</span>
+      </div>
+      {% for cat in ['analytics', 'marketing'] %}
+      <label class="ck-cat {{ '' if cat in cookie_cats else 'off' }}">
+        <div><strong>{{ tr('ck_cat_' ~ cat) }}</strong><p class="small muted">{{ tr('ck_cat_' ~ cat ~ '_p') if cat in cookie_cats else tr('ck_not_used') }}</p></div>
+        <span class="switch"><input type="checkbox" name="{{ cat }}" value="1" {% if cookie_consent.get(cat) %}checked{% endif %} {% if cat not in cookie_cats %}disabled{% endif %}><span></span></span>
+      </label>
+      {% endfor %}
+    </div>
+    <div class="ck-foot">
+      {% if has_optional %}<button class="btn ghost sm" type="submit" name="choice" value="none">{{ tr('ck_reject') }}</button>{% endif %}
+      <button class="btn ghost sm" type="submit" name="choice" value="custom">{{ tr('ck_save') }}</button>
+      <button class="btn sm" type="submit" name="choice" value="all">{{ tr('ck_accept') if has_optional else tr('ck_ok') }}</button>
+    </div>
+  </form>
+</dialog>

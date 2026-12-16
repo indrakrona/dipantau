@@ -8,6 +8,7 @@ import time
 
 from aiohttp import web
 
+from . import legal
 from . import media as media_mod
 from . import settings as cfg
 from . import site
@@ -396,7 +397,60 @@ def routes(c):
         log(request, "company_profile", p["legal_name"])
         c.redirect("/app/admin/company", msg="adm_saved", ok="1")
 
+    # privacy & cookies ---------------------------------------------------------
+    async def legal_admin(request):
+        admin = need_admin(request)
+        lg = legal.get(store)
+        st = store.consent_stats(30)
+        recent = [dict(r, when=c.fmt_time(r["ts"], admin["lang"])) for r in store.recent_consents(15)]
+        upd = {k: (c.fmt_date(lg[k]["updated"], admin["lang"]) if lg[k].get("updated") else None) for k in ("privacy", "cookies")}
+        custom = {k: {lang: (lg[k].get(lang) or "") != legal.DEFAULTS[k][lang] for lang in ("id", "en")} for k in ("privacy", "cookies")}
+        return c.render(request, "admin_legal.html", page="admin_legal", lg=lg, stats=st, total=sum(st.values()),
+                        recent=recent, updated=upd, custom=custom, cats=legal.categories(store))
+
+    async def legal_save(request):
+        need_admin(request)
+        data = await c.form(request)
+        c.check_csrf(request, data)
+        lang = request["user"]["lang"]
+        which = request.match_info["which"]
+        lg = legal.get(store)
+        lg = {k: dict(v) for k, v in lg.items()}
+        if which in ("privacy", "cookies"):
+            for l in ("id", "en"):
+                txt = (data.get(l) or "").replace("\r\n", "\n").strip()
+                lg[which][l] = txt[:60000] or legal.DEFAULTS[which][l]
+            lg[which]["updated"] = time.time()
+        elif which in ("reset_privacy", "reset_cookies"):
+            k = which.split("_", 1)[1]
+            lg[k] = {**legal.DEFAULTS[k], "updated": time.time()}
+            which = k
+        elif which == "banner":
+            lg["banner"].update(enabled=bool(data.get("enabled")), text_id=(data.get("text_id") or "")[:400],
+                                text_en=(data.get("text_en") or "")[:400])
+        elif which == "reconsent":
+            lg["banner"]["version"] = int(lg["banner"].get("version") or 1) + 1
+            which = "banner"
+        elif which == "tracking":
+            ga = (data.get("ga4") or "").strip().upper()
+            px = re.sub(r"\s", "", data.get("meta_pixel") or "")
+            if ga and not legal.GA_RE.match(ga):
+                c.redirect("/app/admin/legal#tracking", notice=t(lang, "lg_err_ga"))
+            if px and not legal.PIXEL_RE.match(px):
+                c.redirect("/app/admin/legal#tracking", notice=t(lang, "lg_err_px"))
+            before = legal.categories(store)
+            lg["tracking"] = {"ga4": ga, "meta_pixel": px}
+            legal.save(store, lg)
+            if legal.categories(store) != before:  # new kinds of cookies: ask everyone again
+                lg["banner"]["version"] = int(lg["banner"].get("version") or 1) + 1
+                lg["cookies"]["updated"] = time.time()
+        legal.save(store, lg)
+        log(request, "legal_" + which)
+        c.redirect(f"/app/admin/legal#{which}", msg="adm_saved", ok="1")
+
     return [
+        web.get("/app/admin/legal", legal_admin),
+        web.post("/app/admin/legal/{which:privacy|cookies|reset_privacy|reset_cookies|banner|reconsent|tracking}", legal_save),
         web.get("/app/admin/articles", articles),
         web.get("/app/admin/articles/new", article_edit), web.post("/app/admin/articles/new", article_save),
         web.get(r"/app/admin/articles/{id:\d+}", article_edit), web.post(r"/app/admin/articles/{id:\d+}", article_save),

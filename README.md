@@ -122,6 +122,11 @@ per client on the admin user page. Alerts only go to as many contacts as the pla
   article editor for inline images and covers. Files: `data/media/`, thumbnails `data/media/thumbs/`.
 - Language: visitors from Indonesian IP addresses see Bahasa Indonesia, others English (offline GeoLite2 lookup,
   switchable in Admin → Pengaturan platform); their own EN/ID choice always wins.
+- `/privasi` and `/cookie`: Privacy Policy and Cookie Policy (ID/EN), edited in Admin → Privasi & cookie. Templates
+  follow UU 27/2022 (PDP); placeholders fill in company details, data retention and the live cookie list.
+- Cookie banner + settings dialog on every page (works without JavaScript). Optional Google Analytics 4 / Meta Pixel
+  load only after consent for that category; CSP widens automatically for the enabled tools. Choices are logged with a
+  monthly pseudonymous visitor code (kept two years) and changing tools asks everyone again.
 - `/kontak`: company details from Admin → Profil perusahaan, and a contact form (honeypot, minimum time on page,
   5 messages/hour per IP) that lands in Admin → Pesan masuk.
 - SEO & GEO (Admin → SEO & GEO): titles/descriptions per page (ID/EN), title template, social image,

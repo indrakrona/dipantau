@@ -18,7 +18,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from . import admin as admin_mod
 from . import content_admin, public
-from . import geo, site
+from . import geo, legal, site
 from . import billing as bl
 from . import settings as cfg
 from .engine import build_alert, fmt_date, fmt_time, host_is_public
@@ -173,6 +173,13 @@ def build_app(store, engine, notifier, billing=None):
             msg_badge=store.count_new_messages() if user and user["is_admin"] else 0,
             profile=site.profile(store), wa_digits=site.wa_digits,
         )
+        lg = legal.get(store)
+        ctx.update(
+            cookie_banner=legal.needs_banner(store, request), cookie_cats=legal.categories(store),
+            cookie_consent=legal.consent_value(request) or {}, cookie_version=int(lg["banner"].get("version") or 1),
+            cookie_text=lg["banner"].get("text_" + lang) or "",
+            tracking=lg["tracking"] if not request.path.startswith("/app") else {},
+        )
         resp = web.Response(text=env.get_template(template).render(**ctx), content_type="text/html", status=status)
         resp.headers["Content-Language"] = lang
         if not user:
@@ -212,10 +219,11 @@ def build_app(store, engine, notifier, billing=None):
         resp.headers.setdefault("X-Content-Type-Options", "nosniff")
         resp.headers.setdefault("X-Frame-Options", "DENY")
         resp.headers.setdefault("Referrer-Policy", "same-origin")
+        sx, cx, ix = ([], [], []) if request.path.startswith("/app") else legal.csp_extra(store)
         resp.headers.setdefault(
             "Content-Security-Policy",
-            "default-src 'self'; img-src 'self' data:; style-src 'self'; "
-            "font-src 'self'; script-src 'self'; form-action 'self'; frame-ancestors 'none'",
+            f"default-src 'self'; img-src 'self' data: {' '.join(ix)}; style-src 'self'; connect-src 'self' {' '.join(cx)}; "
+            f"font-src 'self'; script-src 'self' {' '.join(sx)}; form-action 'self'; frame-ancestors 'none'".replace("  ", " "),
         )
         if request.path.startswith("/app"):
             resp.headers.setdefault("Cache-Control", "no-store")

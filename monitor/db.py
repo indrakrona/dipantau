@@ -120,6 +120,17 @@ CREATE TABLE IF NOT EXISTS app_settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS consent_log (
+    id INTEGER PRIMARY KEY,
+    ts REAL NOT NULL,
+    choice TEXT NOT NULL,
+    analytics INTEGER NOT NULL DEFAULT 0,
+    marketing INTEGER NOT NULL DEFAULT 0,
+    version INTEGER NOT NULL DEFAULT 1,
+    ip_hash TEXT,
+    user_id INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_consent_ts ON consent_log(ts);
 CREATE TABLE IF NOT EXISTS admin_log (
     id INTEGER PRIMARY KEY,
     admin_id INTEGER,
@@ -781,6 +792,23 @@ class Store:
 
     def add_view(self, article_id):
         self._run("UPDATE articles SET views=views+1 WHERE id=?", (article_id,))
+
+    # cookie consent ----------------------------------------------------------
+    def log_consent(self, **f):
+        f["ts"] = time.time()
+        cols = ", ".join(f)
+        self._run(f"INSERT INTO consent_log ({cols}) VALUES ({','.join('?' * len(f))})", tuple(f.values()))
+
+    def consent_stats(self, days=30):
+        since = time.time() - days * 86400
+        rows = self._all("SELECT choice, COUNT(*) n FROM consent_log WHERE ts>=? GROUP BY choice", (since,))
+        return {r["choice"]: r["n"] for r in rows}
+
+    def recent_consents(self, limit=20):
+        return self._all("SELECT * FROM consent_log ORDER BY ts DESC LIMIT ?", (limit,))
+
+    def prune_consents(self, keep_days=730):
+        self._run("DELETE FROM consent_log WHERE ts<?", (time.time() - keep_days * 86400,))
 
     # media library -----------------------------------------------------------
     def media_list(self, query="", limit=60, offset=0):

@@ -1,0 +1,27 @@
+{% extends "base_public.html" %}
+{% import "_icons.html" as ic %}
+{% block content %}
+<section class="page-hero on-night">
+  <div class="wrap page-hero-in">
+    <p class="eyebrow">{{ tr('legal_eyebrow') }}</p>
+    <h1>{{ title }}</h1>
+    <p class="lead">{{ tr('privacy_desc' if which == 'privacy' else 'cookies_desc') }}</p>
+  </div>
+</section>
+<div class="wrap section legal-layout">
+  <article class="prose legal-prose">{{ body_html|safe }}</article>
+  <aside class="legal-side">
+    {% if toc|length > 1 %}
+    <nav class="toc" aria-label="{{ tr('on_this_page') }}">
+      <p class="small muted">{{ tr('on_this_page') }}</p>
+      <ol>{% for h in toc %}{% if h.level == 2 %}<li><a href="#{{ h.id }}">{{ h.name }}</a></li>{% endif %}{% endfor %}</ol>
+    </nav>
+    {% endif %}
+    <div class="card legal-card">
+      <a href="{{ '/cookie' if which == 'privacy' else '/privasi' }}">{{ ic.icon('external', 16) }} {{ tr('cookies_title' if which == 'privacy' else 'privacy_title') }}</a>
+      <button type="button" class="linkbtn" data-cookie-settings>{{ ic.icon('settings', 16) }} {{ tr('ck_settings') }}</button>
+      <a href="/kontak">{{ ic.icon('mail', 16) }} {{ tr('legal_ask') }}</a>
+    </div>
+  </aside>
+</div>
+{% endblock %}

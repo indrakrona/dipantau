@@ -401,6 +401,7 @@ class Engine:
         while True:
             await asyncio.sleep(24 * 3600)
             log.info("Pruned %d old checks", self.store.prune(cfg.KEEP_DAYS))
+            self.store.prune_consents()  # consent records are kept two years as proof, then removed
 
     async def telegram_listener(self):
         """Replies to /start with the chat ID, so users can paste it into the dashboard."""

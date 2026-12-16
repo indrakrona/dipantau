@@ -287,3 +287,64 @@ document.querySelectorAll('[data-count]').forEach(function (el) {
   };
   requestAnimationFrame(frame);
 })();
+
+// Cookie banner and settings. Forms post to /consent (works without JS); with JS it happens in place.
+// Analytics (GA4) and marketing (Meta Pixel) scripts load only after consent for that category.
+(function () {
+  var banner = document.querySelector('[data-cookie-banner]'), dlg = document.querySelector('[data-cookie-dialog]');
+  if (!dlg) return;
+  var readConsent = function () {
+    var m = document.cookie.match(/(?:^|;\s*)consent=v(\d+)\.a([01])\.m([01])/);
+    return m ? { v: +m[1], analytics: m[2] === '1', marketing: m[3] === '1' } : null;
+  };
+  var loaded = {};
+  var loadScript = function (src) { var s = document.createElement('script'); s.async = true; s.src = src; document.head.appendChild(s); };
+  var applyTracking = function () {
+    var c = readConsent(); if (!c || c.v !== +dlg.getAttribute('data-version')) return;
+    var ga = dlg.getAttribute('data-ga'), px = dlg.getAttribute('data-px');
+    if (ga && c.analytics && !loaded.ga) {
+      loaded.ga = true;
+      window.dataLayer = window.dataLayer || [];
+      window.gtag = function () { window.dataLayer.push(arguments); };
+      window.gtag('js', new Date()); window.gtag('config', ga, { anonymize_ip: true });
+      loadScript('https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(ga));
+    }
+    if (px && c.marketing && !loaded.px) {
+      loaded.px = true;
+      var f = window.fbq = function () { f.callMethod ? f.callMethod.apply(f, arguments) : f.queue.push(arguments); };
+      if (!window._fbq) window._fbq = f;
+      f.push = f; f.loaded = true; f.version = '2.0'; f.queue = [];
+      f('init', px); f('track', 'PageView');
+      loadScript('https://connect.facebook.net/en_US/fbevents.js');
+    }
+  };
+  var open = function () { if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', ''); };
+  var close = function () { if (dlg.close) dlg.close(); else dlg.removeAttribute('open'); };
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('[data-cookie-settings]')) { e.preventDefault(); open(); }
+    if (e.target.closest('[data-cookie-close]')) close();
+  });
+  dlg.addEventListener('click', function (e) { if (e.target === dlg) close(); });
+  document.querySelectorAll('[data-consent-form]').forEach(function (form) {
+    form.addEventListener('submit', function (e) {
+      var btn = e.submitter; if (!btn) return;
+      e.preventDefault();
+      var body = { choice: btn.value };
+      if (btn.value === 'custom') {
+        body.analytics = !!dlg.querySelector('input[name="analytics"]:checked');
+        body.marketing = !!dlg.querySelector('input[name="marketing"]:checked');
+      }
+      fetch('/consent', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          var c = readConsent();
+          dlg.querySelectorAll('input[type="checkbox"][name]').forEach(function (i) { if (!i.disabled && c) i.checked = !!c[i.name]; });
+          if (banner) banner.hidden = true;
+          close(); applyTracking();
+          if (c && ((!c.analytics && loaded.ga) || (!c.marketing && loaded.px))) location.reload();  // withdrawn: unload scripts
+        })
+        .catch(function () { form.submit(); });
+    });
+  });
+  applyTracking();
+})();

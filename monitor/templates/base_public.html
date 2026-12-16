@@ -60,7 +60,7 @@
   </div>
   <div class="wrap foot-bottom">
     <span>© {{ year }} {{ app_name }} · {{ tr('footer_by', company=profile.legal_name) }}</span>
-    <span class="foot-links"><a href="/sitemap.xml">Sitemap</a><a href="/llms.txt">llms.txt</a></span>
+    <span class="foot-links"><a href="/privasi">{{ tr('privacy_title') }}</a><a href="/cookie">{{ tr('cookies_title') }}</a><button type="button" class="linkbtn" data-cookie-settings>{{ tr('ck_settings') }}</button><a href="/sitemap.xml">Sitemap</a></span>
   </div>
 </footer>
 {% endblock %}

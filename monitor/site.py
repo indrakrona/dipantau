@@ -275,6 +275,16 @@ def contact_schema(store, base):
         {"@type": "ContactPage", "url": base + "/kontak", "about": {"@id": base + "/#org"}}, org_schema(store, base)]})
 
 
+def legal_schema(store, base, path, title, lang, updated_iso):
+    return ld({"@context": "https://schema.org", "@graph": [
+        {"@type": "WebPage", "name": title, "url": base + path, "inLanguage": "id-ID" if lang == "id" else "en",
+         "dateModified": updated_iso, "publisher": {"@id": base + "/#org"}},
+        {"@type": "BreadcrumbList", "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": "diPantau", "item": base + "/"},
+            {"@type": "ListItem", "position": 2, "name": title, "item": base + path}]},
+        org_schema(store, base)]})
+
+
 # ---------------------------------------------------------------------------- crawler files
 
 def robots_txt(store, base):
@@ -307,7 +317,8 @@ def sitemap_xml(store, base):
     arts = store.articles(status="published", limit=1000)
     latest = max([a["updated"] or a["created"] for a in arts] or [now])
     items = (both("/", now, "1.0", "weekly") + both("/insight", latest, "0.8", "daily")
-             + both("/kontak", now, "0.6", "monthly") + both("/signup", now, "0.7", "monthly"))
+             + both("/kontak", now, "0.6", "monthly") + both("/signup", now, "0.7", "monthly")
+             + both("/privasi", now, "0.3", "yearly") + both("/cookie", now, "0.3", "yearly"))
     for a in arts:
         mod, langs = a["updated"] or a["created"], article_langs(a)
         if len(langs) == 2:

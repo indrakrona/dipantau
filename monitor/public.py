@@ -7,7 +7,7 @@ from pathlib import Path
 from aiohttp import web
 
 from . import settings as cfg
-from . import site
+from . import legal, site
 from .i18n import t
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -27,6 +27,10 @@ def image_ext(blob):
     if blob[:6] in (b"GIF87a", b"GIF89a"):
         return "gif"
     return None
+
+
+async def _moved(location):
+    raise web.HTTPMovedPermanently(location)
 
 
 def routes(c):
@@ -138,6 +142,52 @@ def routes(c):
         return web.Response(body=path.read_bytes(), content_type="image/webp",
                             headers={"Cache-Control": "public, max-age=2592000, immutable"})
 
+    async def legal_page(request):
+        which = "privacy" if request.path == "/privasi" else "cookies"
+        lang = c.lang_of(request)
+        prof = site.profile(store)
+        md = legal.render(store, which, lang, prof)
+        body_html, toc = site.render_markdown(md)
+        title = t(lang, "privacy_title" if which == "privacy" else "cookies_title")
+        m = site.meta(store, request.path, lang, title=f"{title} | {cfg.APP_NAME}",
+                      desc=t(lang, "privacy_desc" if which == "privacy" else "cookies_desc"))
+        upd = legal.get(store)[which].get("updated") or time.time()
+        iso = time.strftime("%Y-%m-%dT%H:%M:%S+07:00", time.gmtime(upd + 7 * 3600))
+        return c.render(request, "legal.html", page="legal", which=which, title=title, body_html=body_html, toc=toc,
+                        meta=m, schema=site.legal_schema(store, base(), request.path, title, lang, iso))
+
+    async def consent(request):
+        data = await c.form(request) if request.content_type != "application/json" else await request.json()
+        if request.content_type != "application/json":
+            c.check_csrf(request, data)
+        choice = str(data.get("choice", ""))
+        cats = legal.categories(store)
+        if choice == "all":
+            a, mk = "analytics" in cats, "marketing" in cats
+        elif choice == "none":
+            a = mk = False
+        else:
+            choice = "custom"
+            a = bool(data.get("analytics")) and data.get("analytics") not in ("0", "false", False) and "analytics" in cats
+            mk = bool(data.get("marketing")) and data.get("marketing") not in ("0", "false", False) and "marketing" in cats
+        ver = int(legal.get(store)["banner"].get("version") or 1)
+        user = request.get("user")
+        store.log_consent(choice=choice, analytics=int(a), marketing=int(mk), version=ver,
+                          ip_hash=legal.ip_hash(c.client_ip(request)), user_id=user["id"] if user else None)
+        value = f"v{ver}.a{int(a)}.m{int(mk)}"
+        if request.content_type == "application/json":
+            resp = web.json_response({"ok": True, "consent": value})
+        else:
+            back = data.get("next") or "/"
+            if not str(back).startswith("/") or str(back).startswith("//"):
+                back = "/"
+            resp = web.HTTPSeeOther(back)
+        resp.set_cookie(legal.CONSENT_COOKIE, value, max_age=legal.CONSENT_DAYS * 86400, samesite="Lax",
+                        secure=cfg.SECURE_COOKIES, path="/")
+        if isinstance(resp, web.HTTPException):
+            raise resp
+        return resp
+
     async def robots(request):
         return web.Response(text=site.robots_txt(store, base()), content_type="text/plain")
 
@@ -151,6 +201,9 @@ def routes(c):
         web.get("/insight", insight_list),
         web.get(r"/insight/{slug:[a-z0-9\-]+}", insight_article),
         web.get("/kontak", contact_page), web.post("/kontak", contact_post),
+        web.get("/privasi", legal_page), web.get("/cookie", legal_page), web.post("/consent", consent),
+        web.get("/privacy", lambda r: _moved("/privasi?lang=en")), web.get("/kebijakan-privasi", lambda r: _moved("/privasi")),
+        web.get("/cookies", lambda r: _moved("/cookie?lang=en")), web.get("/kebijakan-cookie", lambda r: _moved("/cookie")),
         web.get("/contact", contact_redirect),
         web.get(r"/media/{name:[A-Za-z0-9_\-]+\.(jpg|png|webp|gif)}", media),
         web.get(r"/media/thumbs/{name:[A-Za-z0-9_\-]+\.(jpg|png|webp|gif)}.webp", media_thumb),

@@ -42,6 +42,7 @@
         <input id="password" name="password" type="password" required minlength="{{ 10 if mode == 'signup' else 1 }}"
                autocomplete="{{ 'new-password' if mode == 'signup' else 'current-password' }}">
         {% if mode == 'signup' %}<span class="hint">{{ tr('password_hint') }}</span>{% endif %}</div>
+      {% if mode == 'signup' %}<p class="small muted signup-legal">{{ tr('signup_legal_a') }} <a href="/privasi" target="_blank" rel="noopener">{{ tr('privacy_title') }}</a> {{ tr('signup_legal_b') }} <a href="/cookie" target="_blank" rel="noopener">{{ tr('cookies_title') }}</a>{{ tr('signup_legal_c') }}</p>{% endif %}
       <button class="btn" type="submit">{{ tr('login') if mode == 'login' else tr('signup') }}</button>
     </form>
     {% endif %}

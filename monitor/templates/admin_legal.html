@@ -1,0 +1,84 @@
+{% extends "app_base.html" %}
+{% import "_icons.html" as ic %}
+{% block title %}{{ tr('adm_nav_legal') }} · {{ app_name }}{% endblock %}
+{% block main %}
+<div class="topbar"><div class="title"><h1>{{ tr('adm_nav_legal') }}</h1><span class="small muted">{{ tr('lg_p') }}</span></div>
+  <div class="row"><a class="btn ghost" href="/privasi" target="_blank" rel="noopener">{{ ic.icon('external', 16) }}{{ tr('privacy_title') }}</a>
+  <a class="btn ghost" href="/cookie" target="_blank" rel="noopener">{{ ic.icon('external', 16) }}{{ tr('cookies_title') }}</a></div></div>
+{% if msg %}<div class="alert {{ 'ok' if msg_ok else 'info' }}" role="status">{{ msg }}</div>{% endif %}
+{% if notice %}<div class="alert err" role="alert">{{ notice }}</div>{% endif %}
+<div class="alert info">{{ tr('lg_review_note') }}</div>
+
+{% for k in ['privacy', 'cookies'] %}
+<section class="card panel" id="{{ k }}">
+  <div class="panel-head"><h2>{{ tr(k ~ '_title') }}</h2>
+    <span class="small muted">{% if updated[k] %}{{ tr('lg_updated', date=updated[k]) }}{% else %}{{ tr('lg_template') }}{% endif %}</span></div>
+  <form method="post" action="/app/admin/legal/{{ k }}" class="panel-body stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <p class="small muted">{{ tr('lg_placeholders') }} <code>{company}</code> <code>{address}</code> <code>{email}</code> <code>{updated}</code> <code>{keep_days}</code>{% if k == 'cookies' %} <code>{cookie_table}</code>{% else %} <code>{tracking_line}</code>{% endif %}</p>
+    {% for L, label in [('id', 'Bahasa Indonesia'), ('en', 'English')] %}
+    <details class="lg-lang" {% if L == 'id' %}open{% endif %}>
+      <summary><span class="flag mono">{{ L|upper }}</span> {{ label }}{% if custom[k][L] %} <span class="pill warn">{{ tr('lg_edited') }}</span>{% endif %}</summary>
+      <label class="sr-only" for="{{ k }}_{{ L }}">{{ tr(k ~ '_title') }} ({{ label }})</label>
+      <textarea id="{{ k }}_{{ L }}" name="{{ L }}" rows="22" class="md-input lg-text" lang="{{ L }}" spellcheck="true">{{ lg[k][L] }}</textarea>
+    </details>
+    {% endfor %}
+    <div class="row-between"><span class="small muted">{{ tr('lg_save_hint') }}</span>
+      <button class="btn" type="submit">{{ tr('save') }}</button></div>
+  </form>
+  <form method="post" action="/app/admin/legal/reset_{{ k }}" data-confirm="{{ tr('lg_reset_q') }}" class="panel-foot">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><button class="linkbtn small" type="submit">{{ tr('lg_reset') }}</button>
+  </form>
+</section>
+{% endfor %}
+
+<div class="settings-grid">
+<section class="card panel" id="banner">
+  <div class="panel-head"><h2>{{ tr('lg_banner') }}</h2><span class="small muted">{{ tr('lg_version', n=lg.banner.version) }}</span></div>
+  <form method="post" action="/app/admin/legal/banner" class="panel-body stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label class="check"><input type="checkbox" name="enabled" value="1" {% if lg.banner.enabled %}checked{% endif %}>
+      <span><strong>{{ tr('lg_banner_on') }}</strong><span class="small muted">{{ tr('lg_banner_on_p') }}</span></span></label>
+    <div class="field"><label for="text_id">{{ tr('lg_banner_text') }} · Bahasa Indonesia</label><textarea id="text_id" name="text_id" rows="3" maxlength="400" placeholder="{{ tr('ck_text_optional' if cats else 'ck_text_necessary') }}">{{ lg.banner.text_id }}</textarea></div>
+    <div class="field"><label for="text_en">{{ tr('lg_banner_text') }} · English</label><textarea id="text_en" name="text_en" rows="3" maxlength="400" lang="en">{{ lg.banner.text_en }}</textarea>
+      <span class="hint">{{ tr('lg_banner_text_hint') }}</span></div>
+    <div class="row"><button class="btn" type="submit">{{ tr('save') }}</button></div>
+  </form>
+  <form method="post" action="/app/admin/legal/reconsent" data-confirm="{{ tr('lg_reconsent_q') }}" class="panel-foot">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><button class="linkbtn small" type="submit">{{ ic.icon('refresh', 14) }} {{ tr('lg_reconsent') }}</button>
+    <span class="small muted">{{ tr('lg_reconsent_p') }}</span>
+  </form>
+</section>
+
+<section class="card panel" id="tracking">
+  <div class="panel-head"><h2>{{ tr('lg_tracking') }}</h2></div>
+  <form method="post" action="/app/admin/legal/tracking" class="panel-body stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <p class="small muted">{{ tr('lg_tracking_p') }}</p>
+    <div class="field"><label for="ga4">{{ tr('lg_ga') }}</label><input id="ga4" name="ga4" type="text" class="mono" placeholder="G-XXXXXXXXXX" value="{{ lg.tracking.ga4 }}" pattern="[Gg]-[A-Za-z0-9]{4,12}"></div>
+    <div class="field"><label for="meta_pixel">{{ tr('lg_px') }}</label><input id="meta_pixel" name="meta_pixel" type="text" class="mono" inputmode="numeric" placeholder="123456789012345" value="{{ lg.tracking.meta_pixel }}" pattern="[0-9 ]{8,24}"></div>
+    <span class="hint">{{ tr('lg_tracking_hint') }}</span>
+    <div class="row"><button class="btn" type="submit">{{ tr('save') }}</button></div>
+  </form>
+</section>
+</div>
+
+<section class="card panel" id="log">
+  <div class="panel-head"><h2>{{ tr('lg_log') }}</h2><span class="small muted">{{ tr('lg_log_p') }}</span></div>
+  <div class="panel-body stack">
+    <div class="stat-row">
+      <div><span class="small muted">{{ tr('lg_log_total') }}</span><strong class="mono">{{ total }}</strong></div>
+      <div><span class="small muted">{{ tr('ck_accept') }}</span><strong class="mono">{{ stats.get('all', 0) }}</strong></div>
+      <div><span class="small muted">{{ tr('ck_reject') }}</span><strong class="mono">{{ stats.get('none', 0) }}</strong></div>
+      <div><span class="small muted">{{ tr('ck_save') }}</span><strong class="mono">{{ stats.get('custom', 0) }}</strong></div>
+    </div>
+    {% if recent %}
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>{{ tr('col_when') }}</th><th>{{ tr('lg_choice') }}</th><th>{{ tr('ck_cat_analytics') }}</th><th>{{ tr('ck_cat_marketing') }}</th><th>{{ tr('lg_ver') }}</th><th>{{ tr('lg_visitor') }}</th></tr></thead>
+      <tbody>{% for r in recent %}<tr><td class="small">{{ r.when }}</td><td>{{ tr({'all': 'ck_accept', 'none': 'ck_reject', 'custom': 'ck_save'}[r.choice]) }}</td>
+        <td>{{ '✓' if r.analytics else '–' }}</td><td>{{ '✓' if r.marketing else '–' }}</td><td class="mono">v{{ r.version }}</td><td class="mono small">{{ r.ip_hash }}{% if r.user_id %} · #{{ r.user_id }}{% endif %}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% else %}<p class="muted small">{{ tr('lg_log_empty') }}</p>{% endif %}
+  </div>
+</section>
+{% endblock %}
