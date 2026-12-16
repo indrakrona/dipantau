@@ -26,6 +26,7 @@ import aiohttp
 from aiohttp import web
 
 from . import billing as bl
+from . import site
 from . import settings as cfg
 from .engine import build_alert, fmt_time, host_is_public
 from .i18n import t
@@ -576,7 +577,7 @@ def routes(c):
 
     async def mcp_get(request):
         if "text/html" in request.headers.get("Accept", "") and "text/event-stream" not in request.headers.get("Accept", ""):
-            raise web.HTTPSeeOther("/app/mcp")
+            raise web.HTTPSeeOther("/mcp-server")
         return web.Response(status=405, headers={**CORS, "Allow": "POST"}, text="Use POST for MCP requests.")
 
     async def mcp_post(request):
@@ -885,6 +886,27 @@ def routes(c):
             store.revoke_token(tok)
         return web.Response(status=200, headers=CORS)
 
+    # ------------------------------------------------------------------ public page
+    async def public_page(request):
+        lang = c.lang_of(request)
+        b = base_url()
+        faq = [{"q": t(lang, f"mp_fq{n}"), "a": t(lang, f"mp_fa{n}")} for n in range(1, 7)]
+        page_url = b + "/mcp-server" + ("?lang=en" if lang == "en" else "")
+        m = site.meta(store, request.path, lang, page="mcp")
+        schema = site.ld({"@context": "https://schema.org", "@graph": [
+            {"@type": "WebPage", "@id": page_url + "#page", "url": page_url, "name": m["title"],
+             "description": m["description"], "inLanguage": "id-ID" if lang == "id" else "en",
+             "isPartOf": {"@id": b + "/#website"}, "about": {"@id": b + "/#mcp"}},
+            {"@type": "WebAPI", "@id": b + "/#mcp", "name": "diPantau MCP server", "url": resource_url(),
+             "description": t(lang, "mp_lead"), "documentation": page_url,
+             "provider": {"@type": "Organization", "@id": b + "/#org"},
+             "termsOfService": b + "/privasi"},
+            {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": f["q"],
+                                                  "acceptedAnswer": {"@type": "Answer", "text": f["a"]}} for f in faq]},
+        ]})
+        return c.render(request, "mcp_public.html", meta=m, schema=schema, mcp_url=resource_url(), faq=faq,
+                        tool_list=[(x["name"], x["scope"]) for x in TOOLS])
+
     # ------------------------------------------------------------------ settings page
     def page(request, status=200, **extra):
         user = request["user"]
@@ -929,6 +951,7 @@ def routes(c):
         c.redirect("/app/mcp", msg="saved", ok="1")
 
     return [
+        web.get("/mcp-server", public_page),
         web.post("/mcp", mcp_post), web.get("/mcp", mcp_get), web.delete("/mcp", mcp_get),
         web.options("/mcp", preflight),
         web.get("/.well-known/oauth-protected-resource", protected_resource),

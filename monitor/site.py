@@ -71,6 +71,12 @@ DEFAULT_SEO = {
         "contact": {"title_id": "Hubungi Kami", "title_en": "Contact Us",
                     "desc_id": "Hubungi tim diPantau dari PT Krona Digital Jaya Inti di Jakarta dan Bekasi lewat WhatsApp, telepon, atau formulir.",
                     "desc_en": "Reach the diPantau team at PT Krona Digital Jaya Inti in Jakarta and Bekasi by WhatsApp, phone or form."},
+        "mcp": {"title_id": "MCP Server: Pantau Website dari Claude & ChatGPT",
+                "title_en": "MCP Server: Monitor Websites from Claude & ChatGPT",
+                "desc_id": "Hubungkan diPantau ke Claude, ChatGPT, Cursor, dan agen AI lain lewat MCP. Tanyakan status "
+                           "website, uptime, dan insiden, atau jeda pemantauan cukup dengan chat. Gratis di semua paket.",
+                "desc_en": "Connect diPantau to Claude, ChatGPT, Cursor and other AI agents over MCP. Ask about site "
+                           "status, uptime and incidents, or pause monitoring, just by chatting. Free on every plan."},
         "signup": {"title_id": "Daftar & Coba Gratis 14 Hari", "title_en": "Sign Up: Free 14-Day Trial",
                    "desc_id": "Buat akun diPantau, pilih paket Basic atau Business, dan pantau website Anda gratis 14 hari.",
                    "desc_en": "Create a diPantau account, choose Basic or Business, and monitor your websites free for 14 days."},
@@ -318,6 +324,7 @@ def sitemap_xml(store, base):
     latest = max([a["updated"] or a["created"] for a in arts] or [now])
     items = (both("/", now, "1.0", "weekly") + both("/insight", latest, "0.8", "daily")
              + both("/kontak", now, "0.6", "monthly") + both("/signup", now, "0.7", "monthly")
+             + both("/mcp-server", now, "0.7", "monthly")
              + both("/privasi", now, "0.3", "yearly") + both("/cookie", now, "0.3", "yearly"))
     for a in arts:
         mod, langs = a["updated"] or a["created"], article_langs(a)
@@ -348,6 +355,7 @@ def llms_txt(store, base):
     out += [f"- Office: {a['label']}: {a['text']}" for a in p["addresses"]]
     out += ["", "## Pages", f"- [Home and pricing]({base}/): what diPantau does, plans and FAQ",
             f"- [Insight]({base}/insight): articles on uptime, performance and website security",
+            f"- [MCP server for AI agents]({base}/mcp-server?lang=en): connect Claude, ChatGPT, Cursor and other agents; tools and setup",
             f"- [Contact]({base}/kontak): addresses, phone, WhatsApp and contact form",
             f"- [Sign up]({base}/signup): start a free trial"]
     arts = store.articles(status="published", limit=50)

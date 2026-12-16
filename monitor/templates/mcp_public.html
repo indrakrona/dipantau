@@ -1,0 +1,109 @@
+{% extends "base_public.html" %}
+{% import "_ui.html" as ui %}
+{% import "_icons.html" as ic %}
+{% set active = 'mcp' %}
+{% block content %}
+<section class="page-hero on-night">
+  <div class="wrap page-hero-in">
+    <p class="eyebrow">{{ tr('mp_eyebrow') }}</p>
+    <h1>{{ tr('mp_h1') }}</h1>
+    <p class="lead">{{ tr('mp_lead') }}</p>
+    <div class="mp-hero-actions">
+      <a class="btn lg mint" href="{{ '/app/mcp' if user else ('/signup' if allow_signup else '/kontak') }}">{{ tr('mp_cta_connect') if user else tr('start') }}{{ ic.icon('arrow-right', 18) }}</a>
+      <a class="btn lg ghost on-night" href="#setup">{{ tr('mp_cta_how') }}</a>
+    </div>
+    <div class="mp-url"><span>{{ tr('mcp_server_url') }}</span><code>{{ mcp_url }}</code>
+      <button type="button" class="btn sm ghost on-night" data-copy="{{ mcp_url }}" data-copied="{{ tr('copied') }}">{{ ic.icon('copy', 14) }}{{ tr('copy') }}</button></div>
+  </div>
+</section>
+
+<section class="wrap section">
+  <div class="section-head"><h2>{{ tr('mp_ask_h') }}</h2><p class="lead">{{ tr('mp_ask_p') }}</p></div>
+  <p class="small muted mp-ex">{{ tr('mp_example') }}</p>
+  <div class="mp-chats">
+    {% for n in range(1, 4) %}
+    <div class="card mp-chat">
+      <p class="mp-q">{{ ic.icon('message', 16) }}<span>{{ tr('mp_q%d' % n) }}</span></p>
+      <p class="mp-a">{{ ic.icon('pulse', 16) }}<span>{{ tr('mp_a%d' % n) }}</span></p>
+      <p class="mp-tool"><code>{{ ['list_monitors', 'get_monitor', 'pause_monitor'][n-1] }}</code></p>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap section">
+    <div class="section-head"><h2>{{ tr('mp_why_h') }}</h2><p class="lead">{{ tr('mp_why_p') }}</p></div>
+    <div class="grid3">
+      {% for n in range(1, 7) %}
+      <div class="card feature"><span class="num">{{ ic.icon(['users','lock','shield-check','eye','clock','check-circle'][n-1], 22) }}</span><h3>{{ tr('mp_f%d_t' % n) }}</h3><p>{{ tr('mp_f%d_d' % n) }}</p></div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section id="setup" class="wrap section">
+  <h2>{{ tr('mp_setup_h') }}</h2>
+  <ol class="steps grid3">
+    {% for n in range(1, 4) %}
+    <li class="step"><span class="n">0{{ n }}</span><h3>{{ tr('mp_s%d_t' % n) }}</h3><p>{{ tr('mp_s%d_d' % n, url=mcp_url) }}</p></li>
+    {% endfor %}
+  </ol>
+  <p class="muted">{{ tr('mp_setup_note') }}</p>
+</section>
+
+<section class="band">
+  <div class="wrap section mp-two">
+    <div class="section-head"><h2>{{ tr('mp_tools_h') }}</h2><p class="lead">{{ tr('mp_tools_p') }}</p></div>
+    <div class="card mp-tools">
+      <ul class="mcp-toollist">{% for name, scope in tool_list %}
+        <li><code>{{ name }}</code><span>{{ tr('tool_' ~ name) }}</span><span class="pill {{ 'warn' if scope == 'write' else 'up' }}">{{ tr('mcp_scope_' ~ scope) }}</span></li>{% endfor %}
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="wrap section">
+  <div class="section-head"><h2>{{ tr('mp_dev_h') }}</h2><p class="lead">{{ tr('mp_dev_p') }}</p></div>
+  <div class="mp-dev">
+    <dl class="card mp-spec">
+      <div><dt>{{ tr('mcp_server_url') }}</dt><dd><code>{{ mcp_url }}</code></dd></div>
+      <div><dt>Transport</dt><dd>Streamable HTTP (JSON)</dd></div>
+      <div><dt>{{ tr('mp_spec_versions') }}</dt><dd>2026-07-28 · 2025-11-25 · 2025-06-18 · 2025-03-26</dd></div>
+      <div><dt>{{ tr('mp_spec_auth') }}</dt><dd>{{ tr('mp_spec_auth_v') }}</dd></div>
+      <div><dt>{{ tr('mp_spec_scopes') }}</dt><dd><code>read</code> · <code>write</code></dd></div>
+      <div><dt>{{ tr('mp_spec_limit') }}</dt><dd>{{ tr('mp_spec_limit_v') }}</dd></div>
+      <div><dt>{{ tr('mp_spec_discovery') }}</dt><dd><code>/.well-known/oauth-protected-resource</code></dd></div>
+    </dl>
+    <div class="mp-snips">
+      <h3>Claude Code</h3>
+      <pre class="mcp-pre"><code>claude mcp add --transport http dipantau {{ mcp_url }} \
+  --header "Authorization: Bearer YOUR_API_KEY"</code></pre>
+      <h3>Cursor · VS Code · Windsurf</h3>
+      <pre class="mcp-pre"><code>{
+  "mcpServers": {
+    "dipantau": {
+      "url": "{{ mcp_url }}",
+      "headers": { "Authorization": "Bearer YOUR_API_KEY" }
+    }
+  }
+}</code></pre>
+      <p class="small muted">{{ tr('mp_key_where') }}</p>
+    </div>
+  </div>
+</section>
+
+<section class="wrap section faq-sec">
+  <div class="section-head center"><h2>{{ tr('mp_faq_h') }}</h2></div>
+  <div class="faq">
+    {% for f in faq %}<details class="faq-item"{% if loop.first %} open{% endif %}><summary><h3>{{ f.q }}</h3>{{ ic.icon('chevron-down', 20, 'chev') }}</summary><p>{{ f.a }}</p></details>{% endfor %}
+  </div>
+</section>
+
+<section class="wrap section">
+  <div class="cta">
+    <div><h2>{{ tr('mp_band_h') }}</h2><p>{{ tr('mp_band_p') }}</p></div>
+    <a class="btn lg mint" href="{{ '/app/mcp' if user else ('/signup' if allow_signup else '/kontak') }}">{{ tr('mp_cta_connect') if user else tr('start') }}{{ ic.icon('arrow-right', 18) }}</a>
+  </div>
+</section>
+{% endblock %}
