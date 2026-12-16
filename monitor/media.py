@@ -91,6 +91,8 @@ def view(row):
 
 
 def human_size(n):
+    if not n:
+        return "0 KB"
     return f"{n / 1048576:.1f} MB" if n >= 1048576 else f"{max(1, round(n / 1024))} KB"
 
 
