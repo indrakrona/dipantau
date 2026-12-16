@@ -209,6 +209,17 @@ S = {
     "saved": ("Saved.", "Tersimpan."),
     "pw_changed": ("Password changed. Please log in again.", "Kata sandi diubah. Silakan masuk kembali."),
     "err_current_pw": ("Current password is incorrect.", "Kata sandi saat ini salah."),
+    "trust_1": ("Checks every minute", "Cek setiap menit"),
+    "trust_2": ("Alerts on WhatsApp", "Notifikasi WhatsApp"),
+    "trust_3": ("SSL expiry warnings", "Peringatan SSL"),
+    "wa_eyebrow": ("WhatsApp alerts", "Notifikasi WhatsApp"),
+    "wa_h": ("The alert lands where you already are.", "Notifikasi sampai di tempat Anda sudah berada."),
+    "wa_p": ("When a site goes down, diPantau sends a WhatsApp message with the reason and the time, then another when it is back, with how long it was out. Telegram and email work too.",
+             "Saat website down, diPantau mengirim pesan WhatsApp berisi penyebab dan waktunya, lalu satu lagi saat website kembali online beserta lama gangguannya. Telegram dan email juga bisa."),
+    "wa_c1": ("Down and recovery", "Down dan pulih"),
+    "wa_c2": ("SSL expiry", "SSL berakhir"),
+    "wa_c3": ("Delivery status", "Status terkirim"),
+    "empty_sites_h": ("No websites yet", "Belum ada website"),
 }
 
 

@@ -1,21 +1,22 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui %}
+{% import "_icons.html" as ic %}
 {% block body %}
 <div class="shell">
   <aside class="side">
     {{ ui.brand(app_name, true) }}
     <nav aria-label="Dashboard">
-      <a href="/app" {% if page == 'overview' %}aria-current="page"{% endif %}>{{ tr('overview') }}</a>
-      <a href="/app/incidents" {% if page == 'incidents' %}aria-current="page"{% endif %}>{{ tr('incidents') }}</a>
-      <a href="/app/contacts" {% if page == 'contacts' %}aria-current="page"{% endif %}>{{ tr('alert_contacts') }}</a>
-      <a href="/app/settings" {% if page == 'settings' %}aria-current="page"{% endif %}>{{ tr('settings') }}</a>
+      <a href="/app" {% if page == 'overview' %}aria-current="page"{% endif %}>{{ ic.icon('chart') }}{{ tr('overview') }}</a>
+      <a href="/app/incidents" {% if page == 'incidents' %}aria-current="page"{% endif %}>{{ ic.icon('alert-triangle') }}{{ tr('incidents') }}</a>
+      <a href="/app/contacts" {% if page == 'contacts' %}aria-current="page"{% endif %}>{{ ic.icon('users') }}{{ tr('alert_contacts') }}</a>
+      <a href="/app/settings" {% if page == 'settings' %}aria-current="page"{% endif %}>{{ ic.icon('settings') }}{{ tr('settings') }}</a>
     </nav>
     <div class="who">
       <strong>{{ user.name }}</strong>
       <span>{{ user.company or user.email }}</span>
       <form method="post" action="/logout" class="inline">
         <input type="hidden" name="csrf" value="{{ csrf }}">
-        <button class="linkbtn" type="submit">{{ tr('logout') }}</button>
+        <button class="linkbtn" type="submit">{{ ic.icon('logout', 16) }}{{ tr('logout') }}</button>
       </form>
     </div>
   </aside>

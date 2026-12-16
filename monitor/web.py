@@ -178,8 +178,8 @@ def build_app(store, engine, notifier):
         resp.headers.setdefault("Referrer-Policy", "same-origin")
         resp.headers.setdefault(
             "Content-Security-Policy",
-            "default-src 'self'; img-src 'self' data:; style-src 'self' https://fonts.googleapis.com; "
-            "font-src https://fonts.gstatic.com; script-src 'self'; form-action 'self'; frame-ancestors 'none'",
+            "default-src 'self'; img-src 'self' data:; style-src 'self'; "
+            "font-src 'self'; script-src 'self'; form-action 'self'; frame-ancestors 'none'",
         )
         if request.path.startswith("/app"):
             resp.headers.setdefault("Cache-Control", "no-store")
@@ -321,6 +321,9 @@ def build_app(store, engine, notifier):
         avgs = [r["avg24"] for r in active if r["avg24"] is not None]
         series = store.response_series([r["id"] for r in active], now - 86400)
         path, points, top = chart_path(series)
+        # Shaded area only when the line has no gaps (one segment).
+        area = (f"{path} L{points[-1][0]} 112 L{points[0][0]} 112Z"
+                if path and path.count("M") == 1 and len(points) > 1 else "")
         incidents = [incident_view(i, lang) for i in store.incidents_for(user["id"], 6)]
         return render(
             request, "dashboard.html", status,
@@ -328,7 +331,7 @@ def build_app(store, engine, notifier):
             stat_sites=len(rows), stat_down=sum(r["state"] == "down" for r in rows),
             stat_uptime=pct(sum(ups) / len(ups)) if ups else "–",
             stat_resp=ms(sum(avgs) / len(avgs)) if avgs else "–",
-            chart_path=path, chart_points=points, chart_top=f"{top:.0f} ms" if top else "",
+            chart_path=path, chart_area=area, chart_points=points, chart_top=f"{top:.0f} ms" if top else "",
             incidents=incidents, contacts_count=len(store.contacts_for(user["id"])),
             max_sites=cfg.MAX_SITES_PER_USER, intervals=[m for m in INTERVALS if m * 60 >= cfg.MIN_INTERVAL],
             error=error, values=values or {}, open_add=bool(error) or not rows,
