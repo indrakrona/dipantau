@@ -879,3 +879,7 @@ label.ck-cat { cursor: pointer; }
 .stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--space-3); }
 .stat-row > div { display: flex; flex-direction: column; gap: 4px; padding: var(--space-3) var(--space-4); background: var(--surface-sunken); border-radius: var(--radius-md); }
 .stat-row strong { font-size: 22px; }
+/* Section heading with an action on the right (e.g. Insight on the home page) */
+.section-head.row-between { flex-direction: row; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; max-width: none; }
+.section-head.row-between > div { display: flex; flex-direction: column; gap: var(--space-3); max-width: 700px; }
+.section-head.row-between > .btn { flex: none; }
