@@ -10,9 +10,18 @@
       <a href="/app/incidents" {% if page == 'incidents' %}aria-current="page"{% endif %}>{{ ic.icon('alert-triangle') }}{{ tr('incidents') }}</a>
       <a href="/app/contacts" {% if page == 'contacts' %}aria-current="page"{% endif %}>{{ ic.icon('users') }}{{ tr('alert_contacts') }}</a>
       <a href="/app/billing" {% if page == 'billing' %}aria-current="page"{% endif %}>{{ ic.icon('calendar') }}{{ tr('billing') }}</a>
-      {% if user.is_admin %}<a href="/app/admin/billing" {% if page == 'admin' %}aria-current="page"{% endif %}>{{ ic.icon('shield-check') }}{{ tr('admin_billing') }}</a>{% endif %}
       <a href="/app/settings" {% if page == 'settings' %}aria-current="page"{% endif %}>{{ ic.icon('settings') }}{{ tr('settings') }}</a>
     </nav>
+    {% if user.is_admin %}
+    <nav aria-label="{{ tr('admin') }}" class="admin-nav">
+      <span class="nav-label">{{ ic.icon('shield-check', 14) }}{{ tr('admin') }}</span>
+      <a href="/app/admin" {% if page == 'admin_overview' %}aria-current="page"{% endif %}>{{ ic.icon('uptime') }}{{ tr('adm_nav_overview') }}</a>
+      <a href="/app/admin/users" {% if page == 'admin_users' %}aria-current="page"{% endif %}>{{ ic.icon('users') }}{{ tr('adm_nav_users') }}</a>
+      <a href="/app/admin/billing" {% if page == 'admin_billing' %}aria-current="page"{% endif %}>{{ ic.icon('check-circle') }}{{ tr('adm_nav_payments') }}{% if admin_badge %}<span class="nav-badge">{{ admin_badge }}</span>{% endif %}</a>
+      <a href="/app/admin/settings" {% if page == 'admin_settings' %}aria-current="page"{% endif %}>{{ ic.icon('settings') }}{{ tr('adm_nav_settings') }}</a>
+      <a href="/app/admin/log" {% if page == 'admin_log' %}aria-current="page"{% endif %}>{{ ic.icon('clock') }}{{ tr('adm_nav_log') }}</a>
+    </nav>
+    {% endif %}
     <div class="who">
       <strong>{{ user.name }}</strong>
       <span>{{ user.company or user.email }}</span>

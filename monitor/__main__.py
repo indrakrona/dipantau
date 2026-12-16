@@ -23,6 +23,8 @@ log = logging.getLogger("main")
 async def serve():
     store = Store(cfg.DB_PATH)
     store.set_admins(cfg.ADMIN_EMAILS)
+    from . import billing as bl
+    bl.apply_settings(store)
     if not store.has_admin():
         # One-time link to make the first admin, printed only to the server log.
         import hashlib, secrets

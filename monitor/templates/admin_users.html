@@ -1,0 +1,58 @@
+{% extends "app_base.html" %}
+{% import "_icons.html" as ic %}
+{% block title %}{{ tr('adm_nav_users') }} · {{ app_name }}{% endblock %}
+{% block main %}
+<div class="topbar">
+  <div class="title"><h1>{{ tr('adm_nav_users') }}</h1><span class="small muted">{{ counts['all'] }} {{ tr('kpi_users')|lower }}</span></div>
+  {{ ui.lang_switch(lang, path, tr('language')) }}
+</div>
+{% if msg %}<div class="alert {{ 'ok' if msg_ok else 'info' }}" role="status">{{ msg }}</div>{% endif %}
+{% if notice %}<div class="alert err" role="alert">{{ notice }}</div>{% endif %}
+{% if created %}
+<div class="alert ok secret" role="status"><div><strong>{{ tr('temp_pw_h', email=created.email) }}</strong>
+  <div class="pw-row"><code class="pw">{{ created.password }}</code><button class="btn sm ghost" type="button" data-copy="{{ created.password }}" data-copied="{{ tr('copied') }}">{{ tr('copy') }}</button></div>
+  <span class="small">{{ tr('temp_pw_p') }}</span> <a href="/app/admin/users/{{ created.id }}">{{ tr('open_user') }} →</a></div></div>
+{% endif %}
+
+<form class="toolbar" method="get" action="/app/admin/users" role="search">
+  <input type="hidden" name="f" value="{{ f }}">
+  <label class="sr-only" for="q">{{ tr('search_users') }}</label>
+  <input id="q" name="q" type="search" value="{{ q }}" placeholder="{{ tr('search_users') }}">
+  <button class="btn ghost" type="submit">{{ ic.icon('search', 18) }}{{ tr('search') }}</button>
+</form>
+<nav class="tabs" aria-label="Filter">
+  {% for k in filters %}<a href="/app/admin/users?f={{ k }}{% if q %}&q={{ q|urlencode }}{% endif %}" {% if k == f %}aria-current="page"{% endif %}>{{ tr('f_' ~ k) if k in ('all','admin') else tr('st_' ~ k) }} <span class="mono">{{ counts[k] }}</span></a>{% endfor %}
+</nav>
+
+<section class="card panel">
+  {% if rows %}
+  <div class="scroll"><table class="data">
+    <thead><tr><th scope="col">{{ tr('col_customer') }}</th><th scope="col">{{ tr('col_plan') }}</th><th scope="col">{{ tr('col_status') }}</th>
+      <th scope="col">{{ tr('period_end') }}</th><th scope="col" class="r">{{ tr('col_sites') }}</th><th scope="col" class="r">{{ tr('col_paid') }}</th>
+      <th scope="col">{{ tr('col_login') }}</th><th scope="col">{{ tr('col_joined') }}</th></tr></thead>
+    <tbody>{% for u in rows %}
+      <tr><th scope="row"><a class="site-name" href="/app/admin/users/{{ u.id }}">{{ u.company or u.name }}</a><span class="sub">{{ u.email }}{% if u.is_admin %} · admin{% endif %}</span></th>
+        <td>{{ u.plan_name }}</td>
+        <td><span class="pill {{ {'active':'up','trialing':'up','past_due':'warn','paused':'down'}.get(u.st,'paused') }}">{{ u.st_label }}</span></td>
+        <td>{{ u.end_fmt }}</td><td class="r">{{ u.sites }}</td><td class="r">{{ u.paid_fmt }}</td>
+        <td class="muted">{{ u.login_fmt }}</td><td class="muted">{{ u.created_fmt }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="empty">{{ tr('no_users') }}</p>{% endif %}
+</section>
+
+<details class="add">
+  <summary>{{ ic.icon('plus', 18) }}{{ tr('add_user') }} <span class="small muted">· {{ tr('add_user_p') }}</span></summary>
+  <form method="post" action="/app/admin/users/new">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="form-grid">
+      <div class="field"><label for="nu-name">{{ tr('your_name') }}</label><input id="nu-name" name="name" type="text" required maxlength="100"></div>
+      <div class="field"><label for="nu-email">{{ tr('email') }}</label><input id="nu-email" name="email" type="email" required></div>
+      <div class="field"><label for="nu-company">{{ tr('company') }}</label><input id="nu-company" name="company" type="text" maxlength="100"></div>
+      <div class="field"><label for="nu-plan">{{ tr('start_plan') }}</label><select id="nu-plan" name="plan">{% for p in plans %}<option value="{{ p }}">{{ plan_names[p] }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="nu-lang">{{ tr('language') }}</label><select id="nu-lang" name="lang"><option value="id">Bahasa Indonesia</option><option value="en">English</option></select></div>
+    </div>
+    <div class="form-actions"><button class="btn" type="submit">{{ tr('create') }}</button></div>
+  </form>
+</details>
+{% endblock %}

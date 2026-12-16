@@ -16,6 +16,7 @@ from urllib.parse import urlencode, urlparse
 from aiohttp import web
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
+from . import admin as admin_mod
 from . import billing as bl
 from . import settings as cfg
 from .engine import build_alert, fmt_date, fmt_time, host_is_public
@@ -132,6 +133,7 @@ def build_app(store, engine, notifier, billing=None):
         lang = lang_of(request)
         user = request.get("user")
         anon_csrf = request.get("anon_csrf")
+        ctx.setdefault("notice", request.query.get("notice"))
         ctx.update(
             lang=lang,
             tr=lambda key, **kw: t(lang, key, **kw),
@@ -147,6 +149,9 @@ def build_app(store, engine, notifier, billing=None):
             msg=t(lang, request.query["msg"]) if request.query.get("msg") in _MSG_KEYS else None,
             msg_ok=request.query.get("ok") == "1",
             bill=bill_banner(user, lang) if user and request.path.startswith("/app") else None,
+            plan_prices={"p_basic": bl.rupiah(bl.PLANS["basic"]["price"]),
+                         "p_business": bl.rupiah(bl.PLANS["business"]["price"])},
+            admin_badge=store.metrics_review() if user and user["is_admin"] else 0,
         )
         resp = web.Response(text=env.get_template(template).render(**ctx), content_type="text/html", status=status)
         if anon_csrf and request.cookies.get("csrf_anon") != anon_csrf:
@@ -227,12 +232,15 @@ def build_app(store, engine, notifier, billing=None):
             return render(request, "auth.html", 429, mode="login", error=t(lang, "err_locked"),
                           values={"email": email}, next=data.get("next", ""))
         user = store.user_by_email(email)
+        if user and user["disabled"]:
+            user = None  # disabled accounts cannot log in; same message as a wrong password
         from .db import verify_password
         if not user or not verify_password(data.get("password", ""), user["password_hash"]):
             limiter.fail(request, email)
             return render(request, "auth.html", 400, mode="login", error=t(lang, "err_login"),
                           values={"email": email}, next=data.get("next", ""))
         limiter.clear(request, email)
+        store.touch_login(user["id"])
         raise start_session(user["id"], data.get("next"))
 
     async def signup_page(request):
@@ -708,6 +716,7 @@ def build_app(store, engine, notifier, billing=None):
 
     async def admin_billing(request):
         require_admin(request)
+        status = request.query.get("status", "")
         lang = request["user"]["lang"]
         now = time.time()
         customers = []
@@ -718,9 +727,11 @@ def build_app(store, engine, notifier, billing=None):
                               "end_fmt": fmt_date(sub["period_end"], lang) if sub["period_end"] else "–",
                               "end_iso": dt.datetime.fromtimestamp(sub["period_end"], cfg.TZ).date().isoformat()
                               if sub["period_end"] else ""})
-        return render(request, "admin_billing.html", page="admin",
+        return render(request, "admin_billing.html", page="admin_billing",
                       review=[invoice_view(i, lang) for i in store.invoices_by_status(("review",))],
                       unpaid=[invoice_view(i, lang) for i in store.invoices_by_status(("open", "rejected"))],
+                      all_invoices=[invoice_view(i, lang) for i in store.all_invoices(status or None, 200)],
+                      inv_status=status if status in ("open", "review", "paid", "rejected", "void") else "",
                       customers=customers, plans=list(bl.PLANS), plan_names=bl.PLAN_NAMES,
                       banks=(bank_accounts() + [{}, {}, {}])[:3],
                       notice=request.query.get("notice"))
@@ -736,6 +747,7 @@ def build_app(store, engine, notifier, billing=None):
         olang = owner["lang"]
         if request.match_info["action"] == "approve":
             end = bl.apply_payment(store, inv, reviewer=request["user"]["id"])
+            store.log_admin(request["user"]["id"], "payment_confirm", inv["number"], f"{owner['email']} {bl.rupiah(inv['total'])}")
             if billing:
                 kw = dict(app=cfg.APP_NAME, name=owner["name"], total=bl.rupiah(inv["total"]), number=inv["number"],
                           plan=bl.PLAN_NAMES[inv["plan"]], date=fmt_date(end, olang))
@@ -743,6 +755,7 @@ def build_app(store, engine, notifier, billing=None):
             redirect("/app/admin/billing", msg="adm_approved", ok="1")
         note = (data.get("note") or t(olang, "reject_default"))[:300]
         store.set_invoice(inv["id"], status="rejected", review_note=note, reviewed_by=request["user"]["id"])
+        store.log_admin(request["user"]["id"], "payment_reject", inv["number"], note)
         if billing:
             kw = dict(app=cfg.APP_NAME, name=owner["name"], number=inv["number"], note=note,
                       link=f"{cfg.BASE_URL}/app/billing/invoices/{inv['id']}")
@@ -760,7 +773,8 @@ def build_app(store, engine, notifier, billing=None):
             if bank and number:
                 rows.append({"bank": bank, "number": number, "holder": holder or cfg.COMPANY_NAME})
         store.set_setting("bank_accounts", json.dumps(rows))
-        redirect("/app/admin/billing", msg="adm_saved", ok="1")
+        store.log_admin(request["user"]["id"], "bank_accounts", None, ", ".join(r["bank"] for r in rows) or "none")
+        redirect(safe_next(data.get("back"), "/app/admin/settings"), msg="adm_saved", ok="1")
 
     async def admin_claim(request):
         token = request.query.get("token", "")
@@ -772,8 +786,9 @@ def build_app(store, engine, notifier, billing=None):
             check_csrf(request, data)
             store.make_admin(request["user"]["id"])
             store.set_setting("admin_claim", None)
-            redirect("/app/admin/billing", msg="adm_saved", ok="1")
-        return render(request, "admin_claim.html", page="admin", token=token)
+            store.log_admin(request["user"]["id"], "admin_claim", request["user"]["email"])
+            redirect("/app/admin", msg="adm_saved", ok="1")
+        return render(request, "admin_claim.html", page="admin_overview", token=token)
 
     async def admin_set_plan(request):
         require_admin(request)
@@ -790,7 +805,10 @@ def build_app(store, engine, notifier, billing=None):
                 raise web.HTTPBadRequest(text="Date must be YYYY-MM-DD")
         price = int(re.sub(r"\D", "", data.get("price", "")) or 0) or None
         store.update_subscription(uid, plan=data["plan"], period_end=end, custom_price=price, next_plan=None)
-        redirect("/app/admin/billing", msg="adm_saved", ok="1")
+        target = store.user(uid)
+        store.log_admin(request["user"]["id"], "plan_set", target["email"],
+                        f"{data['plan']} until {data.get('period_end') or 'no expiry'}" + (f", Rp {price}" if price else ""))
+        redirect(safe_next(data.get("back"), "/app/admin/billing"), msg="adm_saved", ok="1")
 
     # webhooks --------------------------------------------------------------
     async def apicoid_webhook(request):
@@ -828,6 +846,11 @@ def build_app(store, engine, notifier, billing=None):
         keep = ("name", "url", "state", "reason", "uptime", "resp", "ssl", "last")
         return web.json_response([{k: r[k] for k in keep} for r in rows])
 
+    from types import SimpleNamespace
+    ctx = SimpleNamespace(store=store, notifier=notifier, render=render, form=form, check_csrf=check_csrf,
+                          redirect=redirect, safe_next=safe_next, fmt_date=fmt_date, fmt_time=fmt_time, ago=ago,
+                          invoice_view=invoice_view, bank_accounts=bank_accounts)
+
     app = web.Application(middlewares=[session_mw], client_max_size=cfg.PROOF_MAX_BYTES + 256 * 1024)
     app.add_routes([
         web.get("/", landing),
@@ -860,8 +883,9 @@ def build_app(store, engine, notifier, billing=None):
         web.post("/webhooks/apicoid", apicoid_webhook),
         web.static("/static", HERE / "static"),
     ])
+    app.add_routes(admin_mod.routes(ctx))
     return app
 
 
 _MSG_KEYS = {"site_added", "saved", "pw_changed", "msg_invoice_made", "msg_switch_set", "msg_cancelled",
-             "msg_proof_sent", "adm_approved", "adm_rejected", "adm_saved"}
+             "msg_proof_sent", "adm_approved", "adm_rejected", "adm_saved", "adm_deleted"}

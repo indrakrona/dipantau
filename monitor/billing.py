@@ -202,3 +202,45 @@ class Billing:
                 await self.notifier.telegram(cfg.ADMIN_TELEGRAM_CHAT_ID, f"{subject}\n\n{text}")
             except Exception as e:
                 log.error("Admin Telegram notice failed: %s", e)
+
+
+# Settings an admin can change on /app/admin/settings, stored in the database and applied live.
+SETTING_KEYS = {
+    "price_basic": int, "price_business": int, "trial_days": int, "grace_days": int,
+    "allow_signup": lambda v: v == "1", "contact_email": str, "contact_whatsapp": str,
+}
+
+
+def current_settings():
+    return {
+        "price_basic": PLANS["basic"]["price"], "price_business": PLANS["business"]["price"],
+        "trial_days": TRIAL_DAYS, "grace_days": GRACE_DAYS, "allow_signup": cfg.ALLOW_SIGNUP,
+        "contact_email": cfg.CONTACT_EMAIL, "contact_whatsapp": cfg.CONTACT_WHATSAPP,
+    }
+
+
+def apply_settings(store):
+    """Overlay saved admin settings on the environment defaults."""
+    global TRIAL_DAYS, GRACE_DAYS
+    for key, conv in SETTING_KEYS.items():
+        raw = store.get_setting("cfg_" + key)
+        if raw is None:
+            continue
+        try:
+            val = conv(raw)
+        except ValueError:
+            continue
+        if key == "price_basic":
+            PLANS["basic"]["price"] = val
+        elif key == "price_business":
+            PLANS["business"]["price"] = val
+        elif key == "trial_days":
+            TRIAL_DAYS = val
+        elif key == "grace_days":
+            GRACE_DAYS = val
+        elif key == "allow_signup":
+            cfg.ALLOW_SIGNUP = val
+        elif key == "contact_email":
+            cfg.CONTACT_EMAIL = val
+        elif key == "contact_whatsapp":
+            cfg.CONTACT_WHATSAPP = val

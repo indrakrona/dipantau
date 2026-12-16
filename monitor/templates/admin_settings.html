@@ -1,0 +1,74 @@
+{% extends "app_base.html" %}
+{% import "_icons.html" as ic %}
+{% block title %}{{ tr('adm_nav_settings') }} · {{ app_name }}{% endblock %}
+{% block main %}
+<div class="topbar">
+  <div class="title"><h1>{{ tr('adm_nav_settings') }}</h1><span class="small muted">{{ tr('adm_settings_p') }}</span></div>
+  {{ ui.lang_switch(lang, path, tr('language')) }}
+</div>
+{% if msg %}<div class="alert {{ 'ok' if msg_ok else 'info' }}" role="status">{{ msg }}</div>{% endif %}
+{% if notice %}<div class="alert err" role="alert">{{ notice }}</div>{% endif %}
+
+<div class="settings-grid">
+  <section class="card panel">
+    <div class="panel-head"><h2>{{ tr('set_billing_h') }}</h2></div>
+    <form method="post" action="/app/admin/settings/billing" class="panel-body stack">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="form-grid tight two">
+        <div class="field"><label for="price_basic">{{ tr('set_price_basic') }}</label><input id="price_basic" name="price_basic" type="text" inputmode="numeric" value="{{ s.price_basic }}" required></div>
+        <div class="field"><label for="price_business">{{ tr('set_price_business') }}</label><input id="price_business" name="price_business" type="text" inputmode="numeric" value="{{ s.price_business }}" required></div>
+        <div class="field"><label for="trial_days">{{ tr('set_trial_days') }}</label><input id="trial_days" name="trial_days" type="text" inputmode="numeric" value="{{ s.trial_days }}" required></div>
+        <div class="field"><label for="grace_days">{{ tr('set_grace_days') }}</label><input id="grace_days" name="grace_days" type="text" inputmode="numeric" value="{{ s.grace_days }}" required></div>
+      </div>
+      <p class="small muted">{{ tr('set_price_note') }}</p>
+      <div><button class="btn" type="submit">{{ tr('save') }}</button></div>
+    </form>
+  </section>
+
+  <section class="card panel">
+    <div class="panel-head"><h2>{{ tr('set_platform_h') }}</h2></div>
+    <form method="post" action="/app/admin/settings/platform" class="panel-body stack">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label class="check"><input type="checkbox" name="allow_signup" value="1" {% if s.allow_signup %}checked{% endif %}>
+        <span><strong>{{ tr('set_signup') }}</strong><span class="small muted">{{ tr('set_signup_p') }}</span></span></label>
+      <div class="field"><label for="contact_email">{{ tr('set_contact_email') }}</label><input id="contact_email" name="contact_email" type="email" value="{{ s.contact_email }}"></div>
+      <div class="field"><label for="contact_whatsapp">{{ tr('set_contact_wa') }}</label><input id="contact_whatsapp" name="contact_whatsapp" type="tel" value="{{ s.contact_whatsapp }}" placeholder="+62 812…"></div>
+      <div><button class="btn" type="submit">{{ tr('save') }}</button></div>
+    </form>
+  </section>
+</div>
+
+<section class="card panel">
+  <div class="panel-head"><div><h2>{{ tr('adm_banks') }}</h2><p class="small muted">{{ tr('adm_banks_p') }}</p></div></div>
+  <form method="post" action="/app/admin/banks" class="panel-body stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="/app/admin/settings">
+    {% for b in banks %}{% set n = loop.index0 %}
+    <div class="form-grid tight">
+      <div class="field"><label for="bank{{ n }}">{{ tr('bank') }}</label><input id="bank{{ n }}" name="bank{{ n }}" type="text" value="{{ b.bank or '' }}"{% if n == 0 %} placeholder="BCA"{% endif %}></div>
+      <div class="field"><label for="number{{ n }}">{{ tr('acc_number') }}</label><input id="number{{ n }}" name="number{{ n }}" type="text" inputmode="numeric" value="{{ b.number or '' }}"></div>
+      <div class="field"><label for="holder{{ n }}">{{ tr('acc_holder') }}</label><input id="holder{{ n }}" name="holder{{ n }}" type="text" value="{{ b.holder or '' }}"{% if n == 0 %} placeholder="{{ company_name }}"{% endif %}></div>
+    </div>
+    {% endfor %}
+    <div><button class="btn" type="submit">{{ tr('save') }}</button></div>
+  </form>
+</section>
+
+<div class="settings-grid">
+  <section class="card panel">
+    <div class="panel-head"><div><h2>{{ tr('set_gateway_h') }}</h2><p class="small muted">{{ tr('set_gateway_p') }}</p></div></div>
+    <div class="panel-body stack">
+      <div class="chan"><span>{{ ic.icon('check-circle', 18) }} {{ tr('gw_bank') }}</span><span class="pill up">{{ tr('adm_channel_on') }}</span></div>
+      <div class="chan"><span>{{ ic.icon('link', 18) }} {{ tr('gw_midtrans') }}</span><span class="pill paused">{{ tr('adm_channel_off') }}</span></div>
+    </div>
+  </section>
+  <section class="card panel">
+    <div class="panel-head"><div><h2>{{ tr('set_channels_h') }}</h2><p class="small muted">{{ tr('set_channels_p') }}</p></div></div>
+    <div class="panel-body stack">
+      <div class="chan"><span>{{ ic.icon('message', 18) }} WhatsApp{% if wa_number %} · <span class="mono">{{ wa_number }}</span>{% endif %}</span><span class="pill {{ 'up' if channels.whatsapp else 'paused' }}">{{ tr('adm_channel_on') if channels.whatsapp else tr('adm_channel_off') }}</span></div>
+      <div class="chan"><span>{{ ic.icon('send', 18) }} Telegram{% if tg_bot %} · @{{ tg_bot }}{% endif %}</span><span class="pill {{ 'up' if channels.telegram else 'paused' }}">{{ tr('adm_channel_on') if channels.telegram else tr('adm_channel_off') }}</span></div>
+      <div class="chan"><span>{{ ic.icon('mail', 18) }} E-mail{% if smtp_from %} · {{ smtp_from }}{% endif %}</span><span class="pill {{ 'up' if channels.email else 'paused' }}">{{ tr('adm_channel_on') if channels.email else tr('adm_channel_off') }}</span></div>
+      <p class="small muted">{{ tr('version') }} <span class="mono">{{ rev or '–' }}</span> · <span class="mono">{{ base_url }}</span></p>
+    </div>
+  </section>
+</div>
+{% endblock %}

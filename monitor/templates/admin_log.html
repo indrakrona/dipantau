@@ -1,0 +1,15 @@
+{% extends "app_base.html" %}
+{% block title %}{{ tr('adm_nav_log') }} · {{ app_name }}{% endblock %}
+{% block main %}
+<div class="topbar">
+  <div class="title"><h1>{{ tr('adm_nav_log') }}</h1><span class="small muted">{{ tr('adm_log_p') }}</span></div>
+  {{ ui.lang_switch(lang, path, tr('language')) }}
+</div>
+<section class="card panel">
+  {% if rows %}<div class="scroll"><table class="data">
+    <thead><tr><th scope="col">{{ tr('col_when') }}</th><th scope="col">{{ tr('col_admin') }}</th><th scope="col">{{ tr('col_action') }}</th><th scope="col">{{ tr('col_detail') }}</th></tr></thead>
+    <tbody>{% for r in rows %}<tr><td class="muted">{{ r.when }}</td><td>{{ r.admin_name or '–' }}<div class="sub">{{ r.admin_email or '' }}</div></td>
+      <td><span class="mono">{{ r.action }}</span></td><td>{{ r.target or '' }}{% if r.detail %}<div class="sub">{{ r.detail }}</div>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>{% else %}<p class="empty">{{ tr('no_log') }}</p>{% endif %}
+</section>
+{% endblock %}

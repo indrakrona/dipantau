@@ -120,6 +120,15 @@ CREATE TABLE IF NOT EXISTS app_settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS admin_log (
+    id INTEGER PRIMARY KEY,
+    admin_id INTEGER,
+    action TEXT NOT NULL,
+    target TEXT,
+    detail TEXT,
+    ts REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_admin_log_ts ON admin_log(ts);
 """
 
 
@@ -155,12 +164,18 @@ class Store:
         self.db.execute("PRAGMA foreign_keys=ON")
         self._migrate_contacts()
         self.db.executescript(SCHEMA)
+        cols = {r["name"] for r in self.db.execute("PRAGMA table_info(users)")}
+        if "disabled" not in cols:
+            self.db.execute("ALTER TABLE users ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0")
+        if "last_login" not in cols:
+            self.db.execute("ALTER TABLE users ADD COLUMN last_login REAL")
         self.db.commit()
         self._backfill_subscriptions()
 
     def _backfill_subscriptions(self):
         """Every account needs a subscription row: admins get Managed with no expiry, others a fresh trial."""
-        from .billing import TRIAL_DAYS
+        from . import billing
+        TRIAL_DAYS = billing.TRIAL_DAYS
         now = time.time()
         for u in self._all("SELECT id, is_admin FROM users WHERE id NOT IN (SELECT user_id FROM subscriptions)"):
             if u["is_admin"]:
@@ -254,7 +269,8 @@ class Store:
         if not token:
             return None
         return self._one(
-            "SELECT s.csrf, u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires>?",
+            "SELECT s.csrf, u.* FROM sessions s JOIN users u ON u.id=s.user_id "
+            "WHERE s.token_hash=? AND s.expires>? AND u.disabled=0",
             (_token_hash(token), time.time()),
         )
 
@@ -292,7 +308,8 @@ class Store:
         """Sites to check now. Accounts past their period plus the grace window are skipped (monitoring paused)."""
         return self._all(
             "SELECT s.*, b.plan AS plan FROM sites s JOIN subscriptions b ON b.user_id = s.user_id "
-            "WHERE s.paused=0 AND s.next_check<=? AND (b.period_end IS NULL OR b.period_end + ? >= ?) "
+            "JOIN users u ON u.id = s.user_id "
+            "WHERE s.paused=0 AND u.disabled=0 AND s.next_check<=? AND (b.period_end IS NULL OR b.period_end + ? >= ?) "
             "ORDER BY s.next_check", (now, grace, now))
 
     def schedule(self, site_id, next_check):
@@ -301,8 +318,8 @@ class Store:
     def https_sites(self, now=None, grace=0):
         now = now or time.time()
         return self._all(
-            "SELECT s.* FROM sites s JOIN subscriptions b ON b.user_id = s.user_id "
-            "WHERE s.paused=0 AND s.url LIKE 'https://%' AND (b.period_end IS NULL OR b.period_end + ? >= ?)",
+            "SELECT s.* FROM sites s JOIN subscriptions b ON b.user_id = s.user_id JOIN users u ON u.id = s.user_id "
+            "WHERE s.paused=0 AND u.disabled=0 AND s.url LIKE 'https://%' AND (b.period_end IS NULL OR b.period_end + ? >= ?)",
             (grace, now))
 
     # contacts --------------------------------------------------------------
@@ -492,3 +509,84 @@ class Store:
         self._run("UPDATE users SET is_admin=1 WHERE id=?", (user_id,))
         self._run("UPDATE subscriptions SET plan='managed', period_end=NULL, next_plan=NULL, updated=? WHERE user_id=?",
                   (time.time(), user_id))
+
+    # admin -----------------------------------------------------------------
+    def log_admin(self, admin_id, action, target=None, detail=None):
+        self._run("INSERT INTO admin_log (admin_id, action, target, detail, ts) VALUES (?,?,?,?,?)",
+                  (admin_id, action, target, (detail or "")[:500] or None, time.time()))
+
+    def admin_log(self, limit=300):
+        return self._all("SELECT l.*, u.name AS admin_name, u.email AS admin_email FROM admin_log l "
+                         "LEFT JOIN users u ON u.id = l.admin_id ORDER BY l.ts DESC LIMIT ?", (limit,))
+
+    def touch_login(self, user_id):
+        self._run("UPDATE users SET last_login=? WHERE id=?", (time.time(), user_id))
+
+    def users_overview(self, query=""):
+        """Every account with its subscription and counts, newest first; optional search on name/email/company."""
+        like = f"%{query.strip().lower()}%"
+        return self._all(
+            "SELECT u.id, u.email, u.name, u.company, u.lang, u.is_admin, u.disabled, u.created, u.last_login, "
+            "b.plan, b.period_end, b.next_plan, b.custom_price, "
+            "(SELECT COUNT(*) FROM sites s WHERE s.user_id=u.id) AS sites, "
+            "(SELECT COUNT(*) FROM contacts c WHERE c.user_id=u.id) AS contacts, "
+            "(SELECT COALESCE(SUM(total),0) FROM invoices i WHERE i.user_id=u.id AND i.status='paid') AS paid_total "
+            "FROM users u LEFT JOIN subscriptions b ON b.user_id=u.id "
+            "WHERE ? = '%%' OR lower(u.email) LIKE ? OR lower(u.name) LIKE ? OR lower(COALESCE(u.company,'')) LIKE ? "
+            "ORDER BY u.created DESC", (like, like, like, like))
+
+    def set_disabled(self, user_id, disabled):
+        self._run("UPDATE users SET disabled=? WHERE id=?", (int(disabled), user_id))
+        if disabled:
+            self._run("DELETE FROM sessions WHERE user_id=?", (user_id,))
+
+    def set_admin(self, user_id, is_admin):
+        if is_admin:
+            self.make_admin(user_id)
+        else:
+            self._run("UPDATE users SET is_admin=0 WHERE id=?", (user_id,))
+
+    def admin_count(self):
+        return self._one("SELECT COUNT(*) n FROM users WHERE is_admin=1 AND disabled=0")["n"]
+
+    def delete_user(self, user_id):
+        self._run("DELETE FROM users WHERE id=?", (user_id,))
+
+    def all_invoices(self, status=None, limit=500):
+        if status:
+            return self.invoices_by_status((status,), limit)
+        return self._all("SELECT i.*, u.email, u.name AS user_name, u.company FROM invoices i JOIN users u ON u.id = i.user_id "
+                         "ORDER BY i.created DESC LIMIT ?", (limit,))
+
+    def metrics(self, now):
+        q = lambda sql, *a: self._one(sql, a)[0]
+        month_start = time.mktime(time.localtime(now)[:2] + (1, 0, 0, 0, 0, 0, -1))
+        return {
+            "users": q("SELECT COUNT(*) FROM users"),
+            "signups_7d": q("SELECT COUNT(*) FROM users WHERE created>=?", now - 7 * 86400),
+            "sites": q("SELECT COUNT(*) FROM sites"),
+            "sites_paused": q("SELECT COUNT(*) FROM sites WHERE paused=1"),
+            "sites_down": q("SELECT COUNT(DISTINCT site_id) FROM incidents WHERE ended IS NULL"),
+            "checks_1h": q("SELECT COUNT(*) FROM checks WHERE ts>=?", now - 3600),
+            "incidents_7d": q("SELECT COUNT(*) FROM incidents WHERE started>=?", now - 7 * 86400),
+            "revenue_month": q("SELECT COALESCE(SUM(total),0) FROM invoices WHERE status='paid' AND paid_at>=?", month_start),
+            "revenue_all": q("SELECT COALESCE(SUM(total),0) FROM invoices WHERE status='paid'"),
+            "to_review": q("SELECT COUNT(*) FROM invoices WHERE status='review'"),
+            "unpaid": q("SELECT COUNT(*) FROM invoices WHERE status IN ('open','rejected')"),
+            "unpaid_total": q("SELECT COALESCE(SUM(total),0) FROM invoices WHERE status IN ('open','rejected','review')"),
+            "wa_failed_7d": q("SELECT COUNT(*) FROM contacts WHERE last_status='failed' AND last_status_at>=?", now - 7 * 86400),
+        }
+
+    def revenue_by_month(self, months=6):
+        return self._all("SELECT strftime('%Y-%m', paid_at, 'unixepoch', '+7 hours') AS m, SUM(total) AS total, COUNT(*) AS n "
+                         "FROM invoices WHERE status='paid' GROUP BY m ORDER BY m DESC LIMIT ?", (months,))
+
+    def recent_payments(self, limit=6):
+        return self._all("SELECT i.*, u.email, u.name AS user_name, u.company FROM invoices i JOIN users u ON u.id=i.user_id "
+                         "WHERE i.status='paid' ORDER BY i.paid_at DESC LIMIT ?", (limit,))
+
+    def metrics_review(self):
+        return self._one("SELECT COUNT(*) FROM invoices WHERE status='review'")[0]
+
+    def admin_update_user(self, user_id, email, name, company, lang):
+        self._run("UPDATE users SET email=?, name=?, company=?, lang=? WHERE id=?", (email.lower(), name, company, lang, user_id))

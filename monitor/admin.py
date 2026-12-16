@@ -1,0 +1,264 @@
+"""Admin dashboard: overview, user management, payments, platform settings, activity log.
+
+Every handler requires an admin session (404 otherwise) and every change is written to admin_log.
+"""
+
+import datetime as dt
+import re
+import secrets
+import time
+
+from aiohttp import web
+
+from . import billing as bl
+from . import settings as cfg
+from .i18n import t
+
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+FILTERS = ("all", "trialing", "active", "past_due", "paused", "disabled", "admin")
+
+
+def routes(c):
+    """c: namespace of helpers from web.build_app (store, render, form, check_csrf, redirect, ...)."""
+    store = c.store
+
+    def need_admin(request):
+        if not request["user"]["is_admin"]:
+            raise web.HTTPNotFound()
+        return request["user"]
+
+    def log(request, action, target=None, detail=None):
+        store.log_admin(request["user"]["id"], action, target, detail)
+
+    def date(ts, lang):
+        return c.fmt_date(ts, lang) if ts else "–"
+
+    def user_row(u, lang, now):
+        sub = {"plan": u["plan"], "period_end": u["period_end"]} if u["plan"] else None
+        st = "disabled" if u["disabled"] else bl.state(sub, now)
+        return {**dict(u), "st": st, "st_label": t(lang, "st_" + st),
+                "plan_name": bl.PLAN_NAMES.get(u["plan"], "–"), "end_fmt": date(u["period_end"], lang),
+                "created_fmt": date(u["created"], lang), "login_fmt": c.ago(u["last_login"], lang) if u["last_login"] else "–",
+                "paid_fmt": bl.rupiah(u["paid_total"]),
+                "end_iso": dt.datetime.fromtimestamp(u["period_end"], cfg.TZ).date().isoformat() if u["period_end"] else ""}
+
+    def target_user(request):
+        u = store.user(int(request.match_info["id"]))
+        if not u:
+            raise web.HTTPNotFound()
+        return u
+
+    # overview ----------------------------------------------------------------
+    async def overview(request):
+        need_admin(request)
+        lang = request["user"]["lang"]
+        now = time.time()
+        m = store.metrics(now)
+        users = [user_row(u, lang, now) for u in store.users_overview()]
+        counts = {k: sum(1 for u in users if u["st"] == k) for k in ("trialing", "active", "past_due", "paused", "disabled")}
+        paying = [u for u in users if u["plan"] in bl.PAID and u["st"] in ("active", "past_due")]
+        mrr = sum(bl.PLANS[u["plan"]]["price"] for u in paying) + sum(
+            (u["custom_price"] or 0) for u in users if u["plan"] == "managed" and not u["is_admin"] and u["st"] != "disabled")
+        trials_ending = sorted([u for u in users if u["st"] == "trialing" and u["period_end"] - now <= 3 * bl.DAY],
+                               key=lambda u: u["period_end"])
+        months = list(reversed(store.revenue_by_month(6)))
+        top = max([r["total"] for r in months] or [1])
+        return c.render(
+            request, "admin_overview.html", page="admin_overview", m=m, counts=counts, mrr=bl.rupiah(mrr),
+            paying=len(paying), rp=bl.rupiah, trials_ending=trials_ending[:6], recent_users=users[:6],
+            payments=[c.invoice_view(i, lang) for i in store.recent_payments()],
+            months=[{"m": r["m"], "total": bl.rupiah(r["total"]), "n": r["n"], "pct": max(4, int(r["total"] * 100 / top))}
+                    for r in months],
+            channels={ch: c.notifier.enabled(ch) for ch in ("whatsapp", "telegram", "email")},
+            banks=len(c.bank_accounts()),
+        )
+
+    # users -------------------------------------------------------------------
+    async def users(request, created=None):
+        need_admin(request)
+        lang = request["user"]["lang"]
+        now = time.time()
+        q = request.query.get("q", "")[:100]
+        f = request.query.get("f", "all")
+        f = f if f in FILTERS else "all"
+        rows = [user_row(u, lang, now) for u in store.users_overview(q)]
+        counts = {k: (len(rows) if k == "all" else sum(1 for r in rows if (r["is_admin"] if k == "admin" else r["st"] == k)))
+                  for k in FILTERS}
+        if f == "admin":
+            rows = [r for r in rows if r["is_admin"]]
+        elif f != "all":
+            rows = [r for r in rows if r["st"] == f]
+        return c.render(request, "admin_users.html", page="admin_users", rows=rows, q=q, f=f, filters=FILTERS,
+                        counts=counts, created=created, plans=list(bl.PLANS), plan_names=bl.PLAN_NAMES)
+
+    async def user_create(request):
+        admin = need_admin(request)
+        data = await c.form(request)
+        c.check_csrf(request, data)
+        lang = admin["lang"]
+        email, name = data.get("email", "").lower()[:200], data.get("name", "")[:100]
+        plan = data.get("plan") if data.get("plan") in bl.PLANS else "trial"
+        if not name or not EMAIL_RE.match(email):
+            c.redirect("/app/admin/users", notice=t(lang, "err_email") if name else t(lang, "err_name"))
+        if store.user_by_email(email):
+            c.redirect("/app/admin/users", notice=t(lang, "err_exists"))
+        password = secrets.token_urlsafe(9)
+        uid = store.create_user(email, name, data.get("company", "")[:100], password, data.get("lang") or cfg.DEFAULT_LANG)
+        if plan != "trial":
+            store.update_subscription(uid, plan=plan, period_end=None if plan == "managed" else bl.add_months(time.time()))
+        log(request, "user_create", email, f"plan={plan}")
+        return await users(request, created={"email": email, "password": password, "id": uid})
+
+    async def user_detail(request, temp_password=None, error=None):
+        admin = need_admin(request)
+        lang = admin["lang"]
+        u = target_user(request)
+        now = time.time()
+        row = next((r for r in store.users_overview(u["email"]) if r["id"] == u["id"]), None)
+        sites = []
+        for s in store.sites_for(u["id"]):
+            inc = store.open_incident(s["id"])
+            last = store.last_check(s["id"])
+            sites.append({"name": s["name"], "url": s["url"], "every": s["interval"] // 60,
+                          "state": "paused" if s["paused"] else "down" if inc else "pending" if not last else "up",
+                          "last": c.ago(last["ts"], lang) if last else "–"})
+        return c.render(
+            request, "admin_user.html", page="admin_users", u=user_row(row, lang, now), sites=sites,
+            contacts=store.contacts_for(u["id"]), invoices=[c.invoice_view(i, lang) for i in store.invoices_for(u["id"])],
+            plans=list(bl.PLANS), plan_names=bl.PLAN_NAMES, temp_password=temp_password, error=error,
+            is_self=u["id"] == admin["id"],
+        )
+
+    async def user_action(request):
+        admin = need_admin(request)
+        data = await c.form(request)
+        c.check_csrf(request, data)
+        u = target_user(request)
+        lang = admin["lang"]
+        action = request.match_info["action"]
+        back = f"/app/admin/users/{u['id']}"
+        self_ = u["id"] == admin["id"]
+        if action == "reset":
+            password = secrets.token_urlsafe(9)
+            store.set_password(u["id"], password)  # also signs the user out everywhere
+            log(request, "password_reset", u["email"])
+            return await user_detail(request, temp_password=password)
+        if action == "profile":
+            email = data.get("email", "").lower()[:200]
+            if not EMAIL_RE.match(email):
+                return await user_detail(request, error=t(lang, "err_email"))
+            other = store.user_by_email(email)
+            if other and other["id"] != u["id"]:
+                return await user_detail(request, error=t(lang, "err_exists"))
+            store.admin_update_user(u["id"], email, data.get("name", "")[:100] or u["name"], data.get("company", "")[:100],
+                                    data.get("lang") if data.get("lang") in ("en", "id") else u["lang"])
+            log(request, "user_edit", email, f"was {u['email']}" if email != u["email"] else None)
+            c.redirect(back, msg="adm_saved", ok="1")
+        if action in ("disable", "enable"):
+            if self_:
+                c.redirect(back, notice=t(lang, "adm_not_self"))
+            store.set_disabled(u["id"], action == "disable")
+            log(request, "user_" + action, u["email"])
+            c.redirect(back, msg="adm_saved", ok="1")
+        if action in ("make-admin", "remove-admin"):
+            if action == "remove-admin" and (self_ or store.admin_count() <= 1):
+                c.redirect(back, notice=t(lang, "adm_last_admin"))
+            store.set_admin(u["id"], action == "make-admin")
+            log(request, action.replace("-", "_"), u["email"])
+            c.redirect(back, msg="adm_saved", ok="1")
+        if action == "delete":
+            if self_ or u["is_admin"]:
+                c.redirect(back, notice=t(lang, "adm_not_self"))
+            if data.get("confirm", "").lower() != u["email"]:
+                return await user_detail(request, error=t(lang, "adm_delete_confirm_err"))
+            store.delete_user(u["id"])
+            log(request, "user_delete", u["email"])
+            c.redirect("/app/admin/users", msg="adm_deleted", ok="1")
+        if action == "invoice":
+            plan = data.get("plan")
+            if plan not in bl.PLANS or plan == "trial":
+                raise web.HTTPBadRequest()
+            amount = int(re.sub(r"\D", "", data.get("amount", "")) or 0)
+            months = max(1, min(12, int(data.get("months") or 1)))
+            if amount <= 0:
+                return await user_detail(request, error=t(lang, "adm_amount_err"))
+            old = store.unpaid_invoice(u["id"])
+            if old and old["status"] != "review":
+                store.set_invoice(old["id"], status="void")
+            inv_id = store.create_invoice(u["id"], plan, "new", amount, 0, time.time() + 3 * bl.DAY, months=months)
+            log(request, "invoice_create", u["email"], f"{plan} x{months} {bl.rupiah(amount)}")
+            c.redirect(f"/app/billing/invoices/{inv_id}", msg="adm_saved", ok="1")
+        raise web.HTTPNotFound()
+
+    # payments ----------------------------------------------------------------
+    async def invoice_void(request):
+        need_admin(request)
+        data = await c.form(request)
+        c.check_csrf(request, data)
+        inv = store.invoice(int(request.match_info["id"]))
+        if not inv or inv["status"] not in ("open", "rejected", "review"):
+            raise web.HTTPNotFound()
+        store.set_invoice(inv["id"], status="void")
+        log(request, "invoice_void", inv["number"])
+        c.redirect(c.safe_next(data.get("back"), "/app/admin/billing"), msg="adm_saved", ok="1")
+
+    # settings ----------------------------------------------------------------
+    async def settings_page(request):
+        need_admin(request)
+        return c.render(
+            request, "admin_settings.html", page="admin_settings", s=bl.current_settings(),
+            banks=(c.bank_accounts() + [{}, {}, {}])[:3],
+            channels={ch: c.notifier.enabled(ch) for ch in ("whatsapp", "telegram", "email")},
+            wa_number=cfg.WHATSAPP_NUMBER, tg_bot=cfg.TELEGRAM_BOT_USERNAME, smtp_from=cfg.SMTP_FROM,
+            rev=cfg.DEPLOY_REV if hasattr(cfg, "DEPLOY_REV") else "", base_url=cfg.BASE_URL,
+            notice=request.query.get("notice"),
+        )
+
+    async def settings_save(request):
+        admin = need_admin(request)
+        data = await c.form(request)
+        c.check_csrf(request, data)
+        lang = admin["lang"]
+        which = request.match_info["which"]
+        if which == "billing":
+            vals = {}
+            for key, lo, hi in (("price_basic", 1000, 100_000_000), ("price_business", 1000, 100_000_000),
+                                ("trial_days", 0, 90), ("grace_days", 0, 30)):
+                raw = re.sub(r"\D", "", data.get(key, ""))
+                if not raw or not lo <= int(raw) <= hi:
+                    c.redirect("/app/admin/settings", notice=t(lang, "adm_bad_value", field=t(lang, "set_" + key)))
+                vals[key] = raw
+            changed = [k for k, v in vals.items() if int(v) != bl.current_settings()[k]]
+            for k, v in vals.items():
+                store.set_setting("cfg_" + k, v)
+            bl.apply_settings(store)
+            log(request, "settings_billing", ", ".join(f"{k}={vals[k]}" for k in changed) or "no change")
+        elif which == "platform":
+            store.set_setting("cfg_allow_signup", "1" if data.get("allow_signup") else "0")
+            store.set_setting("cfg_contact_email", data.get("contact_email", "")[:200])
+            store.set_setting("cfg_contact_whatsapp", re.sub(r"[^0-9+ \-]", "", data.get("contact_whatsapp", ""))[:30])
+            bl.apply_settings(store)
+            log(request, "settings_platform", f"signup={'open' if cfg.ALLOW_SIGNUP else 'closed'}")
+        else:
+            raise web.HTTPNotFound()
+        c.redirect("/app/admin/settings", msg="adm_saved", ok="1")
+
+    # activity log -------------------------------------------------------------
+    async def activity(request):
+        need_admin(request)
+        lang = request["user"]["lang"]
+        rows = [{**dict(r), "when": c.fmt_time(r["ts"], lang)} for r in store.admin_log()]
+        return c.render(request, "admin_log.html", page="admin_log", rows=rows)
+
+    return [
+        web.get("/app/admin", overview),
+        web.get("/app/admin/users", users),
+        web.post("/app/admin/users/new", user_create),
+        web.get(r"/app/admin/users/{id:\d+}", user_detail),
+        web.post(r"/app/admin/users/{id:\d+}/{action:reset|profile|disable|enable|make-admin|remove-admin|delete|invoice}",
+                 user_action),
+        web.post(r"/app/admin/invoices/{id:\d+}/void", invoice_void),
+        web.get("/app/admin/settings", settings_page),
+        web.post("/app/admin/settings/{which:billing|platform}", settings_save),
+        web.get("/app/admin/log", activity),
+    ]
