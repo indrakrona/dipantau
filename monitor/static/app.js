@@ -244,3 +244,46 @@ document.querySelectorAll('[data-count]').forEach(function (el) {
   };
   el.addEventListener('input', upd); upd();
 });
+
+// Home hero: sweep the ECG trace like a heart monitor (left to right, fading tail, gap ahead of the pen).
+(function () {
+  var svg = document.querySelector('[data-ecg]');
+  if (!svg || !svg.getBBox) return;
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var path = svg.querySelector('[data-ecg-path]'), a = svg.querySelector('[data-ecg-a]'), b = svg.querySelector('[data-ecg-b]');
+  var head = svg.querySelector('[data-ecg-head]');
+  var W = svg.viewBox.baseVal.width, SPEED = 250;  // user units per second (~65 beats a minute)
+  // y of the trace for every x (sampled once)
+  var ys = new Float32Array(W + 1), len = path.getTotalLength(), last = 0;
+  for (var l = 0; l <= len; l += 1.5) {
+    var p = path.getPointAtLength(l), xi = Math.round(p.x);
+    for (var k = last; k <= xi && k <= W; k++) ys[k] = p.y;
+    last = Math.max(last, xi);
+  }
+  for (var r = last; r <= W; r++) ys[r] = ys[last];
+  // Sweep only across the part of the trace that is on screen (narrow screens show less of it).
+  var span = W;
+  var measure = function () {
+    var w = svg.clientWidth, h = svg.clientHeight; if (!w || !h) return;
+    var scale = Math.max(w / W, h / svg.viewBox.baseVal.height);
+    span = Math.max(200, Math.min(W, Math.round(w / scale)));
+    a.setAttribute('width', span); b.setAttribute('width', span);
+  };
+  measure(); window.addEventListener('resize', measure);
+  var visible = true, t0 = null, prevY = 120;
+  if ('IntersectionObserver' in window) new IntersectionObserver(function (e) { visible = e[0].isIntersecting; }).observe(svg);
+  svg.classList.add('live');
+  var frame = function (ts) {
+    requestAnimationFrame(frame);
+    if (!visible) { t0 = null; return; }
+    if (t0 === null) t0 = ts - (frame.x || 0) / SPEED * 1000;
+    var x = ((ts - t0) / 1000 * SPEED) % span; frame.x = x;
+    a.setAttribute('transform', 'translate(' + (x - span).toFixed(1) + ' 0)');
+    b.setAttribute('transform', 'translate(' + x.toFixed(1) + ' 0)');
+    var y = ys[Math.min(W, Math.round(x))];
+    head.setAttribute('transform', 'translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ')');
+    if (y < 85 && prevY >= 85) { svg.classList.remove('beat'); void svg.getBBox(); svg.classList.add('beat'); }  // R peak: flash
+    prevY = y;
+  };
+  requestAnimationFrame(frame);
+})();
