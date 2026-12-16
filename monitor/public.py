@@ -1,0 +1,149 @@
+"""Public pages beyond the landing page: Insight (articles), contact, media, sitemap/robots/llms.txt."""
+
+import re
+import time
+from pathlib import Path
+
+from aiohttp import web
+
+from . import settings as cfg
+from . import site
+from .i18n import t
+
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+MEDIA_DIR = Path(cfg.DB_PATH).parent / "media"
+MEDIA_TYPES = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp", "gif": "image/gif"}
+PER_PAGE = 9
+TOPICS = ("demo", "pricing", "managed", "support", "partnership", "other")
+
+
+def image_ext(blob):
+    if blob.startswith(b"\xff\xd8\xff"):
+        return "jpg"
+    if blob.startswith(b"\x89PNG"):
+        return "png"
+    if blob[:4] == b"RIFF" and blob[8:12] == b"WEBP":
+        return "webp"
+    if blob[:6] in (b"GIF87a", b"GIF89a"):
+        return "gif"
+    return None
+
+
+def routes(c):
+    store = c.store
+
+    def base():
+        return cfg.BASE_URL.rstrip("/")
+
+    # insight -----------------------------------------------------------------
+    async def insight_list(request):
+        lang = c.lang_of(request)
+        cat = request.query.get("c", "")[:60]
+        try:
+            page = max(1, int(request.query.get("page", "1")))
+        except ValueError:
+            page = 1
+        total = store.count_articles("published", cat or None)
+        rows = [site.article_view(a, lang) for a in store.articles("published", cat or None, PER_PAGE, (page - 1) * PER_PAGE)]
+        featured = None
+        if page == 1 and not cat and rows:
+            featured = next((r for r in rows if r["featured"]), rows[0])
+            rows = [r for r in rows if r["id"] != featured["id"]]
+        pages = max(1, -(-total // PER_PAGE))
+        m = site.meta(store, request.path, lang, page="insight")
+        if cat:
+            m["title"] = site.seo(store)["title_template"].replace("{title}", f"{cat} · Insight")
+        return c.render(request, "insight.html", meta=m, featured=featured, rows=rows, cat=cat, page=page, pages=pages,
+                        categories=store.article_categories())
+
+    async def insight_article(request):
+        lang = c.lang_of(request)
+        a = store.article_by_slug(request.match_info["slug"])
+        user = request.get("user")
+        is_admin = bool(user and user["is_admin"])
+        if not a or (not is_admin and (a["status"] != "published" or (a["published_at"] or 0) > time.time())):
+            raise web.HTTPNotFound(text="Artikel tidak ditemukan")
+        if not is_admin:
+            store.add_view(a["id"])
+        art = site.article_view(a, lang)
+        body_html, toc = site.render_markdown(a["body"])
+        m = site.meta(store, request.path, lang, title=a["seo_title"] or a["title"],
+                      desc=a["seo_desc"] or a["excerpt"], image=a["cover"], og_type="article",
+                      noindex=a["status"] != "published")
+        return c.render(request, "article.html", meta=m, a=art, body_html=body_html, toc=toc,
+                        related=[site.article_view(r, lang) for r in store.related_articles(a)],
+                        schema=site.article_schema(store, base(), art), preview=a["status"] != "published",
+                        share_url=base() + art["url"])
+
+    # contact -----------------------------------------------------------------
+    async def contact_page(request, error=None, values=None, status=200):
+        lang = c.lang_of(request)
+        return c.render(request, "contact.html", status, meta=site.meta(store, request.path, lang, page="contact"),
+                        schema=site.contact_schema(store, base()), error=error, values=values or {},
+                        topics=TOPICS, sent=request.query.get("sent") == "1", ts=int(time.time()),
+                        request_topic=request.query.get("topic") if request.query.get("topic") in TOPICS else None,
+                        map_link=site.map_link)
+
+    async def contact_post(request):
+        lang = c.lang_of(request)
+        data = await c.form(request)
+        c.check_csrf(request, data)
+        values = {k: data.get(k, "")[:2000 if k == "message" else 200] for k in
+                  ("name", "email", "phone", "company", "topic", "message")}
+        # Spam traps: a hidden field people leave empty, and a minimum time on the page.
+        try:
+            elapsed = time.time() - int(data.get("ts", "0"))
+        except ValueError:
+            elapsed = 0
+        if data.get("website") or elapsed < 3:
+            c.redirect("/kontak", sent="1")  # pretend success to bots
+        if not values["name"] or len(values["name"]) < 2:
+            return await contact_page(request, t(lang, "err_name"), values, 400)
+        if not EMAIL_RE.match(values["email"]):
+            return await contact_page(request, t(lang, "err_email"), values, 400)
+        if len(values["message"]) < 10:
+            return await contact_page(request, t(lang, "ct_err_message"), values, 400)
+        ip = c.client_ip(request)
+        if store.recent_messages_from(ip, time.time() - 3600) >= 5:
+            return await contact_page(request, t(lang, "ct_err_rate"), values, 429)
+        if values["topic"] not in TOPICS:
+            values["topic"] = "other"
+        mid = store.add_message(ip=ip, **values)
+        if c.billing:
+            import asyncio
+            kw = dict(app=cfg.APP_NAME, name=values["name"], email=values["email"], phone=values["phone"] or "-",
+                      company=values["company"] or "-", topic=t("id", "ct_topic_" + values["topic"]),
+                      message=values["message"], link=f"{cfg.BASE_URL}/app/admin/messages/{mid}")
+            asyncio.create_task(c.billing.tell_admins(t("id", "ct_notify_s", **kw), t("id", "ct_notify_t", **kw)))
+        c.redirect("/kontak", sent="1")
+
+    async def contact_redirect(request):
+        raise web.HTTPMovedPermanently("/kontak")
+
+    # media + crawler files -------------------------------------------------
+    async def media(request):
+        name = request.match_info["name"]
+        ext = name.rsplit(".", 1)[-1]
+        path = MEDIA_DIR / name
+        if "/" in name or ext not in MEDIA_TYPES or not path.is_file():
+            raise web.HTTPNotFound()
+        return web.Response(body=path.read_bytes(), content_type=MEDIA_TYPES[ext],
+                            headers={"Cache-Control": "public, max-age=2592000, immutable"})
+
+    async def robots(request):
+        return web.Response(text=site.robots_txt(store, base()), content_type="text/plain")
+
+    async def sitemap(request):
+        return web.Response(text=site.sitemap_xml(store, base()), content_type="application/xml")
+
+    async def llms(request):
+        return web.Response(text=site.llms_txt(store, base()), content_type="text/plain", charset="utf-8")
+
+    return [
+        web.get("/insight", insight_list),
+        web.get(r"/insight/{slug:[a-z0-9\-]+}", insight_article),
+        web.get("/kontak", contact_page), web.post("/kontak", contact_post),
+        web.get("/contact", contact_redirect),
+        web.get(r"/media/{name:[A-Za-z0-9_\-]+\.(jpg|png|webp|gif)}", media),
+        web.get("/robots.txt", robots), web.get("/sitemap.xml", sitemap), web.get("/llms.txt", llms),
+    ]

@@ -1,0 +1,68 @@
+{% extends "base_public.html" %}
+{% import "_ui.html" as ui %}
+{% import "_icons.html" as ic %}
+{% set active = 'contact' %}
+{% block content %}
+<section class="page-hero on-night">
+  <div class="wrap page-hero-in">
+    <p class="eyebrow">{{ tr('nav_contact') }}</p>
+    <h1>{{ tr('contact_h') }}</h1>
+    <p class="lead">{{ tr('contact_p') }}</p>
+  </div>
+</section>
+
+<div class="wrap section contact-layout">
+  <section class="card contact-form">
+    {% if sent %}
+    <div class="sent">
+      <span class="sent-ic">{{ ic.icon('check-circle', 32) }}</span>
+      <h2>{{ tr('ct_sent_h') }}</h2>
+      <p class="muted">{{ tr('ct_sent_p') }}</p>
+      {% if profile.whatsapp %}<a class="btn" href="https://wa.me/{{ wa_digits(profile.whatsapp) }}" target="_blank" rel="noopener">{{ ic.icon('message', 18) }}{{ tr('ct_chat_wa') }}</a>{% endif %}
+    </div>
+    {% else %}
+    <h2>{{ tr('ct_form_h') }}</h2>
+    {% if error %}<div class="alert err" role="alert">{{ error }}</div>{% endif %}
+    <form method="post" action="/kontak" class="stack">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="ts" value="{{ ts }}">
+      <div class="hp" aria-hidden="true"><label for="website">Website</label><input id="website" name="website" type="text" tabindex="-1" autocomplete="off"></div>
+      <fieldset class="topic-chips">
+        <legend>{{ tr('ct_topic') }}</legend>
+        {% set cur = values.topic or request_topic or 'demo' %}
+        {% for tp in topics %}<label><input type="radio" name="topic" value="{{ tp }}" {% if cur == tp %}checked{% endif %}><span>{{ tr('ct_topic_' ~ tp) }}</span></label>{% endfor %}
+      </fieldset>
+      <div class="form-grid tight two">
+        <div class="field"><label for="ct-name">{{ tr('ct_name') }}</label><input id="ct-name" name="name" type="text" required maxlength="200" autocomplete="name" value="{{ values.name or '' }}"></div>
+        <div class="field"><label for="ct-email">{{ tr('ct_email') }}</label><input id="ct-email" name="email" type="email" required maxlength="200" autocomplete="email" value="{{ values.email or '' }}"></div>
+        <div class="field"><label for="ct-phone">{{ tr('ct_phone') }}</label><input id="ct-phone" name="phone" type="tel" maxlength="40" autocomplete="tel" value="{{ values.phone or '' }}"></div>
+        <div class="field"><label for="ct-company">{{ tr('ct_company') }}</label><input id="ct-company" name="company" type="text" maxlength="200" autocomplete="organization" value="{{ values.company or '' }}"></div>
+      </div>
+      <div class="field"><label for="ct-message">{{ tr('ct_message') }}</label>
+        <textarea id="ct-message" name="message" rows="6" required minlength="10" maxlength="2000" aria-describedby="ct-hint">{{ values.message or '' }}</textarea>
+        <span class="hint" id="ct-hint">{{ tr('ct_message_hint') }}</span></div>
+      <div class="row-between"><span class="small muted">{{ tr('ct_privacy') }}</span><button class="btn lg" type="submit">{{ ic.icon('send', 18) }}{{ tr('ct_send') }}</button></div>
+    </form>
+    {% endif %}
+  </section>
+
+  <aside class="contact-info">
+    {% if profile.whatsapp %}
+    <a class="card info-card wa-card" href="https://wa.me/{{ wa_digits(profile.whatsapp) }}" target="_blank" rel="noopener">
+      <span class="info-ic">{{ ic.icon('message', 22) }}</span><span><strong>{{ tr('ct_chat_wa') }}</strong><span class="mono">{{ profile.whatsapp }}</span></span>{{ ic.icon('arrow-right', 18) }}</a>
+    {% endif %}
+    <div class="card info-card-list">
+      {% if profile.phone %}<a href="tel:{{ profile.phone|replace(' ', '') }}"><span class="info-ic">{{ ic.icon('bell', 20) }}</span><span><span class="small muted">{{ tr('ct_call') }}</span><strong>{{ profile.phone }}</strong></span></a>{% endif %}
+      {% if profile.email %}<a href="mailto:{{ profile.email }}"><span class="info-ic">{{ ic.icon('mail', 20) }}</span><span><span class="small muted">E-mail</span><strong>{{ profile.email }}</strong></span></a>{% endif %}
+      {% if profile['hours_' ~ lang] %}<div><span class="info-ic">{{ ic.icon('clock', 20) }}</span><span><span class="small muted">{{ tr('ct_hours') }}</span><strong>{{ profile['hours_' ~ lang] }}</strong></span></div>{% endif %}
+    </div>
+    <div class="card offices">
+      <h2>{{ tr('ct_offices') }}</h2>
+      {% for ad in profile.addresses %}
+      <div class="office"><span class="office-pin">{{ ic.icon('globe', 18) }}</span>
+        <div><strong>{{ ad.label }}</strong><p>{{ ad.text }}</p><a class="small" href="{{ map_link(ad.text) }}" target="_blank" rel="noopener">{{ tr('ct_directions') }} →</a></div></div>
+      {% endfor %}
+      <p class="small muted legal">{{ profile.legal_name }}</p>
+    </div>
+  </aside>
+</div>
+{% endblock %}

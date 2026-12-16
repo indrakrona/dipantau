@@ -11,7 +11,7 @@
 {% if error %}<div class="alert err" role="alert">{{ error }}</div>{% endif %}
 
 <section class="card panel">
-  <div class="panel-head"><h2>{{ tr('alert_contacts') }}</h2></div>
+  <div class="panel-head"><h2>{{ tr('alert_contacts') }}</h2><span class="pill {{ 'warn' if contacts|length >= contact_max else 'up' }}">{{ tr('contacts_used', n=contacts|length, max=contact_max) }}</span></div>
   <div class="panel-body">
     {% for c in contacts %}
     <div class="list-item">

@@ -16,7 +16,7 @@ services:
     cpus: 0.75
     environment:
       APP_NAME: ${APP_NAME:-diPantau.com}
-      COMPANY_NAME: ${COMPANY_NAME:-PT Krona Indonesia}
+      COMPANY_NAME: ${COMPANY_NAME:-PT Krona Digital Jaya Inti}
       CONTACT_EMAIL: ${CONTACT_EMAIL:-}
       CONTACT_WHATSAPP: ${CONTACT_WHATSAPP:-}
       BASE_URL: https://${DOMAIN}

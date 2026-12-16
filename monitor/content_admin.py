@@ -1,0 +1,285 @@
+"""Admin pages for the public site: Insight articles, media uploads, contact messages, SEO & GEO, company profile."""
+
+import datetime as dt
+import json
+import re
+import secrets
+import time
+
+from aiohttp import web
+
+from . import settings as cfg
+from . import site
+from .i18n import t
+from .public import MEDIA_DIR, image_ext
+
+MAX_IMAGE = 5 * 1024 * 1024
+
+
+def routes(c):
+    store = c.store
+
+    def need_admin(request):
+        if not request["user"]["is_admin"]:
+            raise web.HTTPNotFound()
+        return request["user"]
+
+    def log(request, action, target=None, detail=None):
+        store.log_admin(request["user"]["id"], action, target, detail)
+
+    async def read_multipart(request, file_field="file", limit=MAX_IMAGE):
+        fields, blob, too_big = {}, b"", False
+        reader = await request.multipart()
+        async for part in reader:
+            if part.name == file_field and part.filename:
+                while True:
+                    chunk = await part.read_chunk(65536)
+                    if not chunk:
+                        break
+                    blob += chunk
+                    if len(blob) > limit:
+                        too_big = True
+                        break
+            elif part.name:
+                fields[part.name] = (await part.text())[:100_000]
+        return fields, blob, too_big
+
+    def save_image(blob):
+        ext = image_ext(blob)
+        if not ext:
+            return None
+        MEDIA_DIR.mkdir(parents=True, exist_ok=True)
+        name = f"{time.strftime('%Y%m')}-{secrets.token_hex(5)}.{ext}"
+        (MEDIA_DIR / name).write_bytes(blob)
+        return f"/media/{name}"
+
+    # articles ----------------------------------------------------------------
+    async def articles(request):
+        admin = need_admin(request)
+        lang = admin["lang"]
+        status = request.query.get("status", "")
+        q = request.query.get("q", "")[:100]
+        rows = [site.article_view(a, lang) for a in store.articles(status if status in site.ARTICLE_STATUSES else None,
+                                                                    limit=500, query=q)]
+        counts = {s: store.count_articles(s) for s in site.ARTICLE_STATUSES}
+        counts["all"] = sum(counts.values())
+        return c.render(request, "admin_articles.html", page="admin_articles", rows=rows, f_status=status, q=q,
+                        counts=counts, now=time.time())
+
+    async def article_edit(request, error=None, values=None, status=200):
+        admin = need_admin(request)
+        aid = request.match_info.get("id")
+        a = store.article(int(aid)) if aid else None
+        if aid and not a:
+            raise web.HTTPNotFound()
+        v = dict(a) if a else {"status": "draft", "lang": admin["lang"], "author": admin["name"], "category": "Tips"}
+        if values:
+            v.update(values)
+        pub = v.get("published_at")
+        v["published_iso"] = (dt.datetime.fromtimestamp(pub, cfg.TZ).strftime("%Y-%m-%dT%H:%M") if isinstance(pub, (int, float))
+                              else (pub or ""))
+        cats = sorted({r["category"] for r in store.articles(limit=1000) if r["category"]} | {"Tips", "Keamanan", "Performa", "Panduan", "Berita"})
+        return c.render(request, "admin_article.html", status, page="admin_articles", a=a, v=v, error=error,
+                        categories=cats, base_url=cfg.BASE_URL.rstrip("/"))
+
+    async def article_save(request):
+        admin = need_admin(request)
+        lang = admin["lang"]
+        aid = request.match_info.get("id")
+        a = store.article(int(aid)) if aid else None
+        if aid and not a:
+            raise web.HTTPNotFound()
+        fields, blob, too_big = await read_multipart(request, "cover_file")
+        c.check_csrf(request, fields)
+        g = lambda k, n=300: (fields.get(k) or "").strip()[:n]
+        values = {
+            "title": g("title", 200), "slug": site.slugify(g("slug") or g("title")), "lang": g("lang") if g("lang") in ("id", "en") else "id",
+            "excerpt": g("excerpt", 400), "key_points": g("key_points", 2000), "body": (fields.get("body") or "")[:200_000],
+            "category": g("category", 60), "tags": ", ".join(x.strip() for x in g("tags", 300).split(",") if x.strip()),
+            "author": g("author", 100), "cover_alt": g("cover_alt", 200), "seo_title": g("seo_title", 120),
+            "seo_desc": g("seo_desc", 320), "featured": 1 if fields.get("featured") else 0,
+            "status": g("status") if g("status") in site.ARTICLE_STATUSES else "draft",
+        }
+        if fields.get("action") == "publish":
+            values["status"] = "published"
+        elif fields.get("action") == "unpublish":
+            values["status"] = "draft"
+        if not values["title"]:
+            return await article_edit(request, t(lang, "art_err_title"), values, 400)
+        other = store.article_by_slug(values["slug"])
+        if other and (not a or other["id"] != a["id"]):
+            values["slug"] = f"{values['slug']}-{secrets.token_hex(2)}"
+        cover = a["cover"] if a else None
+        if fields.get("cover_remove"):
+            cover = None
+        if blob:
+            if too_big:
+                return await article_edit(request, t(lang, "art_err_image"), values, 400)
+            url = save_image(blob)
+            if not url:
+                return await article_edit(request, t(lang, "art_err_image"), values, 400)
+            cover = url
+        values["cover"] = cover
+        when = g("published_at")
+        if when:
+            try:
+                values["published_at"] = dt.datetime.fromisoformat(when).replace(tzinfo=cfg.TZ).timestamp()
+            except ValueError:
+                return await article_edit(request, t(lang, "art_err_date"), values, 400)
+        elif values["status"] == "published":
+            values["published_at"] = (a["published_at"] if a and a["published_at"] else None) or time.time()
+        else:
+            values["published_at"] = a["published_at"] if a else None
+        new_id = store.save_article(a["id"] if a else None, **values)
+        log(request, "article_" + ("update" if a else "create"), values["slug"], values["status"])
+        c.redirect(f"/app/admin/articles/{new_id}", msg="adm_saved", ok="1")
+
+    async def article_delete(request):
+        need_admin(request)
+        data = await c.form(request)
+        c.check_csrf(request, data)
+        a = store.article(int(request.match_info["id"]))
+        if not a:
+            raise web.HTTPNotFound()
+        store.delete_article(a["id"])
+        log(request, "article_delete", a["slug"])
+        c.redirect("/app/admin/articles", msg="adm_deleted_article", ok="1")
+
+    async def article_preview(request):
+        need_admin(request)
+        data = await c.form(request)
+        c.check_csrf(request, data)
+        body_html, toc = site.render_markdown(data.get("body", "")[:200_000])
+        return web.json_response({"html": body_html, "minutes": site.reading_minutes(data.get("body", ""))})
+
+    async def media_upload(request):
+        need_admin(request)
+        fields, blob, too_big = await read_multipart(request)
+        c.check_csrf(request, fields)
+        url = save_image(blob) if blob and not too_big else None
+        if not url:
+            return web.json_response({"error": t(request["user"]["lang"], "art_err_image")}, status=400)
+        log(request, "media_upload", url)
+        alt = re.sub(r"[\[\]]", "", fields.get("alt", "") or "gambar")[:100]
+        return web.json_response({"url": url, "markdown": f"![{alt}]({url})"})
+
+    # messages ----------------------------------------------------------------
+    async def messages(request):
+        admin = need_admin(request)
+        status = request.query.get("status", "")
+        rows = [{**dict(m), "when": c.fmt_time(m["created"], admin["lang"])}
+                for m in store.messages(status if status in ("new", "read", "done") else None)]
+        return c.render(request, "admin_messages.html", page="admin_messages", rows=rows, f_status=status)
+
+    async def message_view(request):
+        admin = need_admin(request)
+        m = store.message(int(request.match_info["id"]))
+        if not m:
+            raise web.HTTPNotFound()
+        if m["status"] == "new":
+            store.set_message_status(m["id"], "read")
+        return c.render(request, "admin_message.html", page="admin_messages",
+                        m={**dict(m), "when": c.fmt_time(m["created"], admin["lang"])}, wa=site.wa_digits(m["phone"]))
+
+    async def message_action(request):
+        need_admin(request)
+        data = await c.form(request)
+        c.check_csrf(request, data)
+        m = store.message(int(request.match_info["id"]))
+        if not m:
+            raise web.HTTPNotFound()
+        action = request.match_info["action"]
+        if action == "delete":
+            store.delete_message(m["id"])
+            log(request, "message_delete", m["email"])
+            c.redirect("/app/admin/messages", msg="adm_saved", ok="1")
+        store.set_message_status(m["id"], {"done": "done", "new": "new", "read": "read"}[action])
+        c.redirect(f"/app/admin/messages/{m['id']}", msg="adm_saved", ok="1")
+
+    # SEO & GEO -----------------------------------------------------------------
+    async def seo_page(request):
+        need_admin(request)
+        s = site.seo(store)
+        return c.render(request, "admin_seo.html", page="admin_seo", s=s, pages=site.PAGES,
+                        faq=s["faq"] + [{}, {}], base_url=cfg.BASE_URL.rstrip("/"),
+                        n_articles=store.count_articles("published"))
+
+    async def seo_save(request):
+        need_admin(request)
+        fields, blob, too_big = await read_multipart(request, "og_file")
+        c.check_csrf(request, fields)
+        s = site.seo(store)
+        which = request.match_info["which"]
+        g = lambda k, n=300: (fields.get(k) or "").strip()[:n]
+        if which == "global":
+            s.update(site_name=g("site_name", 80) or "diPantau.com",
+                     title_template=g("title_template", 120) if "{title}" in g("title_template", 120) else "{title} | diPantau.com",
+                     keywords=g("keywords", 500), allow_ai=bool(fields.get("allow_ai")), noindex=bool(fields.get("noindex")),
+                     google_verify=re.sub(r"[^A-Za-z0-9_\-]", "", g("google_verify", 120)),
+                     bing_verify=re.sub(r"[^A-Za-z0-9_\-]", "", g("bing_verify", 120)),
+                     robots_extra=g("robots_extra", 2000))
+            if blob:
+                url = save_image(blob) if not too_big else None
+                if not url:
+                    c.redirect("/app/admin/seo", notice=t(request["user"]["lang"], "art_err_image"))
+                s["og_image"] = url
+            if fields.get("og_reset"):
+                s["og_image"] = site.DEFAULT_SEO["og_image"]
+        elif which == "pages":
+            for p in site.PAGES:
+                for k in ("title_id", "title_en", "desc_id", "desc_en"):
+                    s["pages"].setdefault(p, {})[k] = g(f"{p}_{k}", 320)
+        elif which == "faq":
+            faq = []
+            for i in range(30):
+                row = {k: g(f"faq{i}_{k}", 1500) for k in ("q_id", "a_id", "q_en", "a_en")}
+                if row["q_id"] or row["q_en"]:
+                    faq.append(row)
+            s["faq"] = faq
+        elif which == "llms":
+            s["llms_intro"] = g("llms_intro", 3000)
+        else:
+            raise web.HTTPNotFound()
+        store.set_setting("seo", json.dumps(s, ensure_ascii=False))
+        log(request, "seo_" + which)
+        c.redirect("/app/admin/seo#" + which, msg="adm_saved", ok="1")
+
+    # company profile ---------------------------------------------------------
+    async def company_page(request):
+        need_admin(request)
+        p = site.profile(store)
+        return c.render(request, "admin_company.html", page="admin_company", p=p,
+                        addresses=(p["addresses"] + [{}, {}, {}])[:4], socials=site.SOCIAL_NAMES)
+
+    async def company_save(request):
+        need_admin(request)
+        data = await c.form(request)
+        c.check_csrf(request, data)
+        g = lambda k, n=300: (data.get(k) or "").strip()[:n]
+        url = lambda v: v if not v or v.startswith(("https://", "http://")) else "https://" + v
+        p = {
+            "legal_name": g("legal_name", 120) or site.DEFAULT_PROFILE["legal_name"], "brand": g("brand", 60),
+            "website": url(g("website", 200)), "email": g("email", 120), "phone": g("phone", 40),
+            "whatsapp": g("whatsapp", 40), "hours_id": g("hours_id", 120), "hours_en": g("hours_en", 120),
+            "addresses": [{"label": g(f"addr{i}_label", 60), "text": g(f"addr{i}_text", 300)}
+                          for i in range(4) if g(f"addr{i}_text", 300)],
+            "socials": {k: url(g("social_" + k, 200)) for k in site.SOCIAL_NAMES},
+        }
+        store.set_setting("company_profile", json.dumps(p, ensure_ascii=False))
+        cfg.COMPANY_NAME = p["legal_name"]
+        log(request, "company_profile", p["legal_name"])
+        c.redirect("/app/admin/company", msg="adm_saved", ok="1")
+
+    return [
+        web.get("/app/admin/articles", articles),
+        web.get("/app/admin/articles/new", article_edit), web.post("/app/admin/articles/new", article_save),
+        web.get(r"/app/admin/articles/{id:\d+}", article_edit), web.post(r"/app/admin/articles/{id:\d+}", article_save),
+        web.post(r"/app/admin/articles/{id:\d+}/delete", article_delete),
+        web.post("/app/admin/articles/preview", article_preview),
+        web.post("/app/admin/media", media_upload),
+        web.get("/app/admin/messages", messages),
+        web.get(r"/app/admin/messages/{id:\d+}", message_view),
+        web.post(r"/app/admin/messages/{id:\d+}/{action:read|new|done|delete}", message_action),
+        web.get("/app/admin/seo", seo_page), web.post("/app/admin/seo/{which:global|pages|faq|llms}", seo_save),
+        web.get("/app/admin/company", company_page), web.post("/app/admin/company", company_save),
+    ]

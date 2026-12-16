@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% import "_icons.html" as ic %}
+{% block body %}
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-head">
+  <nav aria-label="Main">
+    {{ ui.brand(app_name) }}
+    <input type="checkbox" id="navtoggle" class="nav-toggle" aria-hidden="true">
+    <label for="navtoggle" class="nav-burger" aria-label="Menu">{{ ic.icon('menu', 22) }}</label>
+    <div class="nav-panel">
+      <div class="links">
+        <a href="/#features">{{ tr('nav_features') }}</a>
+        <a href="/#pricing">{{ tr('nav_pricing') }}</a>
+        <a href="/insight" {% if active == 'insight' %}aria-current="page"{% endif %}>{{ tr('nav_insight') }}</a>
+        <a href="/kontak" {% if active == 'contact' %}aria-current="page"{% endif %}>{{ tr('nav_contact') }}</a>
+      </div>
+      <div class="nav-actions">
+        {{ ui.lang_switch(lang, path, tr('language')) }}
+        {% if user %}
+          <a class="btn" href="/app">{{ tr('dashboard') }}</a>
+        {% else %}
+          <a class="login" href="/login">{{ tr('login') }}</a>
+          {% if allow_signup %}<a class="btn" href="/signup">{{ tr('start') }}</a>{% endif %}
+        {% endif %}
+      </div>
+    </div>
+  </nav>
+</header>
+<main id="main">
+{% block content %}{% endblock %}
+</main>
+<footer class="site-foot on-night">
+  <div class="wrap foot-grid">
+    <div class="foot-brand">
+      {{ ui.brand(app_name, true) }}
+      <p>{{ tr('footer_tagline') }}</p>
+      {% set so = profile.socials %}
+      <div class="socials" aria-label="{{ tr('follow_us') }}">
+        {% for k, name in [('instagram','Instagram'),('linkedin','LinkedIn'),('facebook','Facebook'),('tiktok','TikTok'),('youtube','YouTube'),('x','X'),('threads','Threads')] %}{% if so[k] %}<a href="{{ so[k] }}" rel="noopener" target="_blank">{{ name }}</a>{% endif %}{% endfor %}
+      </div>
+    </div>
+    <nav class="foot-col" aria-label="{{ tr('nav_product') }}">
+      <h2>{{ tr('nav_product') }}</h2>
+      <a href="/#features">{{ tr('nav_features') }}</a><a href="/#how">{{ tr('nav_how') }}</a><a href="/#pricing">{{ tr('nav_pricing') }}</a>
+      <a href="/#faq">FAQ</a>{% if allow_signup %}<a href="/signup">{{ tr('start') }}</a>{% endif %}<a href="/login">{{ tr('login') }}</a>
+    </nav>
+    <nav class="foot-col" aria-label="{{ tr('nav_company') }}">
+      <h2>{{ tr('nav_company') }}</h2>
+      <a href="/insight">{{ tr('nav_insight') }}</a><a href="/kontak">{{ tr('nav_contact') }}</a>
+      {% if profile.website %}<a href="{{ profile.website }}" rel="noopener" target="_blank">{{ profile.brand or profile.legal_name }}</a>{% endif %}
+    </nav>
+    <div class="foot-col foot-contact">
+      <h2>{{ tr('nav_contact') }}</h2>
+      {% if profile.whatsapp %}<a href="https://wa.me/{{ wa_digits(profile.whatsapp) }}" rel="noopener" target="_blank">{{ ic.icon('message', 16) }} {{ profile.whatsapp }}</a>{% endif %}
+      {% if profile.phone %}<a href="tel:{{ profile.phone|replace(' ', '') }}">{{ ic.icon('bell', 16) }} {{ profile.phone }}</a>{% endif %}
+      {% if profile.email %}<a href="mailto:{{ profile.email }}">{{ ic.icon('mail', 16) }} {{ profile.email }}</a>{% endif %}
+      {% for a in profile.addresses %}<p><strong>{{ a.label }}</strong><br>{{ a.text }}</p>{% endfor %}
+    </div>
+  </div>
+  <div class="wrap foot-bottom">
+    <span>© {{ year }} {{ app_name }} · {{ tr('footer_by', company=profile.legal_name) }}</span>
+    <span class="foot-links"><a href="/sitemap.xml">Sitemap</a><a href="/llms.txt">llms.txt</a></span>
+  </div>
+</footer>
+{% endblock %}

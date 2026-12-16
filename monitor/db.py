@@ -129,6 +129,30 @@ CREATE TABLE IF NOT EXISTS admin_log (
     ts REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_admin_log_ts ON admin_log(ts);
+CREATE TABLE IF NOT EXISTS articles (
+    id INTEGER PRIMARY KEY,
+    slug TEXT NOT NULL UNIQUE,
+    lang TEXT NOT NULL DEFAULT 'id',
+    title TEXT NOT NULL,
+    excerpt TEXT,
+    key_points TEXT,
+    body TEXT NOT NULL DEFAULT '',
+    cover TEXT, cover_alt TEXT,
+    category TEXT, tags TEXT, author TEXT,
+    status TEXT NOT NULL DEFAULT 'draft',
+    featured INTEGER NOT NULL DEFAULT 0,
+    seo_title TEXT, seo_desc TEXT,
+    views INTEGER NOT NULL DEFAULT 0,
+    published_at REAL, created REAL NOT NULL, updated REAL
+);
+CREATE INDEX IF NOT EXISTS idx_articles_pub ON articles(status, published_at);
+CREATE TABLE IF NOT EXISTS contact_messages (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL, email TEXT NOT NULL, phone TEXT, company TEXT, topic TEXT,
+    message TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'new',      -- new | read | done
+    ip TEXT, created REAL NOT NULL
+);
 """
 
 
@@ -170,20 +194,32 @@ class Store:
         if "last_login" not in cols:
             self.db.execute("ALTER TABLE users ADD COLUMN last_login REAL")
         self.db.commit()
+        self._migrate_subscriptions()
         self._backfill_subscriptions()
 
-    def _backfill_subscriptions(self):
-        """Every account needs a subscription row: admins get Managed with no expiry, others a fresh trial."""
+    def _migrate_subscriptions(self):
+        """Columns for plan-at-sign-up, monthly/yearly cycles and Managed limits; old 'trial' rows become a
+        Business trial (what they had before)."""
+        cols = {r["name"] for r in self.db.execute("PRAGMA table_info(subscriptions)")}
+        for col, ddl in (("cycle", "TEXT NOT NULL DEFAULT 'monthly'"), ("on_trial", "INTEGER NOT NULL DEFAULT 0"),
+                         ("period_start", "REAL"), ("next_cycle", "TEXT"), ("custom_sites", "INTEGER"),
+                         ("custom_contacts", "INTEGER")):
+            if col not in cols:
+                self.db.execute(f"ALTER TABLE subscriptions ADD COLUMN {col} {ddl}")
+        self.db.execute("UPDATE subscriptions SET plan='business', on_trial=1 WHERE plan='trial'")
+        self.db.commit()
+
+    def _backfill_subscriptions(self, plan="business", cycle="monthly"):
+        """Every account needs a subscription row: admins get Managed with no expiry, others a trial on `plan`."""
         from . import billing
-        TRIAL_DAYS = billing.TRIAL_DAYS
         now = time.time()
         for u in self._all("SELECT id, is_admin FROM users WHERE id NOT IN (SELECT user_id FROM subscriptions)"):
             if u["is_admin"]:
                 self.db.execute("INSERT INTO subscriptions (user_id, plan, period_end, updated) VALUES (?,?,NULL,?)",
                                 (u["id"], "managed", now))
             else:
-                self.db.execute("INSERT INTO subscriptions (user_id, plan, period_end, updated) VALUES (?,?,?,?)",
-                                (u["id"], "trial", now + TRIAL_DAYS * 86400, now))
+                self.db.execute("INSERT INTO subscriptions (user_id, plan, cycle, on_trial, period_end, updated) "
+                                "VALUES (?,?,?,1,?,?)", (u["id"], plan, cycle, now + billing.TRIAL_DAYS * 86400, now))
         self.db.commit()
 
     def _migrate_contacts(self):
@@ -225,12 +261,12 @@ class Store:
         return cur
 
     # users -----------------------------------------------------------------
-    def create_user(self, email, name, company, password, lang, is_admin=False):
+    def create_user(self, email, name, company, password, lang, is_admin=False, plan="business", cycle="monthly"):
         cur = self._run(
             "INSERT INTO users (email, name, company, password_hash, lang, is_admin, created) VALUES (?,?,?,?,?,?,?)",
             (email.lower(), name, company, hash_password(password), lang, int(is_admin), time.time()),
         )
-        self._backfill_subscriptions()
+        self._backfill_subscriptions(plan, cycle)
         return cur.lastrowid
 
     def set_admins(self, emails):
@@ -436,7 +472,7 @@ class Store:
         return self._one("SELECT * FROM subscriptions WHERE user_id=?", (user_id,))
 
     def all_subscriptions(self):
-        return self._all("SELECT b.*, u.email, u.name, u.company, u.lang, u.is_admin FROM subscriptions b "
+        return self._all("SELECT b.*, u.email, u.name, u.company, u.lang, u.is_admin, u.disabled FROM subscriptions b "
                          "JOIN users u ON u.id = b.user_id ORDER BY u.created DESC")
 
     def update_subscription(self, user_id, **fields):
@@ -507,7 +543,7 @@ class Store:
 
     def make_admin(self, user_id):
         self._run("UPDATE users SET is_admin=1 WHERE id=?", (user_id,))
-        self._run("UPDATE subscriptions SET plan='managed', period_end=NULL, next_plan=NULL, updated=? WHERE user_id=?",
+        self._run("UPDATE subscriptions SET plan='managed', on_trial=0, period_end=NULL, next_plan=NULL, updated=? WHERE user_id=?",
                   (time.time(), user_id))
 
     # admin -----------------------------------------------------------------
@@ -527,7 +563,8 @@ class Store:
         like = f"%{query.strip().lower()}%"
         return self._all(
             "SELECT u.id, u.email, u.name, u.company, u.lang, u.is_admin, u.disabled, u.created, u.last_login, "
-            "b.plan, b.period_end, b.next_plan, b.custom_price, "
+            "b.plan, b.cycle, b.on_trial, b.period_end, b.next_plan, b.next_cycle, b.custom_price, "
+            "b.custom_sites, b.custom_contacts, "
             "(SELECT COUNT(*) FROM sites s WHERE s.user_id=u.id) AS sites, "
             "(SELECT COUNT(*) FROM contacts c WHERE c.user_id=u.id) AS contacts, "
             "(SELECT COALESCE(SUM(total),0) FROM invoices i WHERE i.user_id=u.id AND i.status='paid') AS paid_total "
@@ -590,3 +627,85 @@ class Store:
 
     def admin_update_user(self, user_id, email, name, company, lang):
         self._run("UPDATE users SET email=?, name=?, company=?, lang=? WHERE id=?", (email.lower(), name, company, lang, user_id))
+
+    # articles --------------------------------------------------------------
+    def articles(self, status=None, category=None, limit=100, offset=0, query=""):
+        where, args = [], []
+        if status:
+            where.append("status=?"); args.append(status)
+            if status == "published":
+                where.append("published_at<=?"); args.append(time.time())
+        if category:
+            where.append("lower(category)=?"); args.append(category.lower())
+        if query:
+            where.append("(lower(title) LIKE ? OR lower(tags) LIKE ?)"); args += [f"%{query.lower()}%"] * 2
+        sql = "SELECT * FROM articles" + (" WHERE " + " AND ".join(where) if where else "")
+        sql += " ORDER BY COALESCE(published_at, created) DESC LIMIT ? OFFSET ?"
+        return self._all(sql, (*args, limit, offset))
+
+    def count_articles(self, status=None, category=None):
+        where, args = [], []
+        if status:
+            where.append("status=?"); args.append(status)
+            if status == "published":
+                where.append("published_at<=?"); args.append(time.time())
+        if category:
+            where.append("lower(category)=?"); args.append(category.lower())
+        return self._one("SELECT COUNT(*) FROM articles" + (" WHERE " + " AND ".join(where) if where else ""), args)[0]
+
+    def article(self, article_id):
+        return self._one("SELECT * FROM articles WHERE id=?", (article_id,))
+
+    def article_by_slug(self, slug):
+        return self._one("SELECT * FROM articles WHERE slug=?", (slug,))
+
+    def save_article(self, article_id, **f):
+        f["updated"] = time.time()
+        if article_id:
+            cols = ", ".join(f"{k}=?" for k in f)
+            self._run(f"UPDATE articles SET {cols} WHERE id=?", (*f.values(), article_id))
+            return article_id
+        f["created"] = f["updated"]
+        cols = ", ".join(f)
+        return self._run(f"INSERT INTO articles ({cols}) VALUES ({','.join('?' * len(f))})", tuple(f.values())).lastrowid
+
+    def delete_article(self, article_id):
+        self._run("DELETE FROM articles WHERE id=?", (article_id,))
+
+    def article_categories(self):
+        return self._all("SELECT category, COUNT(*) n FROM articles WHERE status='published' AND published_at<=? "
+                         "AND COALESCE(category,'')<>'' GROUP BY lower(category) ORDER BY n DESC", (time.time(),))
+
+    def related_articles(self, article, limit=3):
+        return self._all("SELECT * FROM articles WHERE status='published' AND published_at<=? AND id<>? "
+                         "ORDER BY (lower(COALESCE(category,''))=lower(?)) DESC, published_at DESC LIMIT ?",
+                         (time.time(), article["id"], article["category"] or "", limit))
+
+    def add_view(self, article_id):
+        self._run("UPDATE articles SET views=views+1 WHERE id=?", (article_id,))
+
+    # contact messages ------------------------------------------------------
+    def add_message(self, **f):
+        f["created"] = time.time()
+        cols = ", ".join(f)
+        return self._run(f"INSERT INTO contact_messages ({cols}) VALUES ({','.join('?' * len(f))})", tuple(f.values())).lastrowid
+
+    def messages(self, status=None, limit=300):
+        if status:
+            return self._all("SELECT * FROM contact_messages WHERE status=? ORDER BY created DESC LIMIT ?", (status, limit))
+        return self._all("SELECT * FROM contact_messages ORDER BY created DESC LIMIT ?", (limit,))
+
+    def message(self, message_id):
+        return self._one("SELECT * FROM contact_messages WHERE id=?", (message_id,))
+
+    def set_message_status(self, message_id, status):
+        self._run("UPDATE contact_messages SET status=? WHERE id=?", (status, message_id))
+
+    def delete_message(self, message_id):
+        self._run("DELETE FROM contact_messages WHERE id=?", (message_id,))
+
+    def count_new_messages(self):
+        return self._one("SELECT COUNT(*) FROM contact_messages WHERE status='new'")[0]
+
+    def recent_messages_from(self, ip, since):
+        return self._one("SELECT COUNT(*) FROM contact_messages WHERE ip=? AND created>=?", (ip, since))[0]

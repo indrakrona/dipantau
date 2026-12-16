@@ -102,3 +102,21 @@ Reminders go to the account e-mail when SMTP is configured, and new receipts to 
 
 Adding Midtrans later: invoices already carry `method` and `gateway_ref`; a webhook handler only needs to verify the
 notification and call `billing.apply_payment(store, invoice)`, the same function the admin approval uses.
+
+## Plans (since Dec 2026)
+
+Customers choose Basic or Business and monthly or yearly at sign-up, then get a 14-day trial on that plan.
+Basic: 5 websites, 1 alert contact (WhatsApp/Telegram/e-mail), 5-minute checks. Business: 25 websites, 3 contacts,
+1-minute checks, keyword checks. Yearly = 10× monthly by default. Managed: price, website and contact limits set
+per client on the admin user page. Alerts only go to as many contacts as the plan allows (oldest first).
+
+## Public website
+
+- `/insight` and `/insight/<slug>`: articles written in Markdown in Admin → Artikel Insight (cover image, key points,
+  category, tags, scheduling, per-article SEO, Google snippet preview, inline image upload). Raw HTML is escaped.
+- `/kontak`: company details from Admin → Profil perusahaan, and a contact form (honeypot, minimum time on page,
+  5 messages/hour per IP) that lands in Admin → Pesan masuk.
+- SEO & GEO (Admin → SEO & GEO): titles/descriptions per page (ID/EN), title template, social image,
+  Google/Bing verification, robots rules, AI-crawler access, FAQ (also FAQPage schema), llms.txt intro.
+  Generated: `/sitemap.xml`, `/robots.txt`, `/llms.txt`, JSON-LD (Organization, WebSite, SoftwareApplication with
+  prices, FAQPage, BlogPosting, BreadcrumbList, ContactPage), canonical and Open Graph tags.

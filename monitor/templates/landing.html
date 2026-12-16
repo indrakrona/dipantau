@@ -1,28 +1,8 @@
-{% extends "base.html" %}
+{% extends "base_public.html" %}
 {% import "_ui.html" as ui %}
 {% import "_icons.html" as ic %}
-{% block title %}{{ app_name }} · {{ tr('hero_h') }}{% endblock %}
-{% block body %}
+{% block content %}
 {% set tick %}{{ ic.icon('check-circle', 18) }}{% endset %}
-<header class="site-head">
-  <nav aria-label="Main">
-    {{ ui.brand(app_name) }}
-    <div class="links">
-      <a href="#features">{{ tr('nav_features') }}</a>
-      <a href="#how">{{ tr('nav_how') }}</a>
-      <a href="#pricing">{{ tr('nav_pricing') }}</a>
-    </div>
-    {{ ui.lang_switch(lang, path, tr('language')) }}
-    {% if user %}
-      <a class="btn" href="/app">{{ tr('dashboard') }}</a>
-    {% else %}
-      <a class="login" href="/login">{{ tr('login') }}</a>
-      {% if allow_signup %}<a class="btn" href="/signup">{{ tr('start') }}</a>{% endif %}
-    {% endif %}
-  </nav>
-</header>
-
-<main>
 <div class="hero-wrap">
 <section class="wrap hero">
   <div class="hero-copy">
@@ -88,40 +68,61 @@
   </div>
 </section>
 
-<section id="pricing">
+<section id="pricing" class="pricing-sec">
   <div class="wrap section">
-    <div class="section-head"><h2>{{ tr('price_h') }}</h2><p class="lead">{{ tr('price_p') }}</p></div>
-    <div class="grid3">
-      {% for p in [('Basic', 'p_basic', false), ('Business', 'p_business', true), ('Managed', 'p_managed', false)] %}
-      <div class="card plan{{ ' hi' if p[2] }}">
-        <div class="plan-top"><h3>{{ p[0] }}</h3>{% if p[2] %}<span class="badge">{{ tr('popular') }}</span>{% endif %}</div>
-        <p class="muted">{{ tr(p[1] ~ '_d') }}</p>
-        <p class="price">{{ plan_prices[p[1]] if p[1] in plan_prices else tr(p[1] ~ '_price') }}{% if p[1] != 'p_managed' %}<small> {{ tr('per_month') }}</small>{% endif %}</p>
-        <ul class="ticks">{% for item in tr(p[1] ~ '_i') %}<li>{{ tick }}{{ item }}</li>{% endfor %}</ul>
-        {% if p[1] == 'p_managed' %}
-          <a class="btn ghost" href="{{ 'mailto:' ~ contact_email if contact_email else ('https://wa.me/' ~ contact_whatsapp if contact_whatsapp else '/signup') }}">{{ tr('contact_us') }}</a>
-        {% else %}
-          <a class="btn{{ '' if p[2] else ' ghost' }}" href="{{ '/signup' if allow_signup else '/login' }}">{{ tr('choose') }}</a>
-        {% endif %}
+    <div class="section-head center"><h2>{{ tr('price_h') }}</h2><p class="lead">{{ tr('price_p') }}</p></div>
+    <div class="cycle-switch">
+      <input type="radio" name="cyc" id="cyc-m" checked><label for="cyc-m">{{ tr('billed_monthly') }}</label>
+      <input type="radio" name="cyc" id="cyc-y"><label for="cyc-y">{{ tr('billed_yearly') }} <em>{{ tr('two_months_free') }}</em></label>
+      <div class="grid3 plans-grid">
+        {% for p in [('Basic', 'basic', false), ('Business', 'business', true)] %}{% set pr = pricing[p[1]] %}
+        <div class="card plan{{ ' hi' if p[2] }}">
+          <div class="plan-top"><h3>{{ p[0] }}</h3>{% if p[2] %}<span class="badge">{{ tr('popular') }}</span>{% endif %}</div>
+          <p class="muted">{{ tr('p_' ~ p[1] ~ '_d') }}</p>
+          <div class="price-m"><p class="price">{{ pr.monthly }}<small> {{ tr('per_month') }}</small></p></div>
+          <div class="price-y"><p class="price">{{ pr.yearly }}<small> {{ tr('per_year') }}</small></p>
+            <p class="small save-line">{{ tr('approx_month', v=pr.per_month_yearly) }} · <strong>{{ tr('save_pct', n=pr.save) }}</strong></p></div>
+          <ul class="ticks">{% for item in tr('p_' ~ p[1] ~ '_i') %}<li>{{ tick }}{{ item }}</li>{% endfor %}</ul>
+          {% if allow_signup %}
+          <a class="btn{{ '' if p[2] else ' ghost' }} price-m" href="/signup?plan={{ p[1] }}&amp;cycle=monthly">{{ tr('start_trial_plan') }}</a>
+          <a class="btn{{ '' if p[2] else ' ghost' }} price-y" href="/signup?plan={{ p[1] }}&amp;cycle=yearly">{{ tr('start_trial_plan') }}</a>
+          {% else %}<a class="btn ghost" href="/kontak">{{ tr('contact_us') }}</a>{% endif %}
+        </div>
+        {% endfor %}
+        <div class="card plan plan-managed">
+          <div class="plan-top"><h3>Managed</h3></div>
+          <p class="muted">{{ tr('p_managed_d') }}</p>
+          <p class="price">{{ tr('p_managed_price') }}</p>
+          <ul class="ticks">{% for item in tr('p_managed_i') %}<li>{{ tick }}{{ item }}</li>{% endfor %}</ul>
+          <a class="btn ghost" href="/kontak?topic=managed">{{ tr('contact_us') }}</a>
+        </div>
       </div>
-      {% endfor %}
     </div>
   </div>
 </section>
 
+{% if latest %}
+<section class="band">
+  <div class="wrap section">
+    <div class="section-head row-between"><div><p class="eyebrow">{{ tr('nav_insight') }}</p><h2>{{ tr('insight_home_h') }}</h2><p class="lead">{{ tr('insight_home_p') }}</p></div>
+      <a class="btn ghost" href="/insight">{{ tr('all_articles') }}{{ ic.icon('arrow-right', 18) }}</a></div>
+    <div class="grid3 post-grid">{% for a in latest %}{% include "_post_card.html" %}{% endfor %}</div>
+  </div>
+</section>
+{% endif %}
+{% if faq %}
+<section id="faq" class="wrap section faq-sec">
+  <div class="section-head"><h2>{{ tr('faq_h') }}</h2><p class="lead">{{ tr('faq_p') }}</p></div>
+  <div class="faq">
+    {% for f in faq %}<details class="faq-item"{% if loop.first %} open{% endif %}><summary><h3>{{ f['q_' ~ lang] }}</h3>{{ ic.icon('chevron-down', 20, 'chev') }}</summary><p>{{ f['a_' ~ lang] }}</p></details>{% endfor %}
+  </div>
+</section>
+{% endif %}
+
 <section class="wrap section">
   <div class="cta">
     <div><h2>{{ tr('band_h') }}</h2><p>{{ tr('band_p') }}</p></div>
-    <a class="btn lg mint" href="{{ '/signup' if allow_signup else '/login' }}">{{ tr('start') }}{{ ic.icon('arrow-right', 18) }}</a>
+    <a class="btn lg mint" href="{{ '/signup' if allow_signup else '/kontak' }}">{{ tr('start') }}{{ ic.icon('arrow-right', 18) }}</a>
   </div>
 </section>
-</main>
-
-<footer class="site-foot on-night">
-  <div class="wrap">
-    {{ ui.brand(app_name, true) }}
-    <span>© {{ year }} {{ app_name }} · {{ tr('footer', company=company_name) }}</span>
-    <span>{% if contact_email %}<a href="mailto:{{ contact_email }}">{{ contact_email }}</a>{% endif %}{% if contact_email and contact_whatsapp %} · {% endif %}{{ contact_whatsapp }}</span>
-  </div>
-</footer>
 {% endblock %}

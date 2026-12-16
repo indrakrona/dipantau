@@ -1,9 +1,12 @@
 """Plans, subscription state, invoices and the billing loop.
 
-Payment today is a manual bank transfer: the customer transfers the invoice total (which carries a unique
-3-digit code so the transfer can be matched), uploads proof, and an admin approves it. The invoice row has
-`method` and `gateway_ref` columns so a gateway (Midtrans) can mark invoices paid from a webhook later,
-by calling `apply_payment` exactly as the admin approval does.
+Model
+- Customers pick a plan (Basic or Business) and a cycle (monthly or yearly) when they sign up and start a
+  free trial on that plan, with that plan's limits. Near the end of the trial an invoice is issued for the
+  chosen plan and cycle. Managed plans are set per client by an admin (price and limits).
+- Payment is a manual bank transfer or static QRIS: the invoice total carries a unique 3-digit code, the
+  customer uploads proof and an admin approves it. Invoices have `method` and `gateway_ref` so a gateway
+  (Midtrans) can mark them paid later by calling `apply_payment`, exactly as the admin approval does.
 """
 
 import asyncio
@@ -20,25 +23,29 @@ log = logging.getLogger("billing")
 TRIAL_DAYS = cfg.TRIAL_DAYS
 GRACE_DAYS = cfg.GRACE_DAYS
 RENEW_DAYS_BEFORE = 7          # renewal invoice is issued this many days before the period ends
+TRIAL_INVOICE_DAYS_BEFORE = 3  # first invoice is issued this many days before the trial ends
 DAY = 86400
 
-# Limits per plan. Trial runs with Business features so people can try WhatsApp alerts.
+CYCLES = {"monthly": 1, "yearly": 12}
+# Limits per plan. WhatsApp alerts cost money per message, so the number of alert contacts is capped.
 PLANS = {
-    "trial":    {"price": 0,      "sites": 25,   "interval": 60,  "whatsapp": True,  "keyword": True},
-    "basic":    {"price": cfg.PRICE_BASIC,    "sites": 5,    "interval": 300, "whatsapp": False, "keyword": False},
-    "business": {"price": cfg.PRICE_BUSINESS, "sites": 25,   "interval": 60,  "whatsapp": True,  "keyword": True},
-    "managed":  {"price": 0,      "sites": 1000, "interval": 60,  "whatsapp": True,  "keyword": True},
+    "basic":    {"monthly": cfg.PRICE_BASIC, "yearly": cfg.PRICE_BASIC * 10,
+                 "sites": 5, "contacts": 1, "interval": 300, "whatsapp": True, "keyword": False},
+    "business": {"monthly": cfg.PRICE_BUSINESS, "yearly": cfg.PRICE_BUSINESS * 10,
+                 "sites": 25, "contacts": 3, "interval": 60, "whatsapp": True, "keyword": True},
+    "managed":  {"monthly": 0, "yearly": 0,
+                 "sites": 100, "contacts": 10, "interval": 60, "whatsapp": True, "keyword": True},
 }
 PAID = ("basic", "business")
-PLAN_NAMES = {"trial": "Trial", "basic": "Basic", "business": "Business", "managed": "Managed"}
+PLAN_NAMES = {"basic": "Basic", "business": "Business", "managed": "Managed"}
 
 
 def rupiah(n):
-    return "Rp " + f"{int(n):,}".replace(",", ".")
+    return "Rp " + f"{int(n or 0):,}".replace(",", ".")
 
 
 def add_months(ts, months=1):
-    """Same day next month in Jakarta time, clamped to the month's last day (31 Jan -> 28/29 Feb)."""
+    """Same day N months later in Jakarta time, clamped to the month's last day (31 Jan -> 28/29 Feb)."""
     d = dt.datetime.fromtimestamp(ts, cfg.TZ)
     m = d.month - 1 + months
     y, m = d.year + m // 12, m % 12 + 1
@@ -46,14 +53,33 @@ def add_months(ts, months=1):
     return d.replace(year=y, month=m, day=day).timestamp()
 
 
+def cycle_of(sub):
+    return sub["cycle"] if sub and sub["cycle"] in CYCLES else "monthly"
+
+
 def limits(sub):
-    return PLANS.get(sub["plan"] if sub else "trial", PLANS["trial"])
+    """Sites, contacts, check interval and features for this subscription (Managed: per-client overrides)."""
+    plan = sub["plan"] if sub and sub["plan"] in PLANS else "business"
+    lim = dict(PLANS[plan])
+    if plan == "managed" and sub:
+        if sub["custom_sites"]:
+            lim["sites"] = sub["custom_sites"]
+        if sub["custom_contacts"]:
+            lim["contacts"] = sub["custom_contacts"]
+    return lim
 
 
-def plan_price(sub, plan):
+def price(plan, cycle, sub=None):
+    """List price for one period of `plan` billed `cycle`."""
     if plan == "managed":
-        return int(sub["custom_price"] or 0)
-    return PLANS[plan]["price"]
+        monthly = int((sub["custom_price"] if sub else 0) or 0)
+        return monthly * 10 if cycle == "yearly" else monthly
+    return PLANS[plan][cycle]
+
+
+def yearly_saving_pct(plan):
+    m, y = PLANS[plan]["monthly"], PLANS[plan]["yearly"]
+    return max(0, round(100 - y * 100 / (m * 12))) if m else 0
 
 
 def state(sub, now=None):
@@ -64,7 +90,7 @@ def state(sub, now=None):
     if sub["period_end"] is None:
         return "active"
     if now <= sub["period_end"]:
-        return "trialing" if sub["plan"] == "trial" else "active"
+        return "trialing" if sub["on_trial"] else "active"
     if now <= sub["period_end"] + GRACE_DAYS * DAY:
         return "past_due"
     return "paused"
@@ -77,30 +103,35 @@ def days_left(sub, now=None):
 
 
 def upgrade_credit(sub, now=None):
-    """Unused days of the current paid plan, credited when moving up to a pricier plan mid-period."""
+    """Unused part of the current paid period, credited when moving up to a pricier plan mid-period."""
     now = now or time.time()
-    if sub["plan"] not in PAID or not sub["period_end"] or sub["period_end"] <= now:
+    if sub["on_trial"] or sub["plan"] not in PAID or not sub["period_end"] or sub["period_end"] <= now:
         return 0
-    start = add_months(sub["period_end"], -1)
+    cyc = cycle_of(sub)
+    start = sub["period_start"] or add_months(sub["period_end"], -CYCLES[cyc])
     length = max(sub["period_end"] - start, DAY)
-    return int(PLANS[sub["plan"]]["price"] * (sub["period_end"] - now) / length)
+    unused = min(sub["period_end"] - now, length)  # a period paid during the trial may not have started yet
+    return int(price(sub["plan"], cyc) * unused / length)
 
 
-def quote(sub, plan, now=None):
-    """What choosing `plan` now costs: (kind, amount, discount) or None if the choice is not an invoice.
-    - From trial / paused / past due / same plan: a 'new' month at list price.
-    - Basic -> Business while active: an 'upgrade' starting now, minus credit for unused Basic days.
-    - Business -> Basic while active: not an invoice; it is scheduled for the next renewal.
+def quote(sub, plan, cycle, now=None):
+    """What choosing `plan`/`cycle` now costs: (kind, amount, discount), or None when it is scheduled instead.
+    - Trial, overdue, paused, or the same plan and cycle: a 'new' period at list price (paying during a trial
+      keeps the remaining trial days; an early renewal continues from the current end).
+    - Active, moving to a pricier plan: an 'upgrade' starting now, minus credit for the unused period.
+    - Active, moving to a cheaper plan or switching cycle: scheduled for the next renewal (no invoice).
     """
     now = now or time.time()
+    if plan not in PAID or cycle not in CYCLES:
+        return None
     st = state(sub, now)
-    if plan not in PAID:
-        return None
-    if st == "active" and sub["plan"] in PAID and plan != sub["plan"]:
-        if PLANS[plan]["price"] > PLANS[sub["plan"]]["price"]:
-            return "upgrade", PLANS[plan]["price"], upgrade_credit(sub, now)
-        return None
-    return "new", PLANS[plan]["price"], 0
+    if st == "active" and sub["plan"] in PAID and not sub["on_trial"]:
+        same = plan == sub["plan"] and cycle == cycle_of(sub)
+        if not same:
+            if PLANS[plan]["monthly"] > PLANS[sub["plan"]]["monthly"]:
+                return "upgrade", price(plan, cycle), upgrade_credit(sub, now)
+            return None
+    return "new", price(plan, cycle), 0
 
 
 def apply_payment(store, invoice, now=None, reviewer=None):
@@ -109,19 +140,20 @@ def apply_payment(store, invoice, now=None, reviewer=None):
     sub = store.subscription(invoice["user_id"])
     if invoice["kind"] == "upgrade":
         start = now
+    elif sub["period_end"] is not None and state(sub, now) in ("active", "trialing", "past_due"):
+        start = max(now, sub["period_end"])   # renewal or paying during the trial: continue from the end
     else:
-        # Renewals continue from the current end; paying during a trial keeps the remaining trial days;
-        # an account that lapsed starts fresh from today.
-        if sub["period_end"] is not None and state(sub, now) in ("active", "trialing", "past_due"):
-            start = max(now, sub["period_end"])
-        else:
-            start = now
+        start = now                           # lapsed account: a fresh period from today
     end = add_months(start, invoice["months"])
     store.set_invoice(invoice["id"], status="paid", paid_at=now, period_start=start, period_end=end,
                       reviewed_by=reviewer)
-    nxt = sub["next_plan"] if sub["next_plan"] and invoice["kind"] != "renewal" else None
-    store.update_subscription(invoice["user_id"], plan=invoice["plan"], period_end=end, next_plan=nxt)
-    log.info("Invoice %s paid: %s until %s", invoice["number"], invoice["plan"], fmt_date(end, "en"))
+    cycle = "yearly" if invoice["months"] >= 12 else "monthly"
+    keep_next = invoice["kind"] != "renewal"
+    store.update_subscription(
+        invoice["user_id"], plan=invoice["plan"], cycle=cycle, on_trial=0, period_start=start, period_end=end,
+        next_plan=sub["next_plan"] if keep_next and sub["next_plan"] != invoice["plan"] else None,
+        next_cycle=sub["next_cycle"] if keep_next and sub["next_cycle"] != cycle else None)
+    log.info("Invoice %s paid: %s %s until %s", invoice["number"], invoice["plan"], cycle, fmt_date(end, "en"))
     return end
 
 
@@ -131,7 +163,7 @@ def fmt_date(ts, lang):
 
 
 class Billing:
-    """Hourly loop: issue renewal invoices, send reminders, announce pauses. Each notice is sent once."""
+    """Hourly loop: issue first and renewal invoices, send reminders, announce pauses. Each notice is sent once."""
 
     def __init__(self, store, notifier):
         self.store, self.notifier = store, notifier
@@ -148,27 +180,30 @@ class Billing:
     async def run_once(self, now=None):
         now = now or time.time()
         for sub in self.store.all_subscriptions():
-            if sub["period_end"] is None or sub["is_admin"]:
+            if sub["period_end"] is None or sub["is_admin"] or sub["disabled"]:
                 continue
-            uid, end, lang = sub["user_id"], sub["period_end"], sub["lang"]
+            uid, end = sub["user_id"], sub["period_end"]
             st = state(sub, now)
             open_inv = self.store.unpaid_invoice(uid)
-            # 1. Renewal invoice for paid plans, 7 days before the period ends.
-            if sub["plan"] in PAID + ("managed",) and not open_inv and now >= end - RENEW_DAYS_BEFORE * DAY \
-                    and st in ("active", "past_due"):
-                plan = sub["next_plan"] or sub["plan"]
-                price = plan_price(sub, plan)
-                if price > 0:
-                    inv_id = self.store.create_invoice(uid, plan, "renewal", price, 0, end)
-                    inv = self.store.invoice(inv_id)
-                    await self.notify(sub, f"inv:{inv_id}", "bn_renewal_s", "bn_renewal_t", inv=inv)
-            # 2. Trial ending in 3 days.
-            if sub["plan"] == "trial" and st == "trialing" and end - now <= 3 * DAY:
-                await self.notify(sub, f"trial3:{int(end)}", "bn_trial_s", "bn_trial_t")
+            plan = sub["next_plan"] or sub["plan"]
+            cycle = sub["next_cycle"] or cycle_of(sub)
+            # 1. Trial: the first invoice for the chosen plan and cycle, 3 days before the trial ends.
+            if sub["on_trial"] and st == "trialing" and not open_inv and now >= end - TRIAL_INVOICE_DAYS_BEFORE * DAY:
+                amount = price(plan, cycle, sub)
+                if amount > 0:
+                    inv_id = self.store.create_invoice(uid, plan, "new", amount, 0, end, months=CYCLES[cycle])
+                    await self.notify(sub, f"inv:{inv_id}", "bn_trial_s", "bn_trial_t", inv=self.store.invoice(inv_id))
+            # 2. Renewal for paid periods, 7 days before the period ends.
+            elif not sub["on_trial"] and not open_inv and st in ("active", "past_due") \
+                    and now >= end - RENEW_DAYS_BEFORE * DAY:
+                amount = price(plan, cycle, sub)
+                if amount > 0:
+                    inv_id = self.store.create_invoice(uid, plan, "renewal", amount, 0, end, months=CYCLES[cycle])
+                    await self.notify(sub, f"inv:{inv_id}", "bn_renewal_s", "bn_renewal_t", inv=self.store.invoice(inv_id))
             # 3. Period over, grace running.
             if st == "past_due":
                 await self.notify(sub, f"due:{int(end)}", "bn_due_s", "bn_due_t")
-            # 4. Monitoring paused.
+            # 4. Monitoring paused (only recently paused accounts, so old ones are not mailed again).
             if st == "paused" and now - (end + GRACE_DAYS * DAY) < 7 * DAY:
                 await self.notify(sub, f"paused:{int(end)}", "bn_paused_s", "bn_paused_t")
 
@@ -194,7 +229,7 @@ class Billing:
             log.error("Billing e-mail to %s failed: %s", to, e)
 
     async def tell_admins(self, subject, text):
-        """New proof uploaded: e-mail the admins and, if set, the admin Telegram chat."""
+        """New proof or contact message: e-mail the admins and, if set, the admin Telegram chat."""
         for addr in cfg.ADMIN_EMAILS:
             await self.email(addr, subject, text)
         if cfg.ADMIN_TELEGRAM_CHAT_ID and self.notifier.enabled("telegram"):
@@ -206,41 +241,39 @@ class Billing:
 
 # Settings an admin can change on /app/admin/settings, stored in the database and applied live.
 SETTING_KEYS = {
-    "price_basic": int, "price_business": int, "trial_days": int, "grace_days": int,
-    "allow_signup": lambda v: v == "1", "contact_email": str, "contact_whatsapp": str,
+    "price_basic": int, "price_business": int, "price_basic_yearly": int, "price_business_yearly": int,
+    "trial_days": int, "grace_days": int, "allow_signup": lambda v: v == "1",
+    "contact_email": str, "contact_whatsapp": str,
 }
 
 
 def current_settings():
     return {
-        "price_basic": PLANS["basic"]["price"], "price_business": PLANS["business"]["price"],
+        "price_basic": PLANS["basic"]["monthly"], "price_business": PLANS["business"]["monthly"],
+        "price_basic_yearly": PLANS["basic"]["yearly"], "price_business_yearly": PLANS["business"]["yearly"],
         "trial_days": TRIAL_DAYS, "grace_days": GRACE_DAYS, "allow_signup": cfg.ALLOW_SIGNUP,
         "contact_email": cfg.CONTACT_EMAIL, "contact_whatsapp": cfg.CONTACT_WHATSAPP,
     }
 
 
 def apply_settings(store):
-    """Overlay saved admin settings on the environment defaults."""
+    """Overlay saved admin settings on the environment defaults. Yearly prices default to 10x monthly."""
     global TRIAL_DAYS, GRACE_DAYS
+    vals = {}
     for key, conv in SETTING_KEYS.items():
         raw = store.get_setting("cfg_" + key)
         if raw is None:
             continue
         try:
-            val = conv(raw)
+            vals[key] = conv(raw)
         except ValueError:
             continue
-        if key == "price_basic":
-            PLANS["basic"]["price"] = val
-        elif key == "price_business":
-            PLANS["business"]["price"] = val
-        elif key == "trial_days":
-            TRIAL_DAYS = val
-        elif key == "grace_days":
-            GRACE_DAYS = val
-        elif key == "allow_signup":
-            cfg.ALLOW_SIGNUP = val
-        elif key == "contact_email":
-            cfg.CONTACT_EMAIL = val
-        elif key == "contact_whatsapp":
-            cfg.CONTACT_WHATSAPP = val
+    for plan in PAID:
+        if f"price_{plan}" in vals:
+            PLANS[plan]["monthly"] = vals[f"price_{plan}"]
+        PLANS[plan]["yearly"] = vals.get(f"price_{plan}_yearly", PLANS[plan]["monthly"] * 10)
+    TRIAL_DAYS = vals.get("trial_days", TRIAL_DAYS)
+    GRACE_DAYS = vals.get("grace_days", GRACE_DAYS)
+    cfg.ALLOW_SIGNUP = vals.get("allow_signup", cfg.ALLOW_SIGNUP)
+    cfg.CONTACT_EMAIL = vals.get("contact_email", cfg.CONTACT_EMAIL)
+    cfg.CONTACT_WHATSAPP = vals.get("contact_whatsapp", cfg.CONTACT_WHATSAPP)

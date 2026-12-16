@@ -1,0 +1,34 @@
+{% extends "app_base.html" %}
+{% import "_icons.html" as ic %}
+{% block title %}{{ tr('adm_nav_articles') }} · {{ app_name }}{% endblock %}
+{% block main %}
+<div class="topbar">
+  <div class="title"><h1>{{ tr('adm_nav_articles') }}</h1><span class="small muted">{{ tr('insight_p') }}</span></div>
+  <a class="btn" href="/app/admin/articles/new">{{ ic.icon('plus', 18) }}{{ tr('new_article') }}</a>
+</div>
+{% if msg %}<div class="alert {{ 'ok' if msg_ok else 'info' }}" role="status">{{ msg }}</div>{% endif %}
+<form class="toolbar" method="get" action="/app/admin/articles" role="search">
+  <input type="hidden" name="status" value="{{ f_status }}">
+  <label class="sr-only" for="q">{{ tr('search') }}</label><input id="q" name="q" type="search" value="{{ q }}" placeholder="{{ tr('art_title') }}, tag…">
+  <button class="btn ghost" type="submit">{{ ic.icon('search', 18) }}{{ tr('search') }}</button>
+</form>
+<nav class="tabs" aria-label="Status">
+  <a href="/app/admin/articles" {% if not f_status %}aria-current="page"{% endif %}>{{ tr('f_all') }} <span class="mono">{{ counts['all'] }}</span></a>
+  {% for st in ['published', 'draft'] %}<a href="/app/admin/articles?status={{ st }}" {% if f_status == st %}aria-current="page"{% endif %}>{{ tr('st_' ~ st) }} <span class="mono">{{ counts[st] }}</span></a>{% endfor %}
+</nav>
+<section class="card panel">
+  {% if rows %}
+  <div class="scroll"><table class="data">
+    <thead><tr><th scope="col">{{ tr('col_title') }}</th><th scope="col">{{ tr('art_category') }}</th><th scope="col">{{ tr('col_status') }}</th>
+      <th scope="col">{{ tr('col_date') }}</th><th scope="col" class="r">{{ tr('col_views') }}</th><th scope="col"></th></tr></thead>
+    <tbody>{% for a in rows %}{% set sched = a.status == 'published' and a.published_at and a.published_at > now %}
+      <tr><th scope="row"><a class="site-name" href="/app/admin/articles/{{ a.id }}">{{ a.title }}</a><span class="sub">/insight/{{ a.slug }} · {{ a.lang|upper }}{% if a.featured %} · ★{% endif %}</span></th>
+        <td>{{ a.category or '–' }}</td>
+        <td><span class="pill {{ 'warn' if sched else ('up' if a.status == 'published' else 'paused') }}">{{ tr('st_scheduled') if sched else tr('st_' ~ a.status) }}</span></td>
+        <td class="muted">{{ a.date_fmt }}</td><td class="r">{{ a.views }}</td>
+        <td><a href="{{ a.url }}" target="_blank" rel="noopener">{{ tr('view_live') if a.status == 'published' else tr('preview') }}</a></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<div class="empty"><img src="/static/img/empty-state-sites.svg" alt="" width="400" height="300"><p>{{ tr('no_articles') }}</p><a class="btn" href="/app/admin/articles/new">{{ tr('new_article') }}</a></div>{% endif %}
+</section>
+{% endblock %}

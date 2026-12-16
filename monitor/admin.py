@@ -34,10 +34,11 @@ def routes(c):
         return c.fmt_date(ts, lang) if ts else "–"
 
     def user_row(u, lang, now):
-        sub = {"plan": u["plan"], "period_end": u["period_end"]} if u["plan"] else None
+        sub = {"plan": u["plan"], "period_end": u["period_end"], "on_trial": u["on_trial"]} if u["plan"] else None
         st = "disabled" if u["disabled"] else bl.state(sub, now)
         return {**dict(u), "st": st, "st_label": t(lang, "st_" + st),
                 "plan_name": bl.PLAN_NAMES.get(u["plan"], "–"), "end_fmt": date(u["period_end"], lang),
+                "cycle_name": t(lang, "cyc_" + (u["cycle"] or "monthly")),
                 "created_fmt": date(u["created"], lang), "login_fmt": c.ago(u["last_login"], lang) if u["last_login"] else "–",
                 "paid_fmt": bl.rupiah(u["paid_total"]),
                 "end_iso": dt.datetime.fromtimestamp(u["period_end"], cfg.TZ).date().isoformat() if u["period_end"] else ""}
@@ -57,8 +58,9 @@ def routes(c):
         users = [user_row(u, lang, now) for u in store.users_overview()]
         counts = {k: sum(1 for u in users if u["st"] == k) for k in ("trialing", "active", "past_due", "paused", "disabled")}
         paying = [u for u in users if u["plan"] in bl.PAID and u["st"] in ("active", "past_due")]
-        mrr = sum(bl.PLANS[u["plan"]]["price"] for u in paying) + sum(
-            (u["custom_price"] or 0) for u in users if u["plan"] == "managed" and not u["is_admin"] and u["st"] != "disabled")
+        # Monthly recurring revenue: yearly plans count as a twelfth of their yearly price.
+        mrr = sum(bl.price(u["plan"], u["cycle"] or "monthly") / (12 if u["cycle"] == "yearly" else 1) for u in paying)
+        mrr += sum((u["custom_price"] or 0) for u in users if u["plan"] == "managed" and not u["is_admin"] and u["st"] != "disabled")
         trials_ending = sorted([u for u in users if u["st"] == "trialing" and u["period_end"] - now <= 3 * bl.DAY],
                                key=lambda u: u["period_end"])
         months = list(reversed(store.revenue_by_month(6)))
@@ -89,7 +91,7 @@ def routes(c):
         elif f != "all":
             rows = [r for r in rows if r["st"] == f]
         return c.render(request, "admin_users.html", page="admin_users", rows=rows, q=q, f=f, filters=FILTERS,
-                        counts=counts, created=created, plans=list(bl.PLANS), plan_names=bl.PLAN_NAMES)
+                        counts=counts, created=created, plans=list(bl.PLANS), plan_names=bl.PLAN_NAMES, cycles=list(bl.CYCLES))
 
     async def user_create(request):
         admin = need_admin(request)
@@ -97,16 +99,18 @@ def routes(c):
         c.check_csrf(request, data)
         lang = admin["lang"]
         email, name = data.get("email", "").lower()[:200], data.get("name", "")[:100]
-        plan = data.get("plan") if data.get("plan") in bl.PLANS else "trial"
+        plan = data.get("plan") if data.get("plan") in bl.PLANS else "business"
+        cycle = data.get("cycle") if data.get("cycle") in bl.CYCLES else "monthly"
         if not name or not EMAIL_RE.match(email):
             c.redirect("/app/admin/users", notice=t(lang, "err_email") if name else t(lang, "err_name"))
         if store.user_by_email(email):
             c.redirect("/app/admin/users", notice=t(lang, "err_exists"))
         password = secrets.token_urlsafe(9)
-        uid = store.create_user(email, name, data.get("company", "")[:100], password, data.get("lang") or cfg.DEFAULT_LANG)
-        if plan != "trial":
-            store.update_subscription(uid, plan=plan, period_end=None if plan == "managed" else bl.add_months(time.time()))
-        log(request, "user_create", email, f"plan={plan}")
+        uid = store.create_user(email, name, data.get("company", "")[:100], password, data.get("lang") or cfg.DEFAULT_LANG,
+                                plan=plan if plan in bl.PAID else "business", cycle=cycle)
+        if plan == "managed":
+            store.update_subscription(uid, plan="managed", on_trial=0, period_end=None)
+        log(request, "user_create", email, f"plan={plan} {cycle}")
         return await users(request, created={"email": email, "password": password, "id": uid})
 
     async def user_detail(request, temp_password=None, error=None):
@@ -125,7 +129,8 @@ def routes(c):
         return c.render(
             request, "admin_user.html", page="admin_users", u=user_row(row, lang, now), sites=sites,
             contacts=store.contacts_for(u["id"]), invoices=[c.invoice_view(i, lang) for i in store.invoices_for(u["id"])],
-            plans=list(bl.PLANS), plan_names=bl.PLAN_NAMES, temp_password=temp_password, error=error,
+            plans=list(bl.PLANS), plan_names=bl.PLAN_NAMES, cycles=list(bl.CYCLES), temp_password=temp_password, error=error,
+            limits=bl.limits(store.subscription(u["id"])),
             is_self=u["id"] == admin["id"],
         )
 
@@ -176,7 +181,7 @@ def routes(c):
             c.redirect("/app/admin/users", msg="adm_deleted", ok="1")
         if action == "invoice":
             plan = data.get("plan")
-            if plan not in bl.PLANS or plan == "trial":
+            if plan not in bl.PLANS:
                 raise web.HTTPBadRequest()
             amount = int(re.sub(r"\D", "", data.get("amount", "")) or 0)
             months = max(1, min(12, int(data.get("months") or 1)))
@@ -225,6 +230,7 @@ def routes(c):
         if which == "billing":
             vals = {}
             for key, lo, hi in (("price_basic", 1000, 100_000_000), ("price_business", 1000, 100_000_000),
+                                ("price_basic_yearly", 1000, 1_000_000_000), ("price_business_yearly", 1000, 1_000_000_000),
                                 ("trial_days", 0, 90), ("grace_days", 0, 30)):
                 raw = re.sub(r"\D", "", data.get(key, ""))
                 if not raw or not lo <= int(raw) <= hi:

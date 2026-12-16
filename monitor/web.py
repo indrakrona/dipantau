@@ -17,6 +17,8 @@ from aiohttp import web
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from . import admin as admin_mod
+from . import content_admin, public
+from . import site
 from . import billing as bl
 from . import settings as cfg
 from .engine import build_alert, fmt_date, fmt_time, host_is_public
@@ -152,9 +154,12 @@ def build_app(store, engine, notifier, billing=None):
             msg=t(lang, request.query["msg"]) if request.query.get("msg") in _MSG_KEYS else None,
             msg_ok=request.query.get("ok") == "1",
             bill=bill_banner(user, lang) if user and request.path.startswith("/app") else None,
-            plan_prices={"p_basic": bl.rupiah(bl.PLANS["basic"]["price"]),
-                         "p_business": bl.rupiah(bl.PLANS["business"]["price"])},
+            plan_prices={"p_basic": bl.rupiah(bl.PLANS["basic"]["monthly"]),
+                         "p_business": bl.rupiah(bl.PLANS["business"]["monthly"])},
+            pricing=pricing_table(), trial_days=bl.TRIAL_DAYS,
             admin_badge=store.metrics_review() if user and user["is_admin"] else 0,
+            msg_badge=store.count_new_messages() if user and user["is_admin"] else 0,
+            profile=site.profile(store), wa_digits=site.wa_digits,
         )
         resp = web.Response(text=env.get_template(template).render(**ctx), content_type="text/html", status=status)
         if anon_csrf and request.cookies.get("csrf_anon") != anon_csrf:
@@ -198,7 +203,12 @@ def build_app(store, engine, notifier, billing=None):
 
     # public ----------------------------------------------------------------
     async def landing(request):
-        return render(request, "landing.html")
+        lang = lang_of(request)
+        s = site.seo(store)
+        return render(request, "landing.html", meta=site.meta(store, "/", lang, page="home"),
+                      schema=site.home_schema(store, cfg.BASE_URL.rstrip("/"), lang),
+                      latest=[site.article_view(a, lang) for a in store.articles("published", limit=3)],
+                      faq=[f for f in s["faq"] if f.get("q_" + lang) and f.get("a_" + lang)])
 
     async def set_lang(request):
         code = request.match_info["code"]
@@ -249,7 +259,10 @@ def build_app(store, engine, notifier, billing=None):
     async def signup_page(request):
         if request.get("user"):
             redirect("/app")
-        return render(request, "auth.html", mode="signup", values={}, next="")
+        values = {"plan": request.query.get("plan") if request.query.get("plan") in bl.PAID else "business",
+                  "cycle": request.query.get("cycle") if request.query.get("cycle") in bl.CYCLES else "monthly"}
+        return render(request, "auth.html", mode="signup", values=values, next="",
+                      meta=site.meta(store, "/signup", lang_of(request), page="signup"))
 
     async def signup_post(request):
         data = await form(request)
@@ -259,6 +272,8 @@ def build_app(store, engine, notifier, billing=None):
             raise web.HTTPForbidden()
         email, name = data.get("email", "").lower(), data.get("name", "")
         password, company = data.get("password", ""), data.get("company", "")
+        plan = data.get("plan") if data.get("plan") in bl.PAID else "business"
+        cycle = data.get("cycle") if data.get("cycle") in bl.CYCLES else "monthly"
         error = None
         if not name:
             error = t(lang, "err_name")
@@ -270,9 +285,9 @@ def build_app(store, engine, notifier, billing=None):
             error = t(lang, "err_exists")
         if error:
             return render(request, "auth.html", 400, mode="signup", error=error,
-                          values={"email": email, "name": name, "company": company}, next="")
+                          values={"email": email, "name": name, "company": company, "plan": plan, "cycle": cycle}, next="")
         user_id = store.create_user(email, name[:100], company[:100], password, lang,
-                                    is_admin=email in cfg.ADMIN_EMAILS)
+                                    is_admin=email in cfg.ADMIN_EMAILS, plan=plan, cycle=cycle)
         raise start_session(user_id, "/app")
 
     async def logout(request):
@@ -420,6 +435,7 @@ def build_app(store, engine, notifier, billing=None):
             tg_on=notifier.enabled("telegram"), email_on=notifier.enabled("email"),
             wa_on=notifier.enabled("whatsapp"), wa_number=cfg.WHATSAPP_NUMBER,
             tg_help=t(user["lang"], "tg_help", bot=bot), wa_plan_ok=user_limits(user)["whatsapp"],
+            contact_max=user_limits(user)["contacts"],
             notice=request.query.get("notice"),
         )
 
@@ -433,7 +449,11 @@ def build_app(store, engine, notifier, billing=None):
             return await contacts_page(request, t(lang, "err_email"), data, 400)
         if channel == "telegram" and not TG_RE.match(target):
             return await contacts_page(request, t(lang, "err_tg"), data, 400)
-        if channel == "whatsapp" and not user_limits(user)["whatsapp"]:
+        lim = user_limits(user)
+        if len(store.contacts_for(user["id"])) >= lim["contacts"]:
+            plan = bl.PLAN_NAMES.get(store.subscription(user["id"])["plan"], "")
+            return await contacts_page(request, t(lang, "err_contact_limit", plan=plan, max=lim["contacts"]), data, 400)
+        if channel == "whatsapp" and not lim["whatsapp"]:
             return await contacts_page(request, t(lang, "err_wa_plan"), data, 400)
         if channel == "whatsapp":
             target = normalize_wa(target)
@@ -507,19 +527,32 @@ def build_app(store, engine, notifier, billing=None):
         n = seconds // 60
         return t(lang, "every_1") if n <= 1 else t(lang, "every_n", n=n)
 
-    def plan_view(plan, lang):
-        lim = bl.PLANS[plan]
+    def plan_view(plan, lang, sub=None, cycle="monthly"):
+        lim = bl.limits(sub) if plan == "managed" and sub else bl.PLANS[plan]
         return {
-            "id": plan, "name": bl.PLAN_NAMES[plan], "price": bl.rupiah(lim["price"]),
-            "limits": t(lang, "limits_line", sites=lim["sites"], every=every_text(lim["interval"], lang),
-                        wa=t(lang, "wa_yes" if lim["whatsapp"] else "wa_no")),
+            "id": plan, "name": bl.PLAN_NAMES[plan],
+            "price": bl.rupiah(bl.price(plan, cycle, sub)),
+            "monthly": bl.rupiah(bl.price(plan, "monthly", sub)), "yearly": bl.rupiah(bl.price(plan, "yearly", sub)),
+            "per_month_yearly": bl.rupiah(bl.price(plan, "yearly", sub) // 12),
+            "save": bl.yearly_saving_pct(plan) if plan in bl.PAID else 0,
+            "limits": t(lang, "limits_line2", sites=lim["sites"], contacts=lim["contacts"],
+                        every=every_text(lim["interval"], lang)),
         }
+
+    def pricing_table():
+        """Prices for the public pages (landing, sign-up)."""
+        return {p: {"monthly": bl.rupiah(bl.PLANS[p]["monthly"]), "yearly": bl.rupiah(bl.PLANS[p]["yearly"]),
+                    "per_month_yearly": bl.rupiah(bl.PLANS[p]["yearly"] // 12), "save": bl.yearly_saving_pct(p),
+                    "sites": bl.PLANS[p]["sites"], "contacts": bl.PLANS[p]["contacts"],
+                    "every": bl.PLANS[p]["interval"] // 60}
+                for p in bl.PAID}
 
     def invoice_view(inv, lang):
         return {
             **dict(inv), "total_fmt": bl.rupiah(inv["total"]), "amount_fmt": bl.rupiah(inv["amount"]),
             "discount_fmt": bl.rupiah(inv["discount"]), "plan_name": bl.PLAN_NAMES.get(inv["plan"], inv["plan"]),
             "status_label": t(lang, "inv_" + inv["status"]), "kind_label": t(lang, "kind_" + inv["kind"]),
+            "cycle_label": t(lang, "cyc_yearly" if inv["months"] >= 12 else "cyc_monthly"),
             "created_fmt": fmt_date(inv["created"], lang), "due_fmt": fmt_date(inv["due"], lang),
             "paid_fmt": fmt_date(inv["paid_at"], lang) if inv["paid_at"] else "",
             "period_fmt": (f"{fmt_date(inv['period_start'], lang)} – {fmt_date(inv['period_end'], lang)}"
@@ -624,6 +657,8 @@ def build_app(store, engine, notifier, billing=None):
         sub = store.subscription(user["id"])
         now = time.time()
         st = bl.state(sub, now)
+        cur_cycle = bl.cycle_of(sub)
+        cycle = request.query.get("cycle") if request.query.get("cycle") in bl.CYCLES else cur_cycle
         if st == "trialing":
             line = t(lang, "bill_trial_until", date=fmt_date(sub["period_end"], lang), n=bl.days_left(sub, now))
         elif st == "past_due":
@@ -637,31 +672,36 @@ def build_app(store, engine, notifier, billing=None):
             line = t(lang, "bill_until", date=fmt_date(sub["period_end"], lang))
         options = []
         for plan in bl.PAID:
-            q = bl.quote(sub, plan, now)
-            pv = plan_view(plan, lang)
-            is_current = sub["plan"] == plan and st == "active"
+            q = bl.quote(sub, plan, cycle, now)
+            pv = plan_view(plan, lang, cycle=cycle)
+            is_current = sub["plan"] == plan and cur_cycle == cycle and st == "active" and not sub["on_trial"]
+            pv["note"] = None
             if is_current:
-                pv["action"], pv["note"] = None, None
+                pv["action"] = None
             elif q is None:
-                pv["action"] = "switch" if sub["next_plan"] != plan else None
-                pv["label"] = t(lang, "downgrade_to", plan=pv["name"])
-                pv["note"] = None
+                scheduled = (sub["next_plan"] or sub["plan"]) == plan and (sub["next_cycle"] or cur_cycle) == cycle
+                pv["action"] = None if scheduled else "switch"
+                pv["label"] = t(lang, "switch_at_renewal", plan=pv["name"], cycle=t(lang, "cyc_" + cycle).lower())
             else:
-                kind, amount, discount = q
+                kind = q[0]
                 pv["action"] = "pay"
-                pv["label"] = t(lang, "upgrade_to" if kind == "upgrade" else ("pay_plan" if sub["plan"] == plan else "pick"),
-                                plan=pv["name"])
+                chosen = sub["plan"] == plan and cur_cycle == cycle
+                pv["label"] = t(lang, "upgrade_to" if kind == "upgrade" else ("pay_plan" if chosen else "pick"), plan=pv["name"])
                 pv["note"] = (t(lang, "upgrade_note") if kind == "upgrade"
                               else t(lang, "keep_trial_note") if st == "trialing" else None)
             pv["current"] = is_current
+            pv["chosen"] = st == "trialing" and sub["plan"] == plan and cur_cycle == cycle
             pv["highlight"] = plan == "business"
             options.append(pv)
+        nxt = None
+        if sub["next_plan"] or sub["next_cycle"]:
+            nxt = f"{bl.PLAN_NAMES[sub['next_plan'] or sub['plan']]} · {t(lang, 'cyc_' + (sub['next_cycle'] or cur_cycle))}"
         return render(
             request, "billing.html", status, page="billing", error=error,
             sub=sub, st=st, st_label=t(lang, "st_" + st), plan_name=bl.PLAN_NAMES.get(sub["plan"], sub["plan"]),
-            status_line=line, limits=plan_view(sub["plan"], lang)["limits"] if sub["plan"] in bl.PLANS else "",
-            next_plan=bl.PLAN_NAMES.get(sub["next_plan"]) if sub["next_plan"] else None,
-            options=options, invoices=[invoice_view(i, lang) for i in store.invoices_for(user["id"])],
+            cycle_name=t(lang, "cyc_" + cur_cycle), cycle=cycle,
+            status_line=line, limits=plan_view(sub["plan"], lang, sub)["limits"],
+            next_plan=nxt, options=options, invoices=[invoice_view(i, lang) for i in store.invoices_for(user["id"])],
             unpaid=store.unpaid_invoice(user["id"]),
         )
 
@@ -669,16 +709,17 @@ def build_app(store, engine, notifier, billing=None):
         user = request["user"]
         data = await form(request)
         check_csrf(request, data)
-        plan = data.get("plan")
-        if plan not in bl.PAID:
+        plan, cycle = data.get("plan"), data.get("cycle", "monthly")
+        if plan not in bl.PAID or cycle not in bl.CYCLES:
             raise web.HTTPBadRequest()
         sub = store.subscription(user["id"])
         if data.get("action") == "keep":
-            store.update_subscription(user["id"], next_plan=None)
+            store.update_subscription(user["id"], next_plan=None, next_cycle=None)
             redirect("/app/billing", msg="saved", ok="1")
-        q = bl.quote(sub, plan)
-        if q is None:  # cheaper plan while active: applies at renewal
-            store.update_subscription(user["id"], next_plan=plan)
+        q = bl.quote(sub, plan, cycle)
+        if q is None:  # cheaper plan or other cycle while active: applies at renewal
+            store.update_subscription(user["id"], next_plan=plan if plan != sub["plan"] else None,
+                                      next_cycle=cycle if cycle != bl.cycle_of(sub) else None)
             redirect("/app/billing", msg="msg_switch_set", ok="1")
         kind, amount, discount = q
         old = store.unpaid_invoice(user["id"])
@@ -686,7 +727,10 @@ def build_app(store, engine, notifier, billing=None):
             redirect(f"/app/billing/invoices/{old['id']}")
         if old:  # replace an unpaid invoice that has no receipt under review
             store.set_invoice(old["id"], status="void")
-        inv_id = store.create_invoice(user["id"], plan, kind, amount, discount, time.time() + 3 * bl.DAY)
+        if sub["on_trial"] and (plan != sub["plan"] or cycle != bl.cycle_of(sub)):
+            store.update_subscription(user["id"], plan=plan, cycle=cycle)  # trial continues on the new choice
+        inv_id = store.create_invoice(user["id"], plan, kind, amount, discount, time.time() + 3 * bl.DAY,
+                                      months=bl.CYCLES[cycle])
         redirect(f"/app/billing/invoices/{inv_id}", msg="msg_invoice_made", ok="1")
 
     async def invoice_page(request, error=None, status=200):
@@ -698,7 +742,7 @@ def build_app(store, engine, notifier, billing=None):
         lang = user["lang"]
         return render(request, "invoice.html", status, page="billing", inv=invoice_view(inv, lang), owner=owner,
                       banks=bank_accounts(), qris=qris_info(), error=error, can_pay=inv["status"] in ("open", "rejected"),
-                      company=cfg.COMPANY_NAME)
+                      company=site.profile(store)["legal_name"])
 
     async def invoice_cancel(request):
         user = request["user"]
@@ -860,14 +904,20 @@ def build_app(store, engine, notifier, billing=None):
                 end = dt.datetime.combine(dt.date.fromisoformat(data["period_end"]), dt.time(23, 59), cfg.TZ).timestamp()
             except ValueError:
                 raise web.HTTPBadRequest(text="Date must be YYYY-MM-DD")
-        price = int(re.sub(r"\D", "", data.get("price", "")) or 0) or None
-        store.update_subscription(uid, plan=data["plan"], period_end=end, custom_price=price, next_plan=None)
+        num = lambda k: int(re.sub(r"\D", "", data.get(k, "")) or 0) or None
+        cycle = data.get("cycle") if data.get("cycle") in bl.CYCLES else "monthly"
+        on_trial = 1 if data.get("on_trial") and data["plan"] in bl.PAID and end else 0
+        store.update_subscription(uid, plan=data["plan"], cycle=cycle, on_trial=on_trial, period_end=end,
+                                  custom_price=num("price"), custom_sites=num("sites"), custom_contacts=num("contacts"),
+                                  next_plan=None, next_cycle=None)
         target = store.user(uid)
         store.log_admin(request["user"]["id"], "plan_set", target["email"],
-                        f"{data['plan']} until {data.get('period_end') or 'no expiry'}" + (f", Rp {price}" if price else ""))
+                        f"{data['plan']} {cycle}{' trial' if on_trial else ''} until {data.get('period_end') or 'no expiry'}"
+                        + (f", Rp {num('price')}" if num("price") else "")
+                        + (f", {num('sites')} sites" if num("sites") else "")
+                        + (f", {num('contacts')} contacts" if num("contacts") else ""))
         redirect(safe_next(data.get("back"), "/app/admin/billing"), msg="adm_saved", ok="1")
 
-    # webhooks --------------------------------------------------------------
     async def apicoid_webhook(request):
         """Delivery events from Api.co.id, signed with HMAC-SHA256 of the raw body (X-Webhook-Signature)."""
         secret = cfg.APICOID_WEBHOOK_SECRET
@@ -904,7 +954,8 @@ def build_app(store, engine, notifier, billing=None):
         return web.json_response([{k: r[k] for k in keep} for r in rows])
 
     from types import SimpleNamespace
-    ctx = SimpleNamespace(store=store, notifier=notifier, render=render, form=form, check_csrf=check_csrf,
+    ctx = SimpleNamespace(store=store, notifier=notifier, billing=billing, lang_of=lang_of, client_ip=client_ip,
+                          render=render, form=form, check_csrf=check_csrf,
                           redirect=redirect, safe_next=safe_next, fmt_date=fmt_date, fmt_time=fmt_time, ago=ago,
                           invoice_view=invoice_view, bank_accounts=bank_accounts, qris_info=qris_info)
 
@@ -943,8 +994,10 @@ def build_app(store, engine, notifier, billing=None):
         web.static("/static", HERE / "static"),
     ])
     app.add_routes(admin_mod.routes(ctx))
+    app.add_routes(public.routes(ctx))
+    app.add_routes(content_admin.routes(ctx))
     return app
 
 
 _MSG_KEYS = {"site_added", "saved", "pw_changed", "msg_invoice_made", "msg_switch_set", "msg_cancelled",
-             "msg_proof_sent", "adm_approved", "adm_rejected", "adm_saved", "adm_deleted"}
+             "msg_proof_sent", "adm_approved", "adm_rejected", "adm_saved", "adm_deleted", "adm_deleted_article"}

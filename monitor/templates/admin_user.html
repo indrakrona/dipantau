@@ -18,9 +18,9 @@
 {% endif %}
 
 <div class="stats">
-  <div class="card stat"><span class="lbl">{{ ic.icon('calendar', 16) }}{{ tr('col_plan') }}</span><span class="v">{{ u.plan_name }}</span><span class="small muted">{{ tr('period_end') }}: {{ u.end_fmt }}</span></div>
-  <div class="card stat"><span class="lbl">{{ ic.icon('globe', 16) }}{{ tr('user_sites') }}</span><span class="v">{{ u.sites }}</span></div>
-  <div class="card stat"><span class="lbl">{{ ic.icon('bell', 16) }}{{ tr('user_contacts') }}</span><span class="v">{{ u.contacts }}</span></div>
+  <div class="card stat"><span class="lbl">{{ ic.icon('calendar', 16) }}{{ tr('col_plan') }}</span><span class="v">{{ u.plan_name }}</span><span class="small muted">{{ u.cycle_name }} · {{ tr('period_end') }}: {{ u.end_fmt }}</span></div>
+  <div class="card stat"><span class="lbl">{{ ic.icon('globe', 16) }}{{ tr('user_sites') }}</span><span class="v">{{ u.sites }}<small class="muted"> / {{ limits.sites }}</small></span></div>
+  <div class="card stat"><span class="lbl">{{ ic.icon('bell', 16) }}{{ tr('user_contacts') }}</span><span class="v">{{ u.contacts }}<small class="muted"> / {{ limits.contacts }}</small></span></div>
   <div class="card stat"><span class="lbl">{{ ic.icon('check-circle', 16) }}{{ tr('col_paid') }}</span><span class="v">{{ u.paid_fmt }}</span></div>
 </div>
 
@@ -29,9 +29,18 @@
     <div class="panel-head"><h2>{{ tr('adm_subscription') }}</h2></div>
     <form method="post" action="/app/admin/users/{{ u.id }}/plan" class="panel-body stack">
       <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="/app/admin/users/{{ u.id }}">
-      <div class="field"><label for="plan">{{ tr('col_plan') }}</label><select id="plan" name="plan">{% for p in plans %}<option value="{{ p }}" {% if p == u.plan %}selected{% endif %}>{{ plan_names[p] }}</option>{% endfor %}</select></div>
+      <div class="form-grid tight two">
+        <div class="field"><label for="plan">{{ tr('col_plan') }}</label><select id="plan" name="plan">{% for p in plans %}<option value="{{ p }}" {% if p == u.plan %}selected{% endif %}>{{ plan_names[p] }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="cycle">{{ tr('cycle') }}</label><select id="cycle" name="cycle">{% for c in cycles %}<option value="{{ c }}" {% if c == u.cycle %}selected{% endif %}>{{ tr('cyc_' ~ c) }}</option>{% endfor %}</select></div>
+      </div>
       <div class="field"><label for="period_end">{{ tr('period_end') }}</label><input id="period_end" name="period_end" type="date" value="{{ u.end_iso }}"><span class="hint">{{ tr('adm_no_expiry_hint') }}</span></div>
+      <label class="check"><input type="checkbox" name="on_trial" value="1" {% if u.on_trial %}checked{% endif %}><span>{{ tr('on_trial') }}</span></label>
       <div class="field"><label for="price">{{ tr('monthly_price') }}</label><input id="price" name="price" type="text" inputmode="numeric" value="{{ u.custom_price or '' }}"></div>
+      <div class="form-grid tight two">
+        <div class="field"><label for="sites">{{ tr('custom_sites') }}</label><input id="sites" name="sites" type="text" inputmode="numeric" value="{{ u.custom_sites or '' }}" placeholder="100"></div>
+        <div class="field"><label for="contacts">{{ tr('custom_contacts') }}</label><input id="contacts" name="contacts" type="text" inputmode="numeric" value="{{ u.custom_contacts or '' }}" placeholder="10"></div>
+      </div>
+      <p class="small muted">{{ tr('limits_now') }}: {{ tr('limits_line2', sites=limits.sites, contacts=limits.contacts, every=(tr('every_1') if limits.interval <= 60 else tr('every_n', n=limits.interval // 60))) }}</p>
       <div><button class="btn" type="submit">{{ tr('set_plan') }}</button></div>
     </form>
   </section>

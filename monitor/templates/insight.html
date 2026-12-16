@@ -1,0 +1,57 @@
+{% extends "base_public.html" %}
+{% import "_ui.html" as ui %}
+{% import "_icons.html" as ic %}
+{% set active = 'insight' %}
+{% block content %}
+<section class="page-hero on-night">
+  <div class="wrap page-hero-in">
+    <p class="eyebrow">diPantau</p>
+    <h1>{{ tr('insight_h') }}{% if cat %} <span class="hero-sub">· {{ cat }}</span>{% endif %}</h1>
+    <p class="lead">{{ tr('insight_p') }}</p>
+    {% if categories %}
+    <nav class="chips" aria-label="{{ tr('art_category') }}">
+      <a href="/insight" {% if not cat %}aria-current="page"{% endif %}>{{ tr('cat_all') }}</a>
+      {% for k in categories %}<a href="/insight?c={{ k.category|urlencode }}" {% if cat|lower == k.category|lower %}aria-current="page"{% endif %}>{{ k.category }} <span>{{ k.n }}</span></a>{% endfor %}
+    </nav>
+    {% endif %}
+  </div>
+</section>
+
+<div class="wrap section insight-list">
+  {% if featured %}
+  {% set a = featured %}
+  <article class="post-featured">
+    <a class="post-cover" href="{{ a.url }}" tabindex="-1" aria-hidden="true">
+      {% if a.cover %}<img src="{{ a.cover }}" alt="" width="1200" height="630">{% else %}<span class="cover-ph big"><span>{{ a.category or 'Insight' }}</span></span>{% endif %}
+    </a>
+    <div class="post-body">
+      <div class="post-meta"><span class="badge">{{ tr('featured') }}</span>{% if a.category %}<a class="chip-sm" href="/insight?c={{ a.category|urlencode }}">{{ a.category }}</a>{% endif %}<span>{{ a.date_fmt }}</span><span>{{ tr('min_read', n=a.minutes) }}</span></div>
+      <h2><a href="{{ a.url }}">{{ a.title }}</a></h2>
+      {% if a.excerpt %}<p class="lead">{{ a.excerpt }}</p>{% endif %}
+      <a class="btn" href="{{ a.url }}">{{ tr('read_more') }}{{ ic.icon('arrow-right', 18) }}</a>
+    </div>
+  </article>
+  {% endif %}
+
+  {% if rows %}
+  <div class="grid3 post-grid">{% for a in rows %}{% include "_post_card.html" %}{% endfor %}</div>
+  {% elif not featured %}
+  <div class="empty"><img src="/static/img/empty-state-sites.svg" alt="" width="400" height="300"><p>{{ tr('no_articles') }}</p></div>
+  {% endif %}
+
+  {% if pages > 1 %}
+  <nav class="pager" aria-label="Pagination">
+    {% if page > 1 %}<a class="btn ghost" href="/insight?page={{ page - 1 }}{% if cat %}&amp;c={{ cat|urlencode }}{% endif %}" rel="prev">← {{ tr('prev') }}</a>{% else %}<span></span>{% endif %}
+    <span class="small muted">{{ tr('page_of', p=page, n=pages) }}</span>
+    {% if page < pages %}<a class="btn ghost" href="/insight?page={{ page + 1 }}{% if cat %}&amp;c={{ cat|urlencode }}{% endif %}" rel="next">{{ tr('next') }} →</a>{% else %}<span></span>{% endif %}
+  </nav>
+  {% endif %}
+</div>
+
+<section class="wrap section">
+  <div class="cta">
+    <div><h2>{{ tr('article_cta_h') }}</h2><p>{{ tr('article_cta_p') }}</p></div>
+    <a class="btn lg mint" href="{{ '/signup' if allow_signup else '/kontak' }}">{{ tr('start') }}{{ ic.icon('arrow-right', 18) }}</a>
+  </div>
+</section>
+{% endblock %}

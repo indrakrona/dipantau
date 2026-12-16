@@ -1,0 +1,35 @@
+{% extends "app_base.html" %}
+{% block title %}{{ tr('adm_nav_company') }} · {{ app_name }}{% endblock %}
+{% block main %}
+<div class="topbar"><div class="title"><h1>{{ tr('adm_nav_company') }}</h1><span class="small muted">{{ tr('company_p') }}</span></div></div>
+{% if msg %}<div class="alert {{ 'ok' if msg_ok else 'info' }}" role="status">{{ msg }}</div>{% endif %}
+<form method="post" action="/app/admin/company" class="stack">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <section class="card panel"><div class="panel-body pad-top">
+    <div class="form-grid tight two">
+      <div class="field"><label for="legal_name">{{ tr('co_legal') }}</label><input id="legal_name" name="legal_name" type="text" required value="{{ p.legal_name }}"></div>
+      <div class="field"><label for="brand">{{ tr('co_brand') }}</label><input id="brand" name="brand" type="text" value="{{ p.brand }}"></div>
+      <div class="field"><label for="website">{{ tr('co_website') }}</label><input id="website" name="website" type="url" value="{{ p.website }}"></div>
+      <div class="field"><label for="email">{{ tr('co_email') }}</label><input id="email" name="email" type="email" value="{{ p.email }}"></div>
+      <div class="field"><label for="phone">{{ tr('co_phone') }}</label><input id="phone" name="phone" type="tel" value="{{ p.phone }}"></div>
+      <div class="field"><label for="whatsapp">{{ tr('co_wa') }}</label><input id="whatsapp" name="whatsapp" type="tel" value="{{ p.whatsapp }}"></div>
+      <div class="field"><label for="hours_id">{{ tr('co_hours_id') }}</label><input id="hours_id" name="hours_id" type="text" value="{{ p.hours_id }}"></div>
+      <div class="field"><label for="hours_en">{{ tr('co_hours_en') }}</label><input id="hours_en" name="hours_en" type="text" value="{{ p.hours_en }}"></div>
+    </div>
+  </div></section>
+  <section class="card panel"><div class="panel-head"><h2>{{ tr('co_addresses') }}</h2></div><div class="panel-body stack">
+    {% for ad in addresses %}{% set i = loop.index0 %}
+    <div class="form-grid tight addr-row">
+      <div class="field"><label for="addr{{ i }}_label">{{ tr('co_label') }}</label><input id="addr{{ i }}_label" name="addr{{ i }}_label" type="text" value="{{ ad.label or '' }}"{% if i == 0 %} placeholder="Head office"{% endif %}></div>
+      <div class="field"><label for="addr{{ i }}_text">{{ tr('co_address') }}</label><input id="addr{{ i }}_text" name="addr{{ i }}_text" type="text" value="{{ ad.text or '' }}"></div>
+    </div>
+    {% endfor %}
+  </div></section>
+  <section class="card panel"><div class="panel-head"><h2>{{ tr('co_socials') }}</h2></div><div class="panel-body">
+    <div class="form-grid tight two">
+      {% for k, name in socials.items() %}<div class="field"><label for="social_{{ k }}">{{ name }}</label><input id="social_{{ k }}" name="social_{{ k }}" type="url" value="{{ p.socials[k] or '' }}"></div>{% endfor %}
+    </div>
+  </div></section>
+  <div><button class="btn lg" type="submit">{{ tr('save') }}</button></div>
+</form>
+{% endblock %}

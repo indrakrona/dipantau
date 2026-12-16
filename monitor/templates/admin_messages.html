@@ -1,0 +1,22 @@
+{% extends "app_base.html" %}
+{% block title %}{{ tr('adm_nav_messages') }} · {{ app_name }}{% endblock %}
+{% block main %}
+<div class="topbar"><div class="title"><h1>{{ tr('adm_nav_messages') }}</h1><span class="small muted">/kontak</span></div></div>
+{% if msg %}<div class="alert {{ 'ok' if msg_ok else 'info' }}" role="status">{{ msg }}</div>{% endif %}
+<nav class="tabs" aria-label="Status">
+  <a href="/app/admin/messages" {% if not f_status %}aria-current="page"{% endif %}>{{ tr('f_all') }}</a>
+  {% for st in ['new', 'read', 'done'] %}<a href="/app/admin/messages?status={{ st }}" {% if f_status == st %}aria-current="page"{% endif %}>{{ tr('msg_' ~ st) }}</a>{% endfor %}
+</nav>
+<section class="card panel">
+  {% if rows %}
+  <div class="scroll"><table class="data">
+    <thead><tr><th scope="col">{{ tr('col_from') }}</th><th scope="col">{{ tr('col_topic') }}</th><th scope="col">{{ tr('ct_message') }}</th><th scope="col">{{ tr('col_when') }}</th><th scope="col">{{ tr('col_status') }}</th></tr></thead>
+    <tbody>{% for m in rows %}
+      <tr {% if m.status == 'new' %}class="unread"{% endif %}><th scope="row"><a class="site-name" href="/app/admin/messages/{{ m.id }}">{{ m.name }}</a><span class="sub">{{ m.email }}{% if m.company %} · {{ m.company }}{% endif %}</span></th>
+        <td>{{ tr('ct_topic_' ~ m.topic) if m.topic else '–' }}</td><td class="msg-snip">{{ m.message[:110] }}{% if m.message|length > 110 %}…{% endif %}</td>
+        <td class="muted">{{ m.when }}</td><td><span class="pill {{ {'new': 'warn', 'read': 'paused', 'done': 'up'}[m.status] }}">{{ tr('msg_' ~ m.status) }}</span></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="empty">{{ tr('no_messages') }}</p>{% endif %}
+</section>
+{% endblock %}

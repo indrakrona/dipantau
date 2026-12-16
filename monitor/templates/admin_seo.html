@@ -1,0 +1,98 @@
+{% extends "app_base.html" %}
+{% import "_icons.html" as ic %}
+{% block title %}{{ tr('adm_nav_seo') }} · {{ app_name }}{% endblock %}
+{% block main %}
+<div class="topbar"><div class="title"><h1>{{ tr('adm_nav_seo') }}</h1><span class="small muted">{{ tr('seo_p') }}</span></div></div>
+{% if msg %}<div class="alert {{ 'ok' if msg_ok else 'info' }}" role="status">{{ msg }}</div>{% endif %}
+{% if notice %}<div class="alert err" role="alert">{{ notice }}</div>{% endif %}
+
+<section class="card panel" id="global">
+  <div class="panel-head"><h2>{{ tr('seo_global_h') }}</h2></div>
+  <form method="post" action="/app/admin/seo/global" enctype="multipart/form-data" class="panel-body stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="form-grid tight two">
+      <div class="field"><label for="site_name">{{ tr('seo_site_name') }}</label><input id="site_name" name="site_name" type="text" value="{{ s.site_name }}"></div>
+      <div class="field"><label for="title_template">{{ tr('seo_template') }}</label><input id="title_template" name="title_template" type="text" value="{{ s.title_template }}"></div>
+    </div>
+    <div class="field"><label for="keywords">{{ tr('seo_keywords') }}</label><textarea id="keywords" name="keywords" rows="2">{{ s.keywords }}</textarea></div>
+    <div class="og-row">
+      <img class="og-thumb" src="{{ s.og_image }}" alt="" width="240" height="126">
+      <div class="stack">
+        <div class="field"><label for="og_file">{{ tr('seo_og') }}</label><input id="og_file" name="og_file" type="file" accept="image/jpeg,image/png,image/webp"><span class="hint">1200×630 · JPG/PNG/WEBP</span></div>
+        <label class="check"><input type="checkbox" name="og_reset" value="1"><span>{{ tr('seo_og_reset') }}</span></label>
+      </div>
+    </div>
+    <div class="form-grid tight two">
+      <div class="field"><label for="google_verify">{{ tr('seo_google') }}</label><input id="google_verify" name="google_verify" type="text" value="{{ s.google_verify }}"><span class="hint">{{ tr('seo_verify_hint') }}</span></div>
+      <div class="field"><label for="bing_verify">{{ tr('seo_bing') }}</label><input id="bing_verify" name="bing_verify" type="text" value="{{ s.bing_verify }}"></div>
+    </div>
+    <label class="check"><input type="checkbox" name="allow_ai" value="1" {% if s.allow_ai %}checked{% endif %}><span><strong>{{ tr('seo_allow_ai') }}</strong></span></label>
+    <label class="check"><input type="checkbox" name="noindex" value="1" {% if s.noindex %}checked{% endif %}><span>{{ tr('seo_noindex') }}</span></label>
+    <div class="field"><label for="robots_extra">{{ tr('seo_robots_extra') }}</label><textarea id="robots_extra" name="robots_extra" rows="3" class="mono">{{ s.robots_extra }}</textarea></div>
+    <div><button class="btn" type="submit">{{ tr('save') }}</button></div>
+  </form>
+</section>
+
+<section class="card panel" id="pages">
+  <div class="panel-head"><div><h2>{{ tr('seo_pages_h') }}</h2><p class="small muted">{{ tr('seo_pages_p') }}</p></div></div>
+  <form method="post" action="/app/admin/seo/pages" enctype="multipart/form-data" class="panel-body stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% for p in pages %}{% set pg = s.pages[p] %}
+    <fieldset class="seo-page">
+      <legend>{{ tr('seo_page_' ~ p) }} <span class="mono small muted">{{ {'home': '/', 'insight': '/insight', 'contact': '/kontak', 'signup': '/signup'}[p] }}</span></legend>
+      <div class="form-grid tight two">
+        {% for l in ['id', 'en'] %}
+        <div class="stack">
+          <div class="field"><label for="{{ p }}_title_{{ l }}">Title ({{ l|upper }})</label><input id="{{ p }}_title_{{ l }}" name="{{ p }}_title_{{ l }}" type="text" value="{{ pg['title_' ~ l] }}" data-count data-ideal="60"></div>
+          <div class="field"><label for="{{ p }}_desc_{{ l }}">Description ({{ l|upper }})</label><textarea id="{{ p }}_desc_{{ l }}" name="{{ p }}_desc_{{ l }}" rows="3" data-count data-ideal="160">{{ pg['desc_' ~ l] }}</textarea></div>
+        </div>
+        {% endfor %}
+      </div>
+    </fieldset>
+    {% endfor %}
+    <div><button class="btn" type="submit">{{ tr('save') }}</button></div>
+  </form>
+</section>
+
+<section class="card panel" id="faq">
+  <div class="panel-head"><div><h2>{{ tr('seo_faq_h') }}</h2><p class="small muted">{{ tr('seo_faq_p') }}</p></div></div>
+  <form method="post" action="/app/admin/seo/faq" enctype="multipart/form-data" class="panel-body stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% for f in faq %}{% set i = loop.index0 %}
+    <fieldset class="seo-page faq-edit">
+      <legend>#{{ loop.index }}</legend>
+      <div class="form-grid tight two">
+        {% for l in ['id', 'en'] %}
+        <div class="stack">
+          <div class="field"><label for="faq{{ i }}_q_{{ l }}">{{ tr('seo_q') }} ({{ l|upper }})</label><input id="faq{{ i }}_q_{{ l }}" name="faq{{ i }}_q_{{ l }}" type="text" value="{{ f['q_' ~ l] or '' }}"></div>
+          <div class="field"><label for="faq{{ i }}_a_{{ l }}">{{ tr('seo_a') }} ({{ l|upper }})</label><textarea id="faq{{ i }}_a_{{ l }}" name="faq{{ i }}_a_{{ l }}" rows="3">{{ f['a_' ~ l] or '' }}</textarea></div>
+        </div>
+        {% endfor %}
+      </div>
+    </fieldset>
+    {% endfor %}
+    <div><button class="btn" type="submit">{{ tr('save') }}</button></div>
+  </form>
+</section>
+
+<div class="settings-grid">
+  <section class="card panel" id="llms">
+    <div class="panel-head"><div><h2>{{ tr('seo_llms_h') }}</h2><p class="small muted">{{ tr('seo_llms_p') }}</p></div></div>
+    <form method="post" action="/app/admin/seo/llms" enctype="multipart/form-data" class="panel-body stack">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="field"><label for="llms_intro">Intro</label><textarea id="llms_intro" name="llms_intro" rows="6">{{ s.llms_intro }}</textarea></div>
+      <div><button class="btn" type="submit">{{ tr('save') }}</button></div>
+    </form>
+  </section>
+  <section class="card panel">
+    <div class="panel-head"><div><h2>{{ tr('seo_files_h') }}</h2><p class="small muted">{{ tr('seo_files_p') }}</p></div></div>
+    <div class="panel-body stack">
+      {% for f, d in [('/sitemap.xml', 'Google, Bing'), ('/robots.txt', 'Crawler rules'), ('/llms.txt', 'ChatGPT, Claude, Perplexity')] %}
+      <div class="chan"><span>{{ ic.icon('link', 18) }} <a href="{{ f }}" target="_blank" rel="noopener" class="mono">{{ base_url }}{{ f }}</a></span><span class="small muted">{{ d }}</span></div>
+      {% endfor %}
+      <p class="small muted">{{ tr('seo_schema') }}</p>
+      <p class="small muted">{{ n_articles }} {{ tr('adm_nav_articles')|lower }} · sitemap</p>
+    </div>
+  </section>
+</div>
+{% endblock %}

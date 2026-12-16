@@ -12,13 +12,13 @@
 <section class="card plan-now">
   <div class="plan-now-main">
     <span class="eyebrow">{{ tr('your_plan') }}</span>
-    <div class="plan-now-name"><h2>{{ plan_name }}</h2>
+    <div class="plan-now-name"><h2>{{ plan_name }}</h2>{% if sub.plan != 'managed' %}<span class="badge soft">{{ cycle_name }}</span>{% endif %}
       <span class="pill {{ {'active': 'up', 'trialing': 'up', 'past_due': 'warn', 'paused': 'down'}.get(st, 'paused') }}">{{ st_label }}</span></div>
     <p>{{ status_line }}</p>
     {% if limits %}<p class="small muted">{{ limits }}</p>{% endif %}
     {% if next_plan %}
     <form method="post" action="/app/billing/choose" class="row">
-      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="plan" value="{{ sub.plan }}"><input type="hidden" name="action" value="keep">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="plan" value="{{ sub.plan }}"><input type="hidden" name="cycle" value="{{ sub.cycle }}"><input type="hidden" name="action" value="keep">
       <span class="small">{{ tr('bill_next_plan', plan=next_plan) }}</span>
       <button class="linkbtn" type="submit">{{ tr('bill_keep_plan', plan=plan_name) }}</button>
     </form>
@@ -36,16 +36,20 @@
 
 {% if sub.plan != 'managed' %}
 <section class="stack">
-  <div class="section-head"><h2 class="h2">{{ tr('choose_plan') }}</h2><p class="muted">{{ tr('choose_plan_p') }}</p></div>
+  <div class="section-head row-between"><div><h2 class="h2">{{ tr('choose_plan') }}</h2><p class="muted">{{ tr('choose_plan_p') }}</p></div>
+    <nav class="seg seg-links" aria-label="{{ tr('signup_cycle') }}">
+      {% for c in ['monthly', 'yearly'] %}<a href="/app/billing?cycle={{ c }}" {% if cycle == c %}aria-current="page"{% endif %}>{{ tr('cyc_' ~ c) }}{% if c == 'yearly' %} <em>{{ tr('two_months_free') }}</em>{% endif %}</a>{% endfor %}
+    </nav></div>
   <div class="grid2 plans">
     {% for p in options %}
     <div class="card plan{{ ' hi' if p.highlight }}{{ ' is-current' if p.current }}">
-      <div class="plan-top"><h3>{{ p.name }}</h3>{% if p.current %}<span class="badge soft">{{ tr('current') }}</span>{% elif p.highlight %}<span class="badge">{{ tr('popular') }}</span>{% endif %}</div>
-      <p class="price">{{ p.price }}<small> {{ tr('per_month') }}</small></p>
+      <div class="plan-top"><h3>{{ p.name }}</h3>{% if p.current or p.chosen %}<span class="badge soft">{{ tr('current') }}</span>{% elif p.highlight %}<span class="badge">{{ tr('popular') }}</span>{% endif %}</div>
+      <p class="price">{{ p.price }}<small> {{ tr('per_year') if cycle == 'yearly' else tr('per_month') }}</small></p>
+      {% if cycle == 'yearly' %}<p class="small save-line">{{ tr('approx_month', v=p.per_month_yearly) }} · <strong>{{ tr('save_pct', n=p.save) }}</strong></p>{% endif %}
       <p class="small muted">{{ p.limits }}</p>
       {% if p.action %}
       <form method="post" action="/app/billing/choose" class="stack">
-        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="plan" value="{{ p.id }}">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="plan" value="{{ p.id }}"><input type="hidden" name="cycle" value="{{ cycle }}">
         <button class="btn{{ '' if p.action == 'pay' and p.highlight else ' ghost' }}" type="submit">{{ p.label }}</button>
         {% if p.note %}<span class="small muted">{{ p.note }}</span>{% endif %}
       </form>
@@ -68,7 +72,7 @@
     {% for i in invoices %}
     <tr>
       <th scope="row"><span class="site-name">{{ i.number }}</span><span class="sub">{{ i.created_fmt }}</span></th>
-      <td>{{ i.plan_name }}<div class="sub">{{ i.kind_label }}</div></td>
+      <td>{{ i.plan_name }} · {{ i.cycle_label }}<div class="sub">{{ i.kind_label }}</div></td>
       <td class="muted">{{ i.period_fmt }}</td>
       <td class="r">{{ i.total_fmt }}</td>
       <td><span class="pill {{ {'paid': 'up', 'open': 'warn', 'review': 'paused', 'rejected': 'down', 'void': 'paused'}[i.status] }}">{{ i.status_label }}</span></td>

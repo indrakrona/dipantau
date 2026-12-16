@@ -1,0 +1,65 @@
+{% extends "base_public.html" %}
+{% import "_ui.html" as ui %}
+{% import "_icons.html" as ic %}
+{% set active = 'insight' %}
+{% block content %}
+{% if preview %}<div class="preview-banner">{{ tr('preview_banner') }} <a href="/app/admin/articles/{{ a.id }}">{{ tr('update') }}</a></div>{% endif %}
+<article class="post" lang="{{ a.lang }}">
+  <header class="post-head">
+    <div class="wrap narrow-wrap">
+      <nav class="crumbs" aria-label="Breadcrumb"><a href="/">diPantau</a><span>/</span><a href="/insight">Insight</a>{% if a.category %}<span>/</span><a href="/insight?c={{ a.category|urlencode }}">{{ a.category }}</a>{% endif %}</nav>
+      <h1>{{ a.title }}</h1>
+      {% if a.excerpt %}<p class="post-lead">{{ a.excerpt }}</p>{% endif %}
+      <div class="post-byline">
+        <span class="avatar" aria-hidden="true">{{ (a.author or 'D')[:1] }}</span>
+        <span><strong>{{ a.author or 'Tim diPantau' }}</strong><span class="small muted"><time datetime="{{ a.iso }}">{{ a.date_fmt }}</time> · {{ tr('min_read', n=a.minutes) }}</span></span>
+      </div>
+    </div>
+  </header>
+  {% if a.cover %}<figure class="wrap post-cover-big"><img src="{{ a.cover }}" alt="{{ a.cover_alt or a.title }}" width="1200" height="630"></figure>{% endif %}
+
+  <div class="wrap post-layout">
+    <div class="post-main">
+      {% if a.points %}
+      <aside class="key-points" aria-label="{{ tr('key_points') }}">
+        <h2>{{ ic.icon('check-circle', 18) }} {{ tr('key_points') }}</h2>
+        <ul>{% for p in a.points %}<li>{{ p }}</li>{% endfor %}</ul>
+      </aside>
+      {% endif %}
+      <div class="prose">{{ body_html|safe }}</div>
+      {% if a.tags_list %}<div class="post-tags">{% for tg in a.tags_list %}<span class="chip-sm">#{{ tg }}</span>{% endfor %}</div>{% endif %}
+      <div class="post-cta card">
+        <div><h2>{{ tr('article_cta_h') }}</h2><p class="muted">{{ tr('article_cta_p') }}</p></div>
+        <a class="btn" href="{{ '/signup' if allow_signup else '/kontak' }}">{{ tr('start') }}{{ ic.icon('arrow-right', 18) }}</a>
+      </div>
+    </div>
+    <aside class="post-side">
+      {% if toc|length > 1 %}
+      <nav class="toc" aria-label="{{ tr('on_this_page') }}">
+        <h2>{{ tr('on_this_page') }}</h2>
+        <ol>{% for h in toc %}<li class="lv{{ h.level }}"><a href="#{{ h.id }}">{{ h.name }}</a></li>{% endfor %}</ol>
+      </nav>
+      {% endif %}
+      <div class="share">
+        <h2>{{ tr('share') }}</h2>
+        <div class="share-row">
+          <a href="https://wa.me/?text={{ (a.title ~ ' ' ~ share_url)|urlencode }}" target="_blank" rel="noopener">WhatsApp</a>
+          <a href="https://www.linkedin.com/sharing/share-offsite/?url={{ share_url|urlencode }}" target="_blank" rel="noopener">LinkedIn</a>
+          <a href="https://x.com/intent/post?url={{ share_url|urlencode }}&amp;text={{ a.title|urlencode }}" target="_blank" rel="noopener">X</a>
+          <a href="https://www.facebook.com/sharer/sharer.php?u={{ share_url|urlencode }}" target="_blank" rel="noopener">Facebook</a>
+          <button type="button" data-copy="{{ share_url }}" data-copied="{{ tr('copied') }}">{{ tr('copy_link') }}</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+</article>
+
+{% if related %}
+<section class="band">
+  <div class="wrap section">
+    <div class="section-head"><h2>{{ tr('related') }}</h2></div>
+    <div class="grid3 post-grid">{% for a in related %}{% include "_post_card.html" %}{% endfor %}</div>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

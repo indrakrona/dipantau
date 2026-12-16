@@ -32,7 +32,7 @@
       <th scope="col">{{ tr('col_login') }}</th><th scope="col">{{ tr('col_joined') }}</th></tr></thead>
     <tbody>{% for u in rows %}
       <tr><th scope="row"><a class="site-name" href="/app/admin/users/{{ u.id }}">{{ u.company or u.name }}</a><span class="sub">{{ u.email }}{% if u.is_admin %} · admin{% endif %}</span></th>
-        <td>{{ u.plan_name }}</td>
+        <td>{{ u.plan_name }}<div class="sub">{{ u.cycle_name }}</div></td>
         <td><span class="pill {{ {'active':'up','trialing':'up','past_due':'warn','paused':'down'}.get(u.st,'paused') }}">{{ u.st_label }}</span></td>
         <td>{{ u.end_fmt }}</td><td class="r">{{ u.sites }}</td><td class="r">{{ u.paid_fmt }}</td>
         <td class="muted">{{ u.login_fmt }}</td><td class="muted">{{ u.created_fmt }}</td></tr>
@@ -50,6 +50,7 @@
       <div class="field"><label for="nu-email">{{ tr('email') }}</label><input id="nu-email" name="email" type="email" required></div>
       <div class="field"><label for="nu-company">{{ tr('company') }}</label><input id="nu-company" name="company" type="text" maxlength="100"></div>
       <div class="field"><label for="nu-plan">{{ tr('start_plan') }}</label><select id="nu-plan" name="plan">{% for p in plans %}<option value="{{ p }}">{{ plan_names[p] }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="nu-cycle">{{ tr('cycle') }}</label><select id="nu-cycle" name="cycle">{% for c in cycles %}<option value="{{ c }}">{{ tr('cyc_' ~ c) }}</option>{% endfor %}</select></div>
       <div class="field"><label for="nu-lang">{{ tr('language') }}</label><select id="nu-lang" name="lang"><option value="id">Bahasa Indonesia</option><option value="en">English</option></select></div>
     </div>
     <div class="form-actions"><button class="btn" type="submit">{{ tr('create') }}</button></div>

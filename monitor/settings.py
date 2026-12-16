@@ -14,7 +14,7 @@ def _list(name):
 
 # Branding: change freely, nothing else depends on it.
 APP_NAME = os.getenv("APP_NAME", "diPantau.com")
-COMPANY_NAME = os.getenv("COMPANY_NAME", "PT Krona Indonesia")
+COMPANY_NAME = os.getenv("COMPANY_NAME", "PT Krona Digital Jaya Inti")
 CONTACT_EMAIL = os.getenv("CONTACT_EMAIL", "")
 CONTACT_WHATSAPP = os.getenv("CONTACT_WHATSAPP", "")
 BASE_URL = os.getenv("BASE_URL", "http://localhost:8080").rstrip("/")
@@ -73,7 +73,7 @@ GRACE_DAYS = int(os.getenv("GRACE_DAYS", "3"))
 PRICE_BASIC = int(os.getenv("PRICE_BASIC", "50000"))
 PRICE_BUSINESS = int(os.getenv("PRICE_BUSINESS", "200000"))
 # Bank accounts shown on invoices, separated by ";", each "Bank|Account number|Account holder",
-# e.g. "BCA|1234567890|PT Krona Indonesia;Mandiri|1230001234567|PT Krona Indonesia"
+# e.g. "BCA|1234567890|PT Krona Digital Jaya Inti"
 BANK_ACCOUNTS = [
     dict(zip(("bank", "number", "holder"), [p.strip() for p in item.split("|")]))
     for item in os.getenv("BANK_ACCOUNTS", "").split(";") if item.count("|") == 2

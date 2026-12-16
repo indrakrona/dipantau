@@ -310,7 +310,7 @@ class Engine:
                 for site in self.store.due_sites(now, billing.GRACE_DAYS * billing.DAY):
                     if site["id"] in self.running:
                         continue
-                    every = max(site["interval"], billing.PLANS.get(site["plan"], billing.PLANS["trial"])["interval"])
+                    every = max(site["interval"], billing.PLANS.get(site["plan"], billing.PLANS["business"])["interval"])
                     self.store.schedule(site["id"], now + every)
                     self.running.add(site["id"])
                     asyncio.create_task(self._run(site["id"]))
@@ -368,9 +368,11 @@ class Engine:
         if expires is not None:
             kw["date"] = fmt_date(expires, lang)
         alert = build_alert(key, tag, lang, site["name"], site["url"], **kw)
-        contacts = self.store.contacts_for(site["user_id"])
-        if not billing.limits(self.store.subscription(site["user_id"]))["whatsapp"]:
-            contacts = [c for c in contacts if c["channel"] != "whatsapp"]  # WhatsApp is a Business feature
+        lim = billing.limits(self.store.subscription(site["user_id"]))
+        # Only as many contacts as the plan allows (oldest first): each WhatsApp message is paid to Meta.
+        contacts = sorted(self.store.contacts_for(site["user_id"]), key=lambda c: c["id"])[:lim["contacts"]]
+        if not lim["whatsapp"]:
+            contacts = [c for c in contacts if c["channel"] != "whatsapp"]
         await self.notifier.send_all(contacts, alert)
 
     async def ssl_loop(self, every=6 * 3600):

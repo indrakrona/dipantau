@@ -32,7 +32,7 @@
     <table class="inv-lines">
       <thead><tr><th scope="col">{{ tr('item') }}</th><th scope="col" class="r">{{ tr('col_total') }}</th></tr></thead>
       <tbody>
-        <tr><td>{{ tr('plan_month', plan=inv.plan_name, months=inv.months) }}<div class="small muted">{{ inv.kind_label }}{% if inv.period_start %} · {{ inv.period_fmt }}{% endif %}</div></td><td class="r">{{ inv.amount_fmt }}</td></tr>
+        <tr><td>{% if inv.months in (1, 12) %}{{ tr('plan_period', plan=inv.plan_name, cycle=inv.cycle_label) }}{% else %}{{ tr('plan_month', plan=inv.plan_name, months=inv.months) }}{% endif %}<div class="small muted">{{ inv.kind_label }}{% if inv.period_start %} · {{ inv.period_fmt }}{% endif %}</div></td><td class="r">{{ inv.amount_fmt }}</td></tr>
         {% if inv.discount %}<tr><td>{{ tr('credit') }}</td><td class="r">− {{ inv.discount_fmt }}</td></tr>{% endif %}
         <tr><td>{{ tr('unique_code') }}<div class="small muted">{{ tr('unique_code_why') }}</div></td><td class="r">{{ inv.unique_code }}</td></tr>
       </tbody>
