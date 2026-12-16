@@ -112,7 +112,7 @@
 {% endif %}
 {% if faq %}
 <section id="faq" class="wrap section faq-sec">
-  <div class="section-head"><h2>{{ tr('faq_h') }}</h2><p class="lead">{{ tr('faq_p') }}</p></div>
+  <div class="section-head center"><h2>{{ tr('faq_h') }}</h2><p class="lead">{{ tr('faq_p') }}</p></div>
   <div class="faq">
     {% for f in faq %}<details class="faq-item"{% if loop.first %} open{% endif %}><summary><h3>{{ f['q_' ~ lang] }}</h3>{{ ic.icon('chevron-down', 20, 'chev') }}</summary><p>{{ f['a_' ~ lang] }}</p></details>{% endfor %}
   </div>
