@@ -560,6 +560,60 @@ def build_app(store, engine, notifier, billing=None):
             saved = []
         return [a for a in saved if a.get("bank") and a.get("number")] or cfg.BANK_ACCOUNTS
 
+    QRIS_DIR = Path(cfg.DB_PATH).parent / "qris"
+
+    def qris_info():
+        """QRIS image shown on invoices: an admin upload if any, else the bundled Krona poster. None when hidden."""
+        if store.get_setting("qris_enabled", "1") != "1":
+            return None
+        name = store.get_setting("qris_file")
+        return {"url": "/app/billing/qris?v=" + (name or "default")[:24]}
+
+    async def qris_image(request):
+        name = store.get_setting("qris_file")
+        path = QRIS_DIR / name if name and "/" not in name else HERE / "static" / "img" / "qris-default.jpg"
+        if not path.is_file():
+            path = HERE / "static" / "img" / "qris-default.jpg"
+        ctype = "image/png" if path.suffix == ".png" else "image/jpeg"
+        return web.Response(body=path.read_bytes(), content_type=ctype,
+                            headers={"Cache-Control": "private, max-age=86400"})
+
+    async def admin_qris(request):
+        require_admin(request)
+        fields, blob, too_big = {}, b"", False
+        reader = await request.multipart()
+        async for part in reader:
+            if part.name == "file" and part.filename:
+                while True:
+                    chunk = await part.read_chunk(65536)
+                    if not chunk:
+                        break
+                    blob += chunk
+                    if len(blob) > 3 * 1024 * 1024:
+                        too_big = True
+                        break
+            elif part.name in ("csrf", "enabled", "action"):
+                fields[part.name] = (await part.text())[:50]
+        check_csrf(request, fields)
+        lang = request["user"]["lang"]
+        if fields.get("action") == "reset":
+            store.set_setting("qris_file", None)
+            store.log_admin(request["user"]["id"], "qris_reset", None, "back to bundled QRIS")
+        elif blob:
+            ext = "png" if blob.startswith(b"\x89PNG") else "jpg" if blob.startswith(b"\xff\xd8\xff") else None
+            if too_big or not ext:
+                redirect("/app/admin/settings", notice=t(lang, "qris_err"))
+            QRIS_DIR.mkdir(parents=True, exist_ok=True)
+            name = f"qris-{secrets.token_hex(6)}.{ext}"
+            (QRIS_DIR / name).write_bytes(blob)
+            store.set_setting("qris_file", name)
+            store.log_admin(request["user"]["id"], "qris_upload", name)
+        enabled = "1" if fields.get("enabled") else "0"
+        if store.get_setting("qris_enabled", "1") != enabled:
+            store.set_setting("qris_enabled", enabled)
+            store.log_admin(request["user"]["id"], "qris_" + ("on" if enabled == "1" else "off"))
+        redirect("/app/admin/settings", msg="adm_saved", ok="1")
+
     def user_limits(user):
         return bl.limits(store.subscription(user["id"]))
 
@@ -643,7 +697,7 @@ def build_app(store, engine, notifier, billing=None):
         owner = store.user(inv["user_id"])
         lang = user["lang"]
         return render(request, "invoice.html", status, page="billing", inv=invoice_view(inv, lang), owner=owner,
-                      banks=bank_accounts(), error=error, can_pay=inv["status"] in ("open", "rejected"),
+                      banks=bank_accounts(), qris=qris_info(), error=error, can_pay=inv["status"] in ("open", "rejected"),
                       company=cfg.COMPANY_NAME)
 
     async def invoice_cancel(request):
@@ -852,7 +906,7 @@ def build_app(store, engine, notifier, billing=None):
     from types import SimpleNamespace
     ctx = SimpleNamespace(store=store, notifier=notifier, render=render, form=form, check_csrf=check_csrf,
                           redirect=redirect, safe_next=safe_next, fmt_date=fmt_date, fmt_time=fmt_time, ago=ago,
-                          invoice_view=invoice_view, bank_accounts=bank_accounts)
+                          invoice_view=invoice_view, bank_accounts=bank_accounts, qris_info=qris_info)
 
     app = web.Application(middlewares=[session_mw], client_max_size=cfg.PROOF_MAX_BYTES + 256 * 1024)
     app.add_routes([
@@ -879,6 +933,8 @@ def build_app(store, engine, notifier, billing=None):
         web.get(r"/app/billing/invoices/{id:\d+}/proof", proof_file),
         web.post(r"/app/billing/invoices/{id:\d+}/cancel", invoice_cancel),
         web.get("/app/admin/billing", admin_billing),
+        web.get("/app/billing/qris", qris_image),
+        web.post("/app/admin/qris", admin_qris),
         web.post(r"/app/admin/invoices/{id:\d+}/{action:approve|reject}", admin_invoice),
         web.post(r"/app/admin/users/{id:\d+}/plan", admin_set_plan),
         web.post("/app/admin/banks", admin_banks),

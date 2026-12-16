@@ -208,6 +208,8 @@ def routes(c):
         return c.render(
             request, "admin_settings.html", page="admin_settings", s=bl.current_settings(),
             banks=(c.bank_accounts() + [{}, {}, {}])[:3],
+            qris=c.qris_info(), qris_enabled=store.get_setting("qris_enabled", "1") == "1",
+            qris_custom=bool(store.get_setting("qris_file")),
             channels={ch: c.notifier.enabled(ch) for ch in ("whatsapp", "telegram", "email")},
             wa_number=cfg.WHATSAPP_NUMBER, tg_bot=cfg.TELEGRAM_BOT_USERNAME, smtp_from=cfg.SMTP_FROM,
             rev=cfg.DEPLOY_REV if hasattr(cfg, "DEPLOY_REV") else "", base_url=cfg.BASE_URL,

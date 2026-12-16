@@ -53,11 +53,27 @@
   </form>
 </section>
 
+<section class="card panel">
+  <div class="panel-head"><div><h2>{{ tr('qris_h') }}</h2><p class="small muted">{{ tr('qris_p') }}</p></div></div>
+  <form method="post" action="/app/admin/qris" enctype="multipart/form-data" class="panel-body qris-admin">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <a class="qris-thumb" href="/app/billing/qris" target="_blank" rel="noopener"><img src="/app/billing/qris" alt="QRIS" width="900" height="1268"></a>
+    <div class="stack">
+      <span class="small muted">{{ tr('qris_custom') if qris_custom else tr('qris_default') }}</span>
+      <label class="check"><input type="checkbox" name="enabled" value="1" {% if qris_enabled %}checked{% endif %}><span><strong>{{ tr('qris_show') }}</strong></span></label>
+      <div class="field"><label for="qris-file">{{ tr('qris_upload') }}</label><input id="qris-file" name="file" type="file" accept="image/jpeg,image/png"></div>
+      <div class="row"><button class="btn" type="submit" name="action" value="save">{{ tr('save') }}</button>
+        {% if qris_custom %}<button class="btn ghost" type="submit" name="action" value="reset">{{ tr('qris_reset') }}</button>{% endif %}</div>
+    </div>
+  </form>
+</section>
+
 <div class="settings-grid">
   <section class="card panel">
     <div class="panel-head"><div><h2>{{ tr('set_gateway_h') }}</h2><p class="small muted">{{ tr('set_gateway_p') }}</p></div></div>
     <div class="panel-body stack">
       <div class="chan"><span>{{ ic.icon('check-circle', 18) }} {{ tr('gw_bank') }}</span><span class="pill up">{{ tr('adm_channel_on') }}</span></div>
+      <div class="chan"><span>{{ ic.icon('check-circle', 18) }} {{ tr('gw_qris') }}</span><span class="pill {{ 'up' if qris_enabled else 'paused' }}">{{ tr('adm_channel_on') if qris_enabled else tr('adm_channel_off') }}</span></div>
       <div class="chan"><span>{{ ic.icon('link', 18) }} {{ tr('gw_midtrans') }}</span><span class="pill paused">{{ tr('adm_channel_off') }}</span></div>
     </div>
   </section>
