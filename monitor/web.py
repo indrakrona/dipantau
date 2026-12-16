@@ -361,7 +361,7 @@ def build_app(store, engine, notifier, billing=None):
             stat_uptime=pct(sum(ups) / len(ups)) if ups else "–",
             stat_resp=ms(sum(avgs) / len(avgs)) if avgs else "–",
             chart_path=path, chart_area=area, chart_points=points, chart_top=f"{top:.0f} ms" if top else "",
-            incidents=incidents, contacts_count=len(store.contacts_for(user["id"])),
+            incidents=incidents, contacts_count=store.count_people(user["id"]),
             max_sites=user_limits(user)["sites"] if user["is_admin"] else min(cfg.MAX_SITES_PER_USER, user_limits(user)["sites"]),
             intervals=[m for m in INTERVALS if m * 60 >= max(cfg.MIN_INTERVAL, user_limits(user)["interval"])],
             keyword_ok=user_limits(user)["keyword"],
@@ -426,42 +426,80 @@ def build_app(store, engine, notifier, billing=None):
         return render(request, "incidents.html", page="incidents", incidents=items)
 
     # contacts --------------------------------------------------------------
-    async def contacts_page(request, error=None, values=None, status=200):
+    async def contacts_page(request, error=None, values=None, status=200, edit_id=None):
         user = request["user"]
         bot = f"@{cfg.TELEGRAM_BOT_USERNAME}" if cfg.TELEGRAM_BOT_USERNAME else "the bot"
+        lim = user_limits(user)
+        people = store.people_for(user["id"])
+        for i, p in enumerate(people):
+            p["active"] = i < lim["contacts"]  # people over the plan limit (after a downgrade) get no alerts
         return render(
             request, "contacts.html", status, page="contacts",
-            contacts=store.contacts_for(user["id"]), error=error, values=values or {},
+            people=people, error=error, values=values or {}, edit_id=edit_id,
             tg_on=notifier.enabled("telegram"), email_on=notifier.enabled("email"),
             wa_on=notifier.enabled("whatsapp"), wa_number=cfg.WHATSAPP_NUMBER,
-            tg_help=t(user["lang"], "tg_help", bot=bot), wa_plan_ok=user_limits(user)["whatsapp"],
-            contact_max=user_limits(user)["contacts"],
+            tg_help=t(user["lang"], "tg_help", bot=bot), wa_plan_ok=lim["whatsapp"],
+            contact_max=lim["contacts"], can_add=len(people) < lim["contacts"],
+            plan_name=bl.PLAN_NAMES.get(store.subscription(user["id"])["plan"], ""),
             notice=request.query.get("notice"),
         )
+
+    def person_fields(data, lang, user_id, person_id=None):
+        """Validate one person's name and channels. Returns (values, error)."""
+        name = data.get("name", "").strip()[:60]
+        wa_raw, email, tg = data.get("whatsapp", "").strip(), data.get("email", "").strip().lower(), data.get("telegram", "").strip()
+        if not name:
+            return None, t(lang, "err_person_name")
+        if not (wa_raw or email or tg):
+            return None, t(lang, "err_person_channel")
+        wa = normalize_wa(wa_raw) if wa_raw else ""
+        if wa_raw and not wa:
+            return None, t(lang, "err_wa")
+        if email and (not EMAIL_RE.match(email) or len(email) > 200):
+            return None, t(lang, "err_email")
+        if tg and not TG_RE.match(tg):
+            return None, t(lang, "err_tg")
+        for ch, target in (("whatsapp", wa), ("email", email), ("telegram", tg)):
+            if target and store.target_taken(user_id, ch, target, person_id):
+                return None, t(lang, "err_target_taken", target=("+" + target) if ch == "whatsapp" else target)
+        return {"name": name, "whatsapp": wa, "email": email, "telegram": tg}, None
 
     async def add_contact(request):
         user = request["user"]
         lang = user["lang"]
         data = await form(request)
         check_csrf(request, data)
-        channel, target, label = data.get("channel"), data.get("target", ""), data.get("label", "")[:60]
-        if channel == "email" and not EMAIL_RE.match(target):
-            return await contacts_page(request, t(lang, "err_email"), data, 400)
-        if channel == "telegram" and not TG_RE.match(target):
-            return await contacts_page(request, t(lang, "err_tg"), data, 400)
         lim = user_limits(user)
-        if len(store.contacts_for(user["id"])) >= lim["contacts"]:
+        if store.count_people(user["id"]) >= lim["contacts"]:
             plan = bl.PLAN_NAMES.get(store.subscription(user["id"])["plan"], "")
             return await contacts_page(request, t(lang, "err_contact_limit", plan=plan, max=lim["contacts"]), data, 400)
-        if channel == "whatsapp" and not lim["whatsapp"]:
+        vals, err = person_fields(data, lang, user["id"])
+        if err:
+            return await contacts_page(request, err, data, 400)
+        if vals["whatsapp"] and not lim["whatsapp"]:
             return await contacts_page(request, t(lang, "err_wa_plan"), data, 400)
-        if channel == "whatsapp":
-            target = normalize_wa(target)
-            if not target:
-                return await contacts_page(request, t(lang, "err_wa"), data, 400)
-        if channel not in ("email", "telegram", "whatsapp"):
-            raise web.HTTPBadRequest()
-        store.add_contact(user["id"], channel, target.lower() if channel == "email" else target, label or None)
+        pid = store.add_person(user["id"], vals["name"])
+        for ch in ("whatsapp", "email", "telegram"):
+            store.set_person_channel(user["id"], pid, ch, vals[ch])
+        redirect("/app/contacts", msg="saved", ok="1")
+
+    async def person_action(request):
+        user = request["user"]
+        lang = user["lang"]
+        data = await form(request)
+        check_csrf(request, data)
+        person = store.person(int(request.match_info["id"]), user["id"])
+        if not person:
+            raise web.HTTPNotFound()
+        if request.match_info.get("action") == "delete":
+            store.delete_person(person["id"], user["id"])
+            redirect("/app/contacts", msg="saved", ok="1")
+        vals, err = person_fields(data, lang, user["id"], person["id"])
+        if err:
+            return await contacts_page(request, err, data, 400, edit_id=person["id"])
+        store.rename_person(person["id"], vals["name"])
+        for ch in ("whatsapp", "email", "telegram"):
+            store.set_person_channel(user["id"], person["id"], ch, vals[ch])
         redirect("/app/contacts", msg="saved", ok="1")
 
     async def contact_action(request):
@@ -472,9 +510,6 @@ def build_app(store, engine, notifier, billing=None):
         contact = store.contact(int(request.match_info["id"]), user["id"])
         if not contact:
             raise web.HTTPNotFound()
-        if request.match_info["action"] == "delete":
-            store.delete_contact(contact["id"], user["id"])
-            redirect("/app/contacts")
         if not notifier.enabled(contact["channel"]):
             redirect("/app/contacts", notice=t(lang, "channel_off", channel=contact["channel"].title()))
         try:
@@ -973,7 +1008,9 @@ def build_app(store, engine, notifier, billing=None):
         web.get("/app/incidents", incidents_page),
         web.get("/app/contacts", contacts_page),
         web.post("/app/contacts", add_contact),
-        web.post(r"/app/contacts/{id:\d+}/{action:delete|test}", contact_action),
+        web.post(r"/app/contacts/{id:\d+}/{action:test}", contact_action),
+        web.post(r"/app/contacts/people/{id:\d+}", person_action),
+        web.post(r"/app/contacts/people/{id:\d+}/{action:delete}", person_action),
         web.get("/app/settings", settings_page),
         web.post("/app/settings/{which:profile|password}", settings_post),
         web.get("/app/api/status", api_status),

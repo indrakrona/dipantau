@@ -369,8 +369,8 @@ class Engine:
             kw["date"] = fmt_date(expires, lang)
         alert = build_alert(key, tag, lang, site["name"], site["url"], **kw)
         lim = billing.limits(self.store.subscription(site["user_id"]))
-        # Only as many contacts as the plan allows (oldest first): each WhatsApp message is paid to Meta.
-        contacts = sorted(self.store.contacts_for(site["user_id"]), key=lambda c: c["id"])[:lim["contacts"]]
+        # Only as many people as the plan allows (oldest first); each gets the alert on all of their channels.
+        contacts = self.store.alert_contacts(site["user_id"], lim["contacts"])
         if not lim["whatsapp"]:
             contacts = [c for c in contacts if c["channel"] != "whatsapp"]
         await self.notifier.send_all(contacts, alert)

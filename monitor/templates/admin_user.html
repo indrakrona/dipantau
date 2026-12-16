@@ -112,9 +112,9 @@
     </table></div>{% else %}<p class="panel-body muted small">{{ tr('no_invoices') }}</p>{% endif %}
   </section>
   <section class="card panel side-col">
-    <div class="panel-head"><h2>{{ tr('user_contacts') }}</h2></div>
+    <div class="panel-head"><h2>{{ tr('user_contacts') }} <span class="small muted">{{ u.contacts }} / {{ limits.contacts }}</span></h2></div>
     <div class="panel-body">
-      {% for ct in contacts %}<div class="list-item"><div class="body"><strong>{{ {'telegram':'Telegram','whatsapp':'WhatsApp','email':'Email'}[ct.channel] }}{% if ct.label %} · {{ ct.label }}{% endif %}</strong>
+      {% for ct in contacts %}<div class="list-item"><div class="body"><strong>{{ {'telegram':'Telegram','whatsapp':'WhatsApp','email':'Email'}[ct.channel] }}{% if ct.person_name %} · {{ ct.person_name }}{% endif %}</strong>
         <span class="small muted">{{ '+' ~ ct.target if ct.channel == 'whatsapp' else ct.target }}</span></div>
         {% if ct.last_status %}<span class="pill {{ 'down' if ct.last_status == 'failed' else 'up' }}">{{ tr('st_' ~ ct.last_status) }}</span>{% endif %}</div>
       {% else %}<p class="muted small">{{ tr('no_contacts') }}</p>{% endfor %}

@@ -1,4 +1,5 @@
 {% extends "app_base.html" %}
+{% import "_icons.html" as ic %}
 {% block title %}{{ tr('alert_contacts') }} · {{ app_name }}{% endblock %}
 {% block main %}
 <div class="topbar">
@@ -10,51 +11,68 @@
 {% if notice %}<div class="alert {{ 'ok' if msg_ok else 'err' }}" role="status">{{ notice }}</div>{% endif %}
 {% if error %}<div class="alert err" role="alert">{{ error }}</div>{% endif %}
 
-<section class="card panel">
-  <div class="panel-head"><h2>{{ tr('alert_contacts') }}</h2><span class="pill {{ 'warn' if contacts|length >= contact_max else 'up' }}">{{ tr('contacts_used', n=contacts|length, max=contact_max) }}</span></div>
-  <div class="panel-body">
-    {% for c in contacts %}
-    <div class="list-item">
-      <div class="body">
-        <strong>{{ {'telegram': 'Telegram', 'whatsapp': 'WhatsApp', 'email': 'Email'}[c.channel] }}{% if c.label %} · {{ c.label }}{% endif %}</strong>
-        <span class="small muted">{{ '+' ~ c.target if c.channel == 'whatsapp' else c.target }}</span>
-        {% if c.last_status %}
-        <span class="small"><span class="pill {{ 'down' if c.last_status == 'failed' else 'up' }}">{{ tr('st_' ~ c.last_status) }}</span>
-          <span class="muted">{{ tr('last_alert') }}{% if c.last_error %} · {{ c.last_error }}{% endif %}</span></span>
-        {% endif %}
-      </div>
-      <div class="actions">
-        <form method="post" action="/app/contacts/{{ c.id }}/test" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="linkbtn" type="submit">{{ tr('send_test') }}</button></form>
-        <form method="post" action="/app/contacts/{{ c.id }}/delete" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="linkbtn danger" type="submit">{{ tr('delete') }}</button></form>
-      </div>
-    </div>
-    {% else %}
-    <p class="muted small">{{ tr('no_contacts') }}</p>
-    {% endfor %}
-  </div>
-</section>
+<div class="people-head">
+  <p class="small muted">{{ tr('contacts_rule', plan=plan_name, max=contact_max) }}</p>
+  <span class="pill {{ 'warn' if not can_add else 'up' }}">{{ tr('contacts_used', n=people|length, max=contact_max) }}</span>
+</div>
 
-<details class="add" open>
-  <summary>+ {{ tr('add_contacts') }}</summary>
-  <form method="post" action="/app/contacts">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <div class="form-grid">
-      <div class="field"><label for="channel">{{ tr('channel') }}</label>
-        <select id="channel" name="channel">
-          <option value="whatsapp" {% if values.channel == 'whatsapp' or not values.channel %}selected{% endif %}>WhatsApp{% if not wa_plan_ok %} (Business){% elif not wa_on %} ({{ tr('not_setup') }}){% endif %}</option>
-          <option value="email" {% if values.channel == 'email' %}selected{% endif %}>Email{% if not email_on %} ({{ tr('not_setup') }}){% endif %}</option>
-          <option value="telegram" {% if values.channel == 'telegram' %}selected{% endif %}>Telegram{% if not tg_on %} ({{ tr('not_setup') }}){% endif %}</option>
-        </select></div>
-      <div class="field"><label for="target">{{ tr('target_any') }}</label>
-        <input id="target" name="target" type="text" required value="{{ values.target or '' }}" placeholder="0812 3456 7890"></div>
-      <div class="field"><label for="label">{{ tr('label') }}</label>
-        <input id="label" name="label" type="text" placeholder="{{ tr('label_hint') }}" value="{{ values.label or '' }}"></div>
-    </div>
-    <div class="panel-body">
-      <p class="small muted" data-channel="telegram" {% if values.channel != 'telegram' %}hidden{% endif %}>{{ tg_help }}</p>
-      <p class="small muted" data-channel="whatsapp" {% if values.channel and values.channel != 'whatsapp' %}hidden{% endif %}>{% if wa_plan_ok %}{{ tr('wa_help', number=(' (' ~ wa_number ~ ')') if wa_number else '') }}{% else %}{{ tr('err_wa_plan') }} <a href="/app/billing">{{ tr('upgrade_to', plan='Business') }}</a>{% endif %}</p>
-    </div>
-    <div class="form-actions"><button class="btn" type="submit">{{ tr('save') }}</button></div>
-  </form>
-</details>
+{% set channels = [('whatsapp', 'WhatsApp', 'message', wa_on), ('email', 'E-mail', 'mail', email_on), ('telegram', 'Telegram', 'send', tg_on)] %}
+<div class="people">
+  {% for p in people %}
+  <section class="card person{{ ' inactive' if not p.active }}">
+    <header class="person-head">
+      <span class="avatar" aria-hidden="true">{{ p.name[:1]|upper }}</span>
+      <div><h2>{{ p.name }}</h2>{% if not p.active %}<span class="small warn-text">{{ tr('over_limit') }}</span>{% endif %}</div>
+    </header>
+    <ul class="person-channels">
+      {% for key, label, icon, on in channels %}{% set c = p.channels.get(key) %}
+      <li class="{{ 'set' if c else 'unset' }}">
+        <span class="ch-ic">{{ ic.icon(icon, 18) }}</span>
+        <span class="ch-body"><span class="small muted">{{ label }}</span>
+          {% if c %}<strong class="mono">{{ '+' ~ c.target if key == 'whatsapp' else c.target }}</strong>
+            {% if c.last_status %}<span class="small"><span class="pill {{ 'down' if c.last_status == 'failed' else 'up' }}">{{ tr('st_' ~ c.last_status) }}</span>{% if c.last_error %} <span class="muted">{{ c.last_error }}</span>{% endif %}</span>{% endif %}
+          {% else %}<span class="muted">{{ tr('not_set') }}</span>{% endif %}</span>
+        {% if c %}<form method="post" action="/app/contacts/{{ c.id }}/test"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="linkbtn" type="submit">{{ tr('send_test') }}</button></form>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    <details class="person-edit"{% if edit_id == p.id %} open{% endif %}>
+      <summary class="linkbtn">{{ ic.icon('settings', 14) }} {{ tr('edit') }}</summary>
+      <form method="post" action="/app/contacts/people/{{ p.id }}" class="stack">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        {% set v = values if edit_id == p.id else {'name': p.name, 'whatsapp': ('0' ~ p.channels.whatsapp.target[2:]) if p.channels.whatsapp and p.channels.whatsapp.target.startswith('62') else (p.channels.whatsapp.target if p.channels.whatsapp else ''), 'email': p.channels.email.target if p.channels.email else '', 'telegram': p.channels.telegram.target if p.channels.telegram else ''} %}
+        <div class="field"><label for="n{{ p.id }}">{{ tr('person_name') }}</label><input id="n{{ p.id }}" name="name" type="text" required maxlength="60" value="{{ v.name or '' }}"></div>
+        <div class="field"><label for="w{{ p.id }}">{{ tr('wa_field') }}</label><input id="w{{ p.id }}" name="whatsapp" type="tel" inputmode="tel" value="{{ v.whatsapp or '' }}" placeholder="0812 3456 7890"></div>
+        <div class="field"><label for="e{{ p.id }}">{{ tr('email_field') }}</label><input id="e{{ p.id }}" name="email" type="email" value="{{ v.email or '' }}"></div>
+        <div class="field"><label for="t{{ p.id }}">{{ tr('tg_field') }}</label><input id="t{{ p.id }}" name="telegram" type="text" inputmode="numeric" value="{{ v.telegram or '' }}" placeholder="123456789"></div>
+        <div class="row"><button class="btn sm" type="submit">{{ tr('save') }}</button></div>
+      </form>
+      <form method="post" action="/app/contacts/people/{{ p.id }}/delete" data-confirm="{{ tr('remove_person') }}: {{ p.name }}?">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><button class="linkbtn danger" type="submit">{{ ic.icon('trash', 14) }} {{ tr('remove_person') }}</button>
+      </form>
+    </details>
+  </section>
+  {% endfor %}
+
+  {% if can_add %}
+  <section class="card person person-new">
+    <header class="person-head"><span class="avatar add" aria-hidden="true">{{ ic.icon('plus', 18) }}</span><div><h2>{{ tr('add_person') }}</h2><span class="small muted">{{ tr('optional_fill') }}</span></div></header>
+    {% set v = values if not edit_id else {} %}
+    <form method="post" action="/app/contacts" class="stack">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="field"><label for="name">{{ tr('person_name') }}</label><input id="name" name="name" type="text" required maxlength="60" value="{{ v.name or '' }}" placeholder="{{ tr('person_name_hint') }}"></div>
+      <div class="field"><label for="whatsapp">{{ tr('wa_field') }}{% if not wa_on %} <span class="muted">({{ tr('not_setup') }})</span>{% endif %}</label><input id="whatsapp" name="whatsapp" type="tel" inputmode="tel" value="{{ v.whatsapp or '' }}" placeholder="0812 3456 7890"></div>
+      <div class="field"><label for="email">{{ tr('email_field') }}{% if not email_on %} <span class="muted">({{ tr('not_setup') }})</span>{% endif %}</label><input id="email" name="email" type="email" value="{{ v.email or '' }}" placeholder="nama@perusahaan.co.id"></div>
+      <div class="field"><label for="telegram">{{ tr('tg_field') }}{% if not tg_on %} <span class="muted">({{ tr('not_setup') }})</span>{% endif %}</label><input id="telegram" name="telegram" type="text" inputmode="numeric" value="{{ v.telegram or '' }}" placeholder="123456789" aria-describedby="tg-help"><span class="hint" id="tg-help">{{ tg_help }}</span></div>
+      <div class="row"><button class="btn" type="submit">{{ ic.icon('plus', 16) }}{{ tr('add_person') }}</button></div>
+    </form>
+  </section>
+  {% else %}
+  <section class="card person person-limit">
+    <p>{{ tr('limit_reached', max=contact_max) }}</p>
+    <a class="btn ghost sm" href="/app/billing">{{ tr('upgrade_to', plan='Business') if contact_max < 3 else tr('billing') }}</a>
+  </section>
+  {% endif %}
+</div>
+{% if wa_number %}<p class="small muted">{{ tr('wa_help', number=' (' ~ wa_number ~ ')') }}</p>{% endif %}
 {% endblock %}

@@ -153,6 +153,12 @@ CREATE TABLE IF NOT EXISTS contact_messages (
     status TEXT NOT NULL DEFAULT 'new',      -- new | read | done
     ip TEXT, created REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS people (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    created REAL NOT NULL
+);
 """
 
 
@@ -196,6 +202,7 @@ class Store:
         self.db.commit()
         self._migrate_subscriptions()
         self._backfill_subscriptions()
+        self._migrate_people()
 
     def _migrate_subscriptions(self):
         """Columns for plan-at-sign-up, monthly/yearly cycles and Managed limits; old 'trial' rows become a
@@ -220,6 +227,28 @@ class Store:
             else:
                 self.db.execute("INSERT INTO subscriptions (user_id, plan, cycle, on_trial, period_end, updated) "
                                 "VALUES (?,?,?,1,?,?)", (u["id"], plan, cycle, now + billing.TRIAL_DAYS * 86400, now))
+        self.db.commit()
+
+    def _migrate_people(self):
+        """Contacts belong to a person (one WhatsApp, one e-mail, one Telegram each). Older contacts are grouped
+        into people by their label; a label with two numbers on the same channel becomes two people."""
+        cols = {r["name"] for r in self.db.execute("PRAGMA table_info(contacts)")}
+        if "person_id" not in cols:
+            self.db.execute("ALTER TABLE contacts ADD COLUMN person_id INTEGER REFERENCES people(id) ON DELETE CASCADE")
+        groups = {}
+        for c in self._all("SELECT * FROM contacts WHERE person_id IS NULL ORDER BY created, id"):
+            name = (c["label"] or "").strip()
+            people = groups.setdefault((c["user_id"], name.lower()), []) if name else []
+            person = next((p for p in people if c["channel"] not in p["channels"]), None)
+            if person is None:
+                pid = self.db.execute("INSERT INTO people (user_id, name, created) VALUES (?,?,?)",
+                                      (c["user_id"], name or ("+" + c["target"] if c["channel"] == "whatsapp" else c["target"]),
+                                       c["created"])).lastrowid
+                person = {"id": pid, "channels": set()}
+                if name:
+                    people.append(person)
+            person["channels"].add(c["channel"])
+            self.db.execute("UPDATE contacts SET person_id=? WHERE id=?", (person["id"], c["id"]))
         self.db.commit()
 
     def _migrate_contacts(self):
@@ -358,15 +387,58 @@ class Store:
             "WHERE s.paused=0 AND u.disabled=0 AND s.url LIKE 'https://%' AND (b.period_end IS NULL OR b.period_end + ? >= ?)",
             (grace, now))
 
-    # contacts --------------------------------------------------------------
-    def add_contact(self, user_id, channel, target, label):
-        self._run(
-            "INSERT OR IGNORE INTO contacts (user_id, channel, target, label, created) VALUES (?,?,?,?,?)",
-            (user_id, channel, target, label, time.time()),
-        )
+    # people and their contact channels -----------------------------------
+    def people_for(self, user_id):
+        """People in creation order, each with a dict of their channels (whatsapp/email/telegram -> contact row)."""
+        people = [dict(p) | {"channels": {}} for p in
+                  self._all("SELECT * FROM people WHERE user_id=? ORDER BY id", (user_id,))]
+        by_id = {p["id"]: p for p in people}
+        for c in self._all("SELECT * FROM contacts WHERE user_id=?", (user_id,)):
+            if c["person_id"] in by_id:
+                by_id[c["person_id"]]["channels"][c["channel"]] = dict(c)
+        return people
+
+    def count_people(self, user_id):
+        return self._one("SELECT COUNT(*) FROM people WHERE user_id=?", (user_id,))[0]
+
+    def person(self, person_id, user_id):
+        return self._one("SELECT * FROM people WHERE id=? AND user_id=?", (person_id, user_id))
+
+    def add_person(self, user_id, name):
+        return self._run("INSERT INTO people (user_id, name, created) VALUES (?,?,?)", (user_id, name, time.time())).lastrowid
+
+    def rename_person(self, person_id, name):
+        self._run("UPDATE people SET name=? WHERE id=?", (name, person_id))
+
+    def delete_person(self, person_id, user_id):
+        self._run("DELETE FROM contacts WHERE person_id=? AND user_id=?", (person_id, user_id))
+        self._run("DELETE FROM people WHERE id=? AND user_id=?", (person_id, user_id))
+
+    def target_taken(self, user_id, channel, target, person_id=None):
+        row = self._one("SELECT person_id FROM contacts WHERE user_id=? AND channel=? AND target=?", (user_id, channel, target))
+        return bool(row) and row["person_id"] != person_id
+
+    def set_person_channel(self, user_id, person_id, channel, target):
+        """One contact per channel per person: add, change (resets its delivery status) or remove (empty target)."""
+        cur = self._one("SELECT * FROM contacts WHERE person_id=? AND channel=?", (person_id, channel))
+        if not target:
+            if cur:
+                self._run("DELETE FROM contacts WHERE id=?", (cur["id"],))
+        elif not cur:
+            self._run("INSERT INTO contacts (user_id, person_id, channel, target, created) VALUES (?,?,?,?,?)",
+                      (user_id, person_id, channel, target, time.time()))
+        elif cur["target"] != target:
+            self._run("UPDATE contacts SET target=?, last_status=NULL, last_error=NULL, last_status_at=NULL WHERE id=?",
+                      (target, cur["id"]))
+
+    def alert_contacts(self, user_id, max_people):
+        """Every channel of the first `max_people` people (oldest first): who gets an alert under the plan."""
+        return self._all("SELECT * FROM contacts WHERE person_id IN "
+                         "(SELECT id FROM people WHERE user_id=? ORDER BY id LIMIT ?)", (user_id, max_people))
 
     def contacts_for(self, user_id):
-        return self._all("SELECT * FROM contacts WHERE user_id=? ORDER BY channel, created", (user_id,))
+        return self._all("SELECT c.*, p.name AS person_name FROM contacts c LEFT JOIN people p ON p.id = c.person_id "
+                         "WHERE c.user_id=? ORDER BY c.person_id, c.channel", (user_id,))
 
     def contact(self, contact_id, user_id):
         return self._one("SELECT * FROM contacts WHERE id=? AND user_id=?", (contact_id, user_id))
@@ -566,7 +638,7 @@ class Store:
             "b.plan, b.cycle, b.on_trial, b.period_end, b.next_plan, b.next_cycle, b.custom_price, "
             "b.custom_sites, b.custom_contacts, "
             "(SELECT COUNT(*) FROM sites s WHERE s.user_id=u.id) AS sites, "
-            "(SELECT COUNT(*) FROM contacts c WHERE c.user_id=u.id) AS contacts, "
+            "(SELECT COUNT(*) FROM people pp WHERE pp.user_id=u.id) AS contacts, "
             "(SELECT COALESCE(SUM(total),0) FROM invoices i WHERE i.user_id=u.id AND i.status='paid') AS paid_total "
             "FROM users u LEFT JOIN subscriptions b ON b.user_id=u.id "
             "WHERE ? = '%%' OR lower(u.email) LIKE ? OR lower(u.name) LIKE ? OR lower(COALESCE(u.company,'')) LIKE ? "
