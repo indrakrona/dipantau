@@ -11,3 +11,21 @@ document.addEventListener('change', function (e) {
     el.hidden = el.getAttribute('data-channel') !== e.target.value;
   });
 });
+
+// Copy buttons (account number, amount) and the print button on invoices.
+document.addEventListener('click', function (e) {
+  var btn = e.target.closest('[data-copy]');
+  if (btn) {
+    var done = function () { var old = btn.textContent; btn.textContent = btn.getAttribute('data-copied') || '✓'; setTimeout(function () { btn.textContent = old; }, 1500); };
+    if (navigator.clipboard) navigator.clipboard.writeText(btn.getAttribute('data-copy')).then(done);
+    return;
+  }
+  if (e.target.closest('[data-print]')) window.print();
+});
+
+// Show the chosen receipt's file name.
+document.addEventListener('change', function (e) {
+  if (e.target.type !== 'file') return;
+  var out = document.getElementById(e.target.id + '-name');
+  if (out) out.textContent = e.target.files[0] ? e.target.files[0].name : '';
+});

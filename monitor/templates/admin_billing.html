@@ -1,0 +1,93 @@
+{% extends "app_base.html" %}
+{% import "_icons.html" as ic %}
+{% block title %}{{ tr('admin_billing') }} · {{ app_name }}{% endblock %}
+{% block main %}
+<div class="topbar">
+  <div class="title"><h1>{{ tr('admin_billing') }}</h1></div>
+  {{ ui.lang_switch(lang, path, tr('language')) }}
+</div>
+{% if msg %}<div class="alert {{ 'ok' if msg_ok else 'info' }}" role="status">{{ msg }}</div>{% endif %}
+
+<section class="card panel">
+  <div class="panel-head"><h2>{{ tr('adm_review') }}</h2><span class="pill {{ 'warn' if review else 'up' }}">{{ review|length }}</span></div>
+  <div class="panel-body">
+  {% for i in review %}
+    <div class="review">
+      <div class="review-main">
+        <strong>{{ i.company or i.user_name }}</strong><span class="small muted">{{ i.email }}</span>
+        <span class="small"><span class="mono">{{ i.number }}</span> · {{ i.plan_name }} · {{ i.kind_label }}</span>
+      </div>
+      <div class="review-amt"><span class="amount">{{ i.total_fmt }}</span><span class="small muted">{{ tr('unique_code') }} {{ i.unique_code }}</span></div>
+      <div class="review-proof small">{{ tr('col_sender') }}: <strong>{{ i.proof_sender }}</strong>{% if i.proof_bank %} · {{ i.proof_bank }}{% endif %}
+        {% if i.proof_note %}<div class="muted">{{ i.proof_note }}</div>{% endif %}
+        <a href="/app/billing/invoices/{{ i.id }}/proof" target="_blank" rel="noopener">{{ ic.icon('external', 14) }} {{ tr('view_proof') }}</a></div>
+      <div class="review-act">
+        <form method="post" action="/app/admin/invoices/{{ i.id }}/approve" data-confirm="{{ tr('approve') }}: {{ i.number }} · {{ i.total_fmt }}?">
+          <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm" type="submit">{{ ic.icon('check-circle', 16) }}{{ tr('approve') }}</button></form>
+        <form method="post" action="/app/admin/invoices/{{ i.id }}/reject" class="reject">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <label class="sr-only" for="note{{ i.id }}">{{ tr('reject_note') }}</label>
+          <input id="note{{ i.id }}" name="note" type="text" placeholder="{{ tr('reject_default') }}" maxlength="300">
+          <button class="btn sm danger" type="submit">{{ tr('reject') }}</button></form>
+      </div>
+    </div>
+  {% else %}<p class="muted small">{{ tr('adm_none') }}</p>{% endfor %}
+  </div>
+</section>
+
+<section class="card panel">
+  <div class="panel-head"><h2>{{ tr('adm_open') }}</h2></div>
+  {% if unpaid %}
+  <div class="scroll"><table class="data">
+    <thead><tr><th scope="col">{{ tr('col_invoice') }}</th><th scope="col">{{ tr('col_customer') }}</th><th scope="col" class="r">{{ tr('col_total') }}</th>
+      <th scope="col">{{ tr('col_due') }}</th><th scope="col">{{ tr('col_status') }}</th><th scope="col"></th></tr></thead>
+    <tbody>{% for i in unpaid %}
+      <tr><th scope="row"><a class="site-name" href="/app/billing/invoices/{{ i.id }}">{{ i.number }}</a><span class="sub">{{ i.plan_name }} · {{ i.kind_label }}</span></th>
+        <td>{{ i.company or i.user_name }}<div class="sub">{{ i.email }}</div></td>
+        <td class="r">{{ i.total_fmt }}</td><td>{{ i.due_fmt }}</td>
+        <td><span class="pill {{ 'down' if i.status == 'rejected' else 'warn' }}">{{ i.status_label }}</span></td>
+        <td><form method="post" action="/app/admin/invoices/{{ i.id }}/approve" data-confirm="{{ tr('mark_paid') }}: {{ i.number }} · {{ i.total_fmt }}?">
+          <input type="hidden" name="csrf" value="{{ csrf }}"><button class="linkbtn" type="submit">{{ tr('mark_paid') }}</button></form></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="panel-body muted small">{{ tr('adm_none') }}</p>{% endif %}
+</section>
+
+<section class="card panel">
+  <div class="panel-head"><h2>{{ tr('adm_customers') }}</h2></div>
+  <div class="scroll"><table class="data">
+    <thead><tr><th scope="col">{{ tr('col_customer') }}</th><th scope="col">{{ tr('col_plan') }}</th><th scope="col">{{ tr('col_status') }}</th>
+      <th scope="col">{{ tr('period_end') }}</th><th scope="col">{{ tr('set_plan') }}</th></tr></thead>
+    <tbody>{% for c in customers %}
+      <tr><th scope="row"><span class="site-name">{{ c.company or c.name }}</span><span class="sub">{{ c.email }}</span></th>
+        <td>{{ c.plan_name }}{% if c.custom_price %}<div class="sub">Rp {{ '{:,}'.format(c.custom_price).replace(',', '.') }}</div>{% endif %}</td>
+        <td><span class="pill {{ {'active': 'up', 'trialing': 'up', 'past_due': 'warn', 'paused': 'down'}.get(c.st, 'paused') }}">{{ c.st_label }}</span></td>
+        <td>{{ c.end_fmt }}</td>
+        <td><form method="post" action="/app/admin/users/{{ c.user_id }}/plan" class="setplan">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <label class="sr-only" for="pl{{ c.user_id }}">{{ tr('col_plan') }}</label>
+          <select id="pl{{ c.user_id }}" name="plan">{% for p in plans %}<option value="{{ p }}" {% if p == c.plan %}selected{% endif %}>{{ plan_names[p] }}</option>{% endfor %}</select>
+          <label class="sr-only" for="pe{{ c.user_id }}">{{ tr('period_end') }}</label>
+          <input id="pe{{ c.user_id }}" name="period_end" type="date" value="{{ c.end_iso }}">
+          <label class="sr-only" for="pr{{ c.user_id }}">{{ tr('monthly_price') }}</label>
+          <input id="pr{{ c.user_id }}" name="price" type="text" inputmode="numeric" placeholder="{{ tr('monthly_price') }}" value="{{ c.custom_price or '' }}">
+          <button class="btn sm ghost" type="submit">{{ tr('set_plan') }}</button></form></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+</section>
+
+<section class="card panel">
+  <div class="panel-head"><div><h2>{{ tr('adm_banks') }}</h2><p class="small muted">{{ tr('adm_banks_p') }}</p></div></div>
+  <form method="post" action="/app/admin/banks" class="panel-body stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% for b in banks %}{% set n = loop.index0 %}
+    <div class="form-grid tight">
+      <div class="field"><label for="bank{{ n }}">{{ tr('bank') }}</label><input id="bank{{ n }}" name="bank{{ n }}" type="text" value="{{ b.bank or '' }}"{% if n == 0 %} placeholder="BCA"{% endif %}></div>
+      <div class="field"><label for="number{{ n }}">{{ tr('acc_number') }}</label><input id="number{{ n }}" name="number{{ n }}" type="text" inputmode="numeric" value="{{ b.number or '' }}"></div>
+      <div class="field"><label for="holder{{ n }}">{{ tr('acc_holder') }}</label><input id="holder{{ n }}" name="holder{{ n }}" type="text" value="{{ b.holder or '' }}"{% if n == 0 %} placeholder="{{ company_name }}"{% endif %}></div>
+    </div>
+    {% endfor %}
+    <div><button class="btn" type="submit">{{ tr('save') }}</button></div>
+  </form>
+</section>
+{% endblock %}

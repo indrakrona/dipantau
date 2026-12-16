@@ -12,6 +12,7 @@ import aiohttp
 from aiohttp import web
 
 from . import settings as cfg
+from .billing import Billing
 from .db import Store
 from .engine import Engine, Notifier, SafeResolver
 from .web import build_app
@@ -21,18 +22,28 @@ log = logging.getLogger("main")
 
 async def serve():
     store = Store(cfg.DB_PATH)
+    store.set_admins(cfg.ADMIN_EMAILS)
+    if not store.has_admin():
+        # One-time link to make the first admin, printed only to the server log.
+        import hashlib, secrets
+        token = secrets.token_urlsafe(24)
+        store.set_setting("admin_claim", hashlib.sha256(token.encode()).hexdigest())
+        log.warning("No admin yet. Log in as the owner, then open %s/app/admin/claim?token=%s", cfg.BASE_URL, token)
     check_connector = aiohttp.TCPConnector(resolver=SafeResolver(), limit=cfg.MAX_CONCURRENT_CHECKS, ttl_dns_cache=60)
     async with aiohttp.ClientSession(connector=check_connector) as check_session, aiohttp.ClientSession() as api_session:
         notifier = Notifier(api_session, store)
         engine = Engine(store, check_session, notifier, api_session)
-        runner = web.AppRunner(build_app(store, engine, notifier), access_log=None)
+        billing = Billing(store, notifier)
+        runner = web.AppRunner(build_app(store, engine, notifier, billing), access_log=None)
         await runner.setup()
         await web.TCPSite(runner, "0.0.0.0", cfg.PORT).start()
         channels = [c for c in ("whatsapp", "telegram", "email") if notifier.enabled(c)]
         log.info("%s running on :%d · alerts via %s · sign-up %s", cfg.APP_NAME, cfg.PORT,
                  ", ".join(channels) or "LOG ONLY (no channel configured)", "open" if cfg.ALLOW_SIGNUP else "closed")
+        log.info("Billing: bank transfer to %d account(s) · admins: %s", len(cfg.BANK_ACCOUNTS),
+                 ", ".join(cfg.ADMIN_EMAILS) or "NONE (set ADMIN_EMAILS)")
         tasks = [asyncio.create_task(c) for c in (
-            engine.scheduler(), engine.ssl_loop(), engine.prune_loop(), engine.telegram_listener())]
+            engine.scheduler(), engine.ssl_loop(), engine.prune_loop(), engine.telegram_listener(), billing.loop())]
         stop = asyncio.Event()
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGINT, signal.SIGTERM):

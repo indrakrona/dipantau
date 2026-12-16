@@ -66,3 +66,17 @@ WA_LANG_EN = os.getenv("WA_LANG_EN", "en_US")
 
 USER_AGENT = os.getenv("USER_AGENT", "diPantauBot/1.0 (+https://dipantau.com)")
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
+
+# Billing -------------------------------------------------------------------
+TRIAL_DAYS = int(os.getenv("TRIAL_DAYS", "14"))
+GRACE_DAYS = int(os.getenv("GRACE_DAYS", "3"))
+PRICE_BASIC = int(os.getenv("PRICE_BASIC", "50000"))
+PRICE_BUSINESS = int(os.getenv("PRICE_BUSINESS", "200000"))
+# Bank accounts shown on invoices, separated by ";", each "Bank|Account number|Account holder",
+# e.g. "BCA|1234567890|PT Krona Indonesia;Mandiri|1230001234567|PT Krona Indonesia"
+BANK_ACCOUNTS = [
+    dict(zip(("bank", "number", "holder"), [p.strip() for p in item.split("|")]))
+    for item in os.getenv("BANK_ACCOUNTS", "").split(";") if item.count("|") == 2
+]
+ADMIN_TELEGRAM_CHAT_ID = os.getenv("ADMIN_TELEGRAM_CHAT_ID", "")
+PROOF_MAX_BYTES = 5 * 1024 * 1024

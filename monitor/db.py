@@ -81,6 +81,45 @@ CREATE TABLE IF NOT EXISTS ssl_status (
     checked REAL,
     last_warned TEXT
 );
+CREATE TABLE IF NOT EXISTS subscriptions (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    plan TEXT NOT NULL,                 -- trial | basic | business | managed
+    period_end REAL,                    -- end of trial or paid period; NULL = no expiry (managed/free)
+    next_plan TEXT,                     -- plan to use for the next renewal invoice (scheduled downgrade)
+    custom_price INTEGER,               -- managed plans: monthly price in Rupiah
+    updated REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS invoices (
+    id INTEGER PRIMARY KEY,
+    number TEXT NOT NULL UNIQUE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    plan TEXT NOT NULL,
+    kind TEXT NOT NULL,                 -- new | renewal | upgrade
+    months INTEGER NOT NULL DEFAULT 1,
+    amount INTEGER NOT NULL,            -- list price for the period
+    discount INTEGER NOT NULL DEFAULT 0,-- credit for unused days on an upgrade
+    unique_code INTEGER NOT NULL,       -- added to the total so a transfer can be matched
+    total INTEGER NOT NULL,
+    method TEXT NOT NULL DEFAULT 'bank_transfer',
+    status TEXT NOT NULL,               -- open | review | paid | rejected | void
+    created REAL NOT NULL,
+    due REAL NOT NULL,
+    proof_file TEXT, proof_sender TEXT, proof_bank TEXT, proof_note TEXT, proof_at REAL,
+    review_note TEXT, reviewed_by INTEGER, paid_at REAL,
+    period_start REAL, period_end REAL,
+    gateway_ref TEXT                    -- reserved for Midtrans order/transaction id
+);
+CREATE INDEX IF NOT EXISTS idx_invoices_user ON invoices(user_id, created);
+CREATE TABLE IF NOT EXISTS notices (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    key TEXT NOT NULL,
+    sent REAL NOT NULL,
+    PRIMARY KEY (user_id, key)
+);
+CREATE TABLE IF NOT EXISTS app_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 """
 
 
@@ -116,6 +155,20 @@ class Store:
         self.db.execute("PRAGMA foreign_keys=ON")
         self._migrate_contacts()
         self.db.executescript(SCHEMA)
+        self.db.commit()
+        self._backfill_subscriptions()
+
+    def _backfill_subscriptions(self):
+        """Every account needs a subscription row: admins get Managed with no expiry, others a fresh trial."""
+        from .billing import TRIAL_DAYS
+        now = time.time()
+        for u in self._all("SELECT id, is_admin FROM users WHERE id NOT IN (SELECT user_id FROM subscriptions)"):
+            if u["is_admin"]:
+                self.db.execute("INSERT INTO subscriptions (user_id, plan, period_end, updated) VALUES (?,?,NULL,?)",
+                                (u["id"], "managed", now))
+            else:
+                self.db.execute("INSERT INTO subscriptions (user_id, plan, period_end, updated) VALUES (?,?,?,?)",
+                                (u["id"], "trial", now + TRIAL_DAYS * 86400, now))
         self.db.commit()
 
     def _migrate_contacts(self):
@@ -162,7 +215,15 @@ class Store:
             "INSERT INTO users (email, name, company, password_hash, lang, is_admin, created) VALUES (?,?,?,?,?,?,?)",
             (email.lower(), name, company, hash_password(password), lang, int(is_admin), time.time()),
         )
+        self._backfill_subscriptions()
         return cur.lastrowid
+
+    def set_admins(self, emails):
+        """Grant admin to the configured e-mail addresses (ADMIN_EMAILS); admins run on Managed with no expiry."""
+        for email in emails:
+            u = self.user_by_email(email)
+            if u and not u["is_admin"]:
+                self.make_admin(u["id"])
 
     def user_by_email(self, email):
         return self._one("SELECT * FROM users WHERE email=?", (email.lower(),))
@@ -227,14 +288,22 @@ class Store:
         if paused:  # a paused site should not stay "down"
             self._run("UPDATE incidents SET ended=? WHERE site_id=? AND ended IS NULL", (time.time(), site_id))
 
-    def due_sites(self, now):
-        return self._all("SELECT * FROM sites WHERE paused=0 AND next_check<=? ORDER BY next_check", (now,))
+    def due_sites(self, now, grace):
+        """Sites to check now. Accounts past their period plus the grace window are skipped (monitoring paused)."""
+        return self._all(
+            "SELECT s.*, b.plan AS plan FROM sites s JOIN subscriptions b ON b.user_id = s.user_id "
+            "WHERE s.paused=0 AND s.next_check<=? AND (b.period_end IS NULL OR b.period_end + ? >= ?) "
+            "ORDER BY s.next_check", (now, grace, now))
 
     def schedule(self, site_id, next_check):
         self._run("UPDATE sites SET next_check=? WHERE id=?", (next_check, site_id))
 
-    def https_sites(self):
-        return self._all("SELECT * FROM sites WHERE paused=0 AND url LIKE 'https://%'")
+    def https_sites(self, now=None, grace=0):
+        now = now or time.time()
+        return self._all(
+            "SELECT s.* FROM sites s JOIN subscriptions b ON b.user_id = s.user_id "
+            "WHERE s.paused=0 AND s.url LIKE 'https://%' AND (b.period_end IS NULL OR b.period_end + ? >= ?)",
+            (grace, now))
 
     # contacts --------------------------------------------------------------
     def add_contact(self, user_id, channel, target, label):
@@ -344,3 +413,82 @@ class Store:
         self._run("DELETE FROM sessions WHERE expires<?", (time.time(),))
         self._run("DELETE FROM wa_messages WHERE created<?", (time.time() - keep_days * 86400,))
         return cur.rowcount
+
+    # billing ---------------------------------------------------------------
+    def subscription(self, user_id):
+        return self._one("SELECT * FROM subscriptions WHERE user_id=?", (user_id,))
+
+    def all_subscriptions(self):
+        return self._all("SELECT b.*, u.email, u.name, u.company, u.lang, u.is_admin FROM subscriptions b "
+                         "JOIN users u ON u.id = b.user_id ORDER BY u.created DESC")
+
+    def update_subscription(self, user_id, **fields):
+        fields["updated"] = time.time()
+        cols = ", ".join(f"{k}=?" for k in fields)
+        self._run(f"UPDATE subscriptions SET {cols} WHERE user_id=?", (*fields.values(), user_id))
+
+    def create_invoice(self, user_id, plan, kind, amount, discount, due, months=1):
+        """New invoice with a unique code (1-999) not shared by any other unpaid invoice."""
+        used = {r["unique_code"] for r in self._all("SELECT unique_code FROM invoices WHERE status IN ('open','review','rejected')")}
+        free = [c for c in range(1, 1000) if c not in used] or list(range(1, 1000))
+        code = secrets.choice(free)
+        now = time.time()
+        month = time.strftime("%Y%m", time.localtime(now))
+        seq = self._one("SELECT COUNT(*) AS n FROM invoices WHERE number LIKE ?", (f"DPT-{month}-%",))["n"] + 1
+        number = f"DPT-{month}-{seq:04d}"
+        total = max(amount - discount, 0) + code
+        cur = self._run(
+            "INSERT INTO invoices (number, user_id, plan, kind, months, amount, discount, unique_code, total, status, created, due) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            (number, user_id, plan, kind, months, amount, discount, code, total, "open", now, due))
+        return cur.lastrowid
+
+    def invoice(self, invoice_id, user_id=None):
+        if user_id is None:
+            return self._one("SELECT i.*, u.email, u.name AS user_name, u.company FROM invoices i "
+                             "JOIN users u ON u.id = i.user_id WHERE i.id=?", (invoice_id,))
+        return self._one("SELECT * FROM invoices WHERE id=? AND user_id=?", (invoice_id, user_id))
+
+    def invoices_for(self, user_id):
+        return self._all("SELECT * FROM invoices WHERE user_id=? ORDER BY created DESC", (user_id,))
+
+    def unpaid_invoice(self, user_id):
+        return self._one("SELECT * FROM invoices WHERE user_id=? AND status IN ('open','review','rejected') "
+                         "ORDER BY created DESC LIMIT 1", (user_id,))
+
+    def invoices_by_status(self, statuses, limit=200):
+        marks = ",".join("?" * len(statuses))
+        return self._all(f"SELECT i.*, u.email, u.name AS user_name, u.company FROM invoices i JOIN users u ON u.id = i.user_id "
+                         f"WHERE i.status IN ({marks}) ORDER BY i.created DESC LIMIT ?", (*statuses, limit))
+
+    def set_invoice(self, invoice_id, **fields):
+        cols = ", ".join(f"{k}=?" for k in fields)
+        self._run(f"UPDATE invoices SET {cols} WHERE id=?", (*fields.values(), invoice_id))
+
+    def notice_sent(self, user_id, key):
+        """True if this notice was already sent; otherwise records it and returns False."""
+        try:
+            self._run("INSERT INTO notices (user_id, key, sent) VALUES (?,?,?)", (user_id, key, time.time()))
+            return False
+        except sqlite3.IntegrityError:
+            return True
+
+    # app settings ----------------------------------------------------------
+    def get_setting(self, key, default=None):
+        row = self._one("SELECT value FROM app_settings WHERE key=?", (key,))
+        return row["value"] if row else default
+
+    def set_setting(self, key, value):
+        if value is None:
+            self._run("DELETE FROM app_settings WHERE key=?", (key,))
+        else:
+            self._run("INSERT INTO app_settings (key, value) VALUES (?,?) "
+                      "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
+
+    def has_admin(self):
+        return self._one("SELECT 1 FROM users WHERE is_admin=1 LIMIT 1") is not None
+
+    def make_admin(self, user_id):
+        self._run("UPDATE users SET is_admin=1 WHERE id=?", (user_id,))
+        self._run("UPDATE subscriptions SET plan='managed', period_end=NULL, next_plan=NULL, updated=? WHERE user_id=?",
+                  (time.time(), user_id))

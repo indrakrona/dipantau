@@ -1,0 +1,94 @@
+{% extends "app_base.html" %}
+{% import "_icons.html" as ic %}
+{% block title %}{{ inv.number }} · {{ app_name }}{% endblock %}
+{% block main %}
+<div class="topbar no-print">
+  <div class="title"><a class="small" href="{{ '/app/admin/billing' if user.is_admin and owner.id != user.id else '/app/billing' }}">← {{ tr('back_billing') }}</a><h1>{{ tr('invoice') }} {{ inv.number }}</h1></div>
+  <button class="btn ghost sm" type="button" data-print>{{ tr('print') }}</button>
+</div>
+<div class="no-print">
+{% if msg %}<div class="alert {{ 'ok' if msg_ok else 'info' }}" role="status">{{ msg }}</div>{% endif %}
+{% if error %}<div class="alert err" role="alert">{{ error }}</div>{% endif %}
+{% if inv.status == 'rejected' %}<div class="alert err" role="alert">{{ tr('proof_rejected', note=inv.review_note or '') }}</div>{% endif %}
+{% if inv.status == 'review' %}<div class="alert info" role="status">{{ tr('proof_sent') }}</div>{% endif %}
+{% if inv.status == 'paid' %}<div class="alert ok" role="status">{{ tr('paid_on', date=inv.paid_fmt) }}</div>{% endif %}
+</div>
+
+<div class="inv-layout">
+  <article class="card inv-doc">
+    <header class="inv-head">
+      {{ ui.brand(app_name) }}
+      <div class="inv-meta">
+        <span class="pill {{ {'paid': 'up', 'open': 'warn', 'review': 'paused', 'rejected': 'down', 'void': 'paused'}[inv.status] }}">{{ inv.status_label }}</span>
+        <span class="mono">{{ inv.number }}</span>
+      </div>
+    </header>
+    <div class="inv-parties">
+      <div><span class="eyebrow">{{ tr('bill_to') }}</span><strong>{{ owner.company or owner.name }}</strong><span class="muted small">{{ owner.name }} · {{ owner.email }}</span></div>
+      <div><span class="eyebrow">{{ tr('issued') }}</span><span>{{ inv.created_fmt }}</span>
+        <span class="eyebrow">{{ tr('col_due') }}</span><span>{{ inv.due_fmt }}</span></div>
+      <div><span class="eyebrow">{{ app_name }}</span><span class="small muted">{{ company }}</span></div>
+    </div>
+    <table class="inv-lines">
+      <thead><tr><th scope="col">{{ tr('item') }}</th><th scope="col" class="r">{{ tr('col_total') }}</th></tr></thead>
+      <tbody>
+        <tr><td>{{ tr('plan_month', plan=inv.plan_name, months=inv.months) }}<div class="small muted">{{ inv.kind_label }}{% if inv.period_start %} · {{ inv.period_fmt }}{% endif %}</div></td><td class="r">{{ inv.amount_fmt }}</td></tr>
+        {% if inv.discount %}<tr><td>{{ tr('credit') }}</td><td class="r">− {{ inv.discount_fmt }}</td></tr>{% endif %}
+        <tr><td>{{ tr('unique_code') }}<div class="small muted">{{ tr('unique_code_why') }}</div></td><td class="r">{{ inv.unique_code }}</td></tr>
+      </tbody>
+      <tfoot><tr><th scope="row">{{ tr('col_total') }}</th><td class="r"><strong class="inv-total">{{ inv.total_fmt }}</strong></td></tr></tfoot>
+    </table>
+  </article>
+
+  {% if can_pay and owner.id == user.id %}
+  <aside class="inv-pay no-print">
+    <section class="card pay-card">
+      <h2>{{ tr('how_to_pay') }}</h2>
+      <ol class="pay-steps">
+        <li><span>{{ tr('pay_exact', total='') }}</span>
+          <div class="amount-box"><span class="amount">{{ inv.total_fmt }}</span>
+            <button class="btn sm ghost" type="button" data-copy="{{ inv.total }}" data-copied="{{ tr('copied') }}">{{ tr('copy') }}</button></div>
+          {% if banks %}
+          <div class="banks">
+            {% for b in banks %}
+            <div class="bank">
+              <div><span class="bank-name">{{ b.bank }}</span><span class="mono">{{ b.number }}</span><span class="small muted">{{ tr('acc_holder') }}: {{ b.holder }}</span></div>
+              <button class="btn sm ghost" type="button" data-copy="{{ b.number|replace(' ', '')|replace('-', '') }}" data-copied="{{ tr('copied') }}">{{ tr('copy') }}</button>
+            </div>
+            {% endfor %}
+          </div>
+          {% else %}<p class="alert info">{{ tr('no_bank') }}</p>{% endif %}
+        </li>
+        <li>{{ tr('pay_step2') }}</li>
+        <li>{{ tr('pay_step3') }}</li>
+      </ol>
+    </section>
+    <section class="card pay-card">
+      <h2>{{ tr('upload_proof') }}</h2>
+      <form method="post" action="/app/billing/invoices/{{ inv.id }}/proof" enctype="multipart/form-data" class="stack">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <div class="field"><label for="file">{{ tr('proof_file') }}</label>
+          <label class="drop" for="file">{{ ic.icon('plus', 20) }}<span id="file-name">{{ tr('proof_file_hint') }}</span></label>
+          <input id="file" class="sr-only" name="file" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" required></div>
+        <div class="field"><label for="sender">{{ tr('proof_sender') }}</label><input id="sender" name="sender" type="text" required maxlength="100" autocomplete="name"></div>
+        <div class="field"><label for="bank">{{ tr('proof_bank') }}</label><input id="bank" name="bank" type="text" maxlength="60" placeholder="BCA, Mandiri, BRI…"></div>
+        <div class="field"><label for="note">{{ tr('proof_note') }}</label><input id="note" name="note" type="text" maxlength="300"></div>
+        <button class="btn" type="submit">{{ ic.icon('send', 18) }}{{ tr('send_proof') }}</button>
+      </form>
+    </section>
+    <form method="post" action="/app/billing/invoices/{{ inv.id }}/cancel" data-confirm="{{ tr('cancel_invoice') }}?">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><button class="linkbtn danger" type="submit">{{ tr('cancel_invoice') }}</button>
+    </form>
+  </aside>
+  {% elif inv.proof_file %}
+  <aside class="inv-pay no-print">
+    <section class="card pay-card">
+      <h2>{{ tr('upload_proof') }}</h2>
+      <p class="small">{{ tr('col_sender') }}: <strong>{{ inv.proof_sender }}</strong>{% if inv.proof_bank %} · {{ inv.proof_bank }}{% endif %}</p>
+      {% if inv.proof_note %}<p class="small muted">{{ inv.proof_note }}</p>{% endif %}
+      <a class="btn ghost sm" href="/app/billing/invoices/{{ inv.id }}/proof" target="_blank" rel="noopener">{{ tr('view_proof') }}</a>
+    </section>
+  </aside>
+  {% endif %}
+</div>
+{% endblock %}

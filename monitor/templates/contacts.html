@@ -41,7 +41,7 @@
     <div class="form-grid">
       <div class="field"><label for="channel">{{ tr('channel') }}</label>
         <select id="channel" name="channel">
-          <option value="whatsapp" {% if values.channel == 'whatsapp' or not values.channel %}selected{% endif %}>WhatsApp{% if not wa_on %} ({{ tr('not_setup') }}){% endif %}</option>
+          <option value="whatsapp" {% if values.channel == 'whatsapp' or not values.channel %}selected{% endif %}>WhatsApp{% if not wa_plan_ok %} (Business){% elif not wa_on %} ({{ tr('not_setup') }}){% endif %}</option>
           <option value="email" {% if values.channel == 'email' %}selected{% endif %}>Email{% if not email_on %} ({{ tr('not_setup') }}){% endif %}</option>
           <option value="telegram" {% if values.channel == 'telegram' %}selected{% endif %}>Telegram{% if not tg_on %} ({{ tr('not_setup') }}){% endif %}</option>
         </select></div>
@@ -52,7 +52,7 @@
     </div>
     <div class="panel-body">
       <p class="small muted" data-channel="telegram" {% if values.channel != 'telegram' %}hidden{% endif %}>{{ tg_help }}</p>
-      <p class="small muted" data-channel="whatsapp" {% if values.channel and values.channel != 'whatsapp' %}hidden{% endif %}>{{ tr('wa_help', number=(' (' ~ wa_number ~ ')') if wa_number else '') }}</p>
+      <p class="small muted" data-channel="whatsapp" {% if values.channel and values.channel != 'whatsapp' %}hidden{% endif %}>{% if wa_plan_ok %}{{ tr('wa_help', number=(' (' ~ wa_number ~ ')') if wa_number else '') }}{% else %}{{ tr('err_wa_plan') }} <a href="/app/billing">{{ tr('upgrade_to', plan='Business') }}</a>{% endif %}</p>
     </div>
     <div class="form-actions"><button class="btn" type="submit">{{ tr('save') }}</button></div>
   </form>

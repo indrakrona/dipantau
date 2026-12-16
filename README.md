@@ -84,3 +84,21 @@ To test against sites on your own machine, set `ALLOW_PRIVATE_TARGETS=true` (nev
 - Public status pages, monthly reports, multi-region checks, domain expiry
 - Admin panel (use `create-user` and the SQLite database for now)
 - Password reset by email
+
+## Billing
+
+Plans: Trial (14 days, Business features) → Basic Rp 50.000 / Business Rp 200.000 per month, or Managed (set by an admin).
+
+1. The customer picks a plan on **Tagihan / Billing**. An invoice is created with a 3-digit unique code added to the total.
+2. They transfer the exact total to an account listed on the invoice and upload the receipt (JPG/PNG/WEBP/PDF, max 5 MB; stored in `data/proofs`, served only to the owner and admins).
+3. An admin confirms it on **Admin · Pembayaran** (`/app/admin/billing`); the plan activates. "Not found" sends it back with a reason.
+4. Renewal invoices are issued 7 days before the period ends. Paying during the trial keeps the remaining trial days.
+   Basic → Business is an immediate upgrade with credit for unused days; Business → Basic applies at renewal.
+5. After the period ends, monitoring continues for `GRACE_DAYS` (3), then pauses until payment. Settings and history are kept.
+
+Admins: set `ADMIN_EMAILS`, or, when no admin exists, open the one-time link printed in the server log
+(`No admin yet. Log in as the owner, then open …/app/admin/claim?token=…`). Admins run on Managed with no expiry.
+Reminders go to the account e-mail when SMTP is configured, and new receipts to the admins (plus `ADMIN_TELEGRAM_CHAT_ID`).
+
+Adding Midtrans later: invoices already carry `method` and `gateway_ref`; a webhook handler only needs to verify the
+notification and call `billing.apply_payment(store, invoice)`, the same function the admin approval uses.

@@ -9,6 +9,8 @@
       <a href="/app" {% if page == 'overview' %}aria-current="page"{% endif %}>{{ ic.icon('chart') }}{{ tr('overview') }}</a>
       <a href="/app/incidents" {% if page == 'incidents' %}aria-current="page"{% endif %}>{{ ic.icon('alert-triangle') }}{{ tr('incidents') }}</a>
       <a href="/app/contacts" {% if page == 'contacts' %}aria-current="page"{% endif %}>{{ ic.icon('users') }}{{ tr('alert_contacts') }}</a>
+      <a href="/app/billing" {% if page == 'billing' %}aria-current="page"{% endif %}>{{ ic.icon('calendar') }}{{ tr('billing') }}</a>
+      {% if user.is_admin %}<a href="/app/admin/billing" {% if page == 'admin' %}aria-current="page"{% endif %}>{{ ic.icon('shield-check') }}{{ tr('admin_billing') }}</a>{% endif %}
       <a href="/app/settings" {% if page == 'settings' %}aria-current="page"{% endif %}>{{ ic.icon('settings') }}{{ tr('settings') }}</a>
     </nav>
     <div class="who">
@@ -21,6 +23,9 @@
     </div>
   </aside>
   <main class="main">
+    {% if bill %}<div class="bill-banner {{ bill.tone }}" role="{{ 'alert' if bill.tone == 'err' else 'status' }}">
+      {{ ic.icon('alert-triangle' if bill.tone != 'info' else 'info', 20) }}<span>{{ bill.text }}</span>
+      <a class="btn sm{{ ' dark' if bill.tone != 'info' else '' }}" href="{{ bill.link }}">{{ bill.action }}</a></div>{% endif %}
     {% block main %}{% endblock %}
   </main>
 </div>

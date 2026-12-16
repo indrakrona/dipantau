@@ -16,6 +16,7 @@ import aiohttp
 from aiohttp.abc import AbstractResolver
 from aiohttp.resolver import ThreadedResolver
 
+from . import billing
 from . import settings as cfg
 from .i18n import fmt_duration, t
 
@@ -306,10 +307,11 @@ class Engine:
         while True:
             try:
                 now = time.time()
-                for site in self.store.due_sites(now):
+                for site in self.store.due_sites(now, billing.GRACE_DAYS * billing.DAY):
                     if site["id"] in self.running:
                         continue
-                    self.store.schedule(site["id"], now + site["interval"])
+                    every = max(site["interval"], billing.PLANS.get(site["plan"], billing.PLANS["trial"])["interval"])
+                    self.store.schedule(site["id"], now + every)
                     self.running.add(site["id"])
                     asyncio.create_task(self._run(site["id"]))
             except Exception:
@@ -329,12 +331,14 @@ class Engine:
         site = self.store.site(site_id)
         if site is None or site["paused"]:
             return None
-        res = await http_check(self.check_session, site["url"], site["keyword"])
+        # Keyword (defacement) checks are a Business feature.
+        keyword = site["keyword"] if billing.limits(self.store.subscription(site["user_id"]))["keyword"] else None
+        res = await http_check(self.check_session, site["url"], keyword)
         attempt = 0
         while not res.ok and attempt < cfg.RETRIES and not res.error.startswith("blocked"):
             attempt += 1
             await asyncio.sleep(cfg.RETRY_DELAY)
-            res = await http_check(self.check_session, site["url"], site["keyword"])
+            res = await http_check(self.check_session, site["url"], keyword)
         site = self.store.site(site_id)  # may have been deleted or paused meanwhile
         if site is None or site["paused"]:
             return None
@@ -365,12 +369,14 @@ class Engine:
             kw["date"] = fmt_date(expires, lang)
         alert = build_alert(key, tag, lang, site["name"], site["url"], **kw)
         contacts = self.store.contacts_for(site["user_id"])
+        if not billing.limits(self.store.subscription(site["user_id"]))["whatsapp"]:
+            contacts = [c for c in contacts if c["channel"] != "whatsapp"]  # WhatsApp is a Business feature
         await self.notifier.send_all(contacts, alert)
 
     async def ssl_loop(self, every=6 * 3600):
         await asyncio.sleep(20)
         while True:
-            for site in self.store.https_sites():
+            for site in self.store.https_sites(time.time(), billing.GRACE_DAYS * billing.DAY):
                 try:
                     await self.check_ssl(site)
                 except Exception as e:

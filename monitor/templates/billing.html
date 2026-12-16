@@ -1,0 +1,83 @@
+{% extends "app_base.html" %}
+{% import "_icons.html" as ic %}
+{% block title %}{{ tr('billing') }} · {{ app_name }}{% endblock %}
+{% block main %}
+<div class="topbar">
+  <div class="title"><h1>{{ tr('billing') }}</h1><span class="small muted">{{ tr('bill_p') }}</span></div>
+  {{ ui.lang_switch(lang, path, tr('language')) }}
+</div>
+{% if msg %}<div class="alert {{ 'ok' if msg_ok else 'info' }}" role="status">{{ msg }}</div>{% endif %}
+{% if error %}<div class="alert err" role="alert">{{ error }}</div>{% endif %}
+
+<section class="card plan-now">
+  <div class="plan-now-main">
+    <span class="eyebrow">{{ tr('your_plan') }}</span>
+    <div class="plan-now-name"><h2>{{ plan_name }}</h2>
+      <span class="pill {{ {'active': 'up', 'trialing': 'up', 'past_due': 'warn', 'paused': 'down'}.get(st, 'paused') }}">{{ st_label }}</span></div>
+    <p>{{ status_line }}</p>
+    {% if limits %}<p class="small muted">{{ limits }}</p>{% endif %}
+    {% if next_plan %}
+    <form method="post" action="/app/billing/choose" class="row">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="plan" value="{{ sub.plan }}"><input type="hidden" name="action" value="keep">
+      <span class="small">{{ tr('bill_next_plan', plan=next_plan) }}</span>
+      <button class="linkbtn" type="submit">{{ tr('bill_keep_plan', plan=plan_name) }}</button>
+    </form>
+    {% endif %}
+  </div>
+  {% if unpaid %}
+  <a class="plan-now-inv" href="/app/billing/invoices/{{ unpaid.id }}">
+    <span class="small muted">{{ unpaid.number }}</span>
+    <strong class="mono-lg">{{ invoices[0].total_fmt if invoices and invoices[0].id == unpaid.id else '' }}</strong>
+    <span class="pill {{ 'paused' if unpaid.status == 'review' else ('down' if unpaid.status == 'rejected' else 'warn') }}">{{ tr('inv_' ~ unpaid.status) }}</span>
+    <span class="btn sm">{{ tr('bn_pay') if unpaid.status != 'review' else tr('view') }}{{ ic.icon('arrow-right', 16) }}</span>
+  </a>
+  {% endif %}
+</section>
+
+{% if sub.plan != 'managed' %}
+<section class="stack">
+  <div class="section-head"><h2 class="h2">{{ tr('choose_plan') }}</h2><p class="muted">{{ tr('choose_plan_p') }}</p></div>
+  <div class="grid2 plans">
+    {% for p in options %}
+    <div class="card plan{{ ' hi' if p.highlight }}{{ ' is-current' if p.current }}">
+      <div class="plan-top"><h3>{{ p.name }}</h3>{% if p.current %}<span class="badge soft">{{ tr('current') }}</span>{% elif p.highlight %}<span class="badge">{{ tr('popular') }}</span>{% endif %}</div>
+      <p class="price">{{ p.price }}<small> {{ tr('per_month') }}</small></p>
+      <p class="small muted">{{ p.limits }}</p>
+      {% if p.action %}
+      <form method="post" action="/app/billing/choose" class="stack">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="plan" value="{{ p.id }}">
+        <button class="btn{{ '' if p.action == 'pay' and p.highlight else ' ghost' }}" type="submit">{{ p.label }}</button>
+        {% if p.note %}<span class="small muted">{{ p.note }}</span>{% endif %}
+      </form>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  <p class="small muted">{{ tr('managed_note') }} {% if contact_email %}<a href="mailto:{{ contact_email }}">{{ tr('contact_us') }}</a>{% elif contact_whatsapp %}<a href="https://wa.me/{{ contact_whatsapp|replace('+','')|replace(' ','')|replace('-','') }}">{{ tr('contact_us') }}</a>{% endif %}</p>
+</section>
+{% endif %}
+
+<section class="card panel">
+  <div class="panel-head"><h2>{{ tr('invoices') }}</h2></div>
+  {% if invoices %}
+  <div class="scroll">
+  <table class="data">
+    <thead><tr><th scope="col">{{ tr('col_invoice') }}</th><th scope="col">{{ tr('col_plan') }}</th><th scope="col">{{ tr('col_period') }}</th>
+      <th scope="col" class="r">{{ tr('col_total') }}</th><th scope="col">{{ tr('col_status') }}</th><th scope="col"></th></tr></thead>
+    <tbody>
+    {% for i in invoices %}
+    <tr>
+      <th scope="row"><span class="site-name">{{ i.number }}</span><span class="sub">{{ i.created_fmt }}</span></th>
+      <td>{{ i.plan_name }}<div class="sub">{{ i.kind_label }}</div></td>
+      <td class="muted">{{ i.period_fmt }}</td>
+      <td class="r">{{ i.total_fmt }}</td>
+      <td><span class="pill {{ {'paid': 'up', 'open': 'warn', 'review': 'paused', 'rejected': 'down', 'void': 'paused'}[i.status] }}">{{ i.status_label }}</span></td>
+      <td><a href="/app/billing/invoices/{{ i.id }}">{{ tr('view') }}</a></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="panel-body muted">{{ tr('no_invoices') }}</p>{% endif %}
+</section>
+{% endblock %}

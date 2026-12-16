@@ -43,8 +43,8 @@
       <div class="field"><label for="name">{{ tr('site_name') }}</label>
         <input id="name" name="name" type="text" placeholder="{{ tr('site_name_hint') }}" value="{{ values.name or '' }}"></div>
       <div class="field"><label for="keyword">{{ tr('site_keyword') }}</label>
-        <input id="keyword" name="keyword" type="text" value="{{ values.keyword or '' }}" aria-describedby="kw-hint">
-        <span class="hint" id="kw-hint">{{ tr('site_keyword_hint') }}</span></div>
+        <input id="keyword" name="keyword" type="text" value="{{ values.keyword or '' }}" aria-describedby="kw-hint"{% if not keyword_ok %} disabled{% endif %}>
+        <span class="hint" id="kw-hint">{% if keyword_ok %}{{ tr('site_keyword_hint') }}{% else %}{{ tr('keyword_business') }} <a href="/app/billing">{{ tr('upgrade_to', plan='Business') }}</a>{% endif %}</span></div>
       <div class="field"><label for="interval">{{ tr('site_interval') }}</label>
         <select id="interval" name="interval">
           {% for m in intervals %}<option value="{{ m }}" {% if values.interval == m|string %}selected{% endif %}>{{ tr('minutes', n=m) }}</option>{% endfor %}
