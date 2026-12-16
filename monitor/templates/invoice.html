@@ -49,13 +49,15 @@
           <div class="amount-box"><span class="amount">{{ inv.total_fmt }}</span>
             <button class="btn sm ghost" type="button" data-copy="{{ inv.total }}" data-copied="{{ tr('copied') }}">{{ tr('copy') }}</button></div>
           {% if qris %}
-          <div class="qris">
-            <div class="qris-head"><strong>{{ tr('pay_qris_h') }}</strong><span class="badge-qris">QRIS</span></div>
-            <a class="qris-img" href="{{ qris.url }}" target="_blank" rel="noopener"><img src="{{ qris.url }}" alt="QRIS KRONA DIGITAL JAYA INTI" width="900" height="1268"></a>
+          <details class="qris">
+            <summary class="qris-head"><span class="qris-title"><span class="badge-qris">QRIS</span><strong>{{ tr('pay_qris_h') }}</strong></span>{{ ic.icon('chevron-down', 18, 'chev') }}</summary>
+            <div class="qris-body">
+            <a class="qris-img" href="{{ qris.url }}" target="_blank" rel="noopener"><img src="{{ qris.url }}" alt="QRIS KRONA DIGITAL JAYA INTI" width="900" height="1268" loading="lazy"></a>
             <p class="small">{{ tr('pay_qris_p', total=inv.total_fmt) }}</p>
             <p class="small qris-warn">{{ ic.icon('alert-triangle', 16) }}<span>{{ tr('pay_qris_exact', code=inv.unique_code) }}</span></p>
             <a class="small" href="{{ qris.url }}" download="QRIS-{{ inv.number }}.jpg">{{ ic.icon('arrow-right', 14) }} {{ tr('download_qris') }}</a>
-          </div>
+            </div>
+          </details>
           {% endif %}
           {% if banks %}
           {% if qris %}<p class="or">{{ tr('pay_or_bank') }}</p>{% endif %}

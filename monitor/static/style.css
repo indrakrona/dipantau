@@ -425,3 +425,13 @@ input[type=date], input[type=tel], input[type=number] { font: 400 15px/24px var(
 .qris-thumb img { display: block; width: 100%; height: auto; }
 .qris-admin .stack { flex: 1 1 300px; }
 @media print { .qris { display: none; } }
+/* QRIS accordion */
+details.qris { padding: 0; gap: 0; }
+details.qris > summary { list-style: none; cursor: pointer; padding: 14px var(--space-4); border-radius: var(--radius-lg); }
+details.qris > summary::-webkit-details-marker { display: none; }
+details.qris > summary:hover { background: var(--pulse-soft); }
+details.qris[open] > summary { border-bottom: var(--border-hairline) solid var(--line); border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+.qris-title { display: inline-flex; align-items: center; gap: var(--space-2); }
+details.qris .chev { color: var(--pulse-strong); transition: transform .2s; }
+details.qris[open] .chev { transform: rotate(180deg); }
+.qris-body { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); }
