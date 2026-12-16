@@ -18,7 +18,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from . import admin as admin_mod
 from . import content_admin, public
-from . import site
+from . import geo, site
 from . import billing as bl
 from . import settings as cfg
 from .engine import build_alert, fmt_date, fmt_time, host_is_public
@@ -128,11 +128,23 @@ def build_app(store, engine, notifier, billing=None):
     limiter = LoginLimiter()
 
     def lang_of(request):
+        """Logged-in users: their setting. Visitors: ?lang= (shareable/indexable URL) > their EN/ID choice (cookie)
+        > country of their IP address (Indonesia -> id, elsewhere -> en) > browser language."""
         user = request.get("user")
         if user:
             return user["lang"]
-        lang = request.cookies.get("lang")
-        return lang if lang in LANGS else cfg.DEFAULT_LANG
+        if "lang" not in request:
+            q, c = request.query.get("lang"), request.cookies.get("lang")
+            if q in LANGS:
+                request["lang"] = q
+            elif c in LANGS:
+                request["lang"] = c
+            elif store.get_setting("cfg_geo_lang", "1") == "1":
+                request["lang"] = geo.detect(client_ip(request), request.headers.get("User-Agent", ""),
+                                             request.headers.get("Accept-Language", ""), cfg.DEFAULT_LANG)
+            else:
+                request["lang"] = cfg.DEFAULT_LANG
+        return request["lang"]
 
     def render(request, template, status=200, **ctx):
         lang = lang_of(request)
@@ -162,6 +174,14 @@ def build_app(store, engine, notifier, billing=None):
             profile=site.profile(store), wa_digits=site.wa_digits,
         )
         resp = web.Response(text=env.get_template(template).render(**ctx), content_type="text/html", status=status)
+        resp.headers["Content-Language"] = lang
+        if not user:
+            resp.headers["Vary"] = "Cookie, Accept-Language"
+            q = request.query.get("lang")
+            if q in LANGS and q != request.cookies.get("lang") and not geo.is_bot(request.headers.get("User-Agent", "")):
+                # someone opened a ?lang= link: keep that language as they browse on
+                resp.set_cookie("lang", q, max_age=365 * 86400, samesite="Lax", secure=cfg.SECURE_COOKIES)
+            resp.headers.setdefault("Cache-Control", "private, max-age=0")
         if anon_csrf and request.cookies.get("csrf_anon") != anon_csrf:
             resp.set_cookie("csrf_anon", anon_csrf, httponly=True, samesite="Lax", secure=cfg.SECURE_COOKIES)
         return resp

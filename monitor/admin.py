@@ -212,6 +212,7 @@ def routes(c):
         need_admin(request)
         return c.render(
             request, "admin_settings.html", page="admin_settings", s=bl.current_settings(),
+            geo_lang=store.get_setting("cfg_geo_lang", "1") == "1",
             banks=(c.bank_accounts() + [{}, {}, {}])[:3],
             qris=c.qris_info(), qris_enabled=store.get_setting("qris_enabled", "1") == "1",
             qris_custom=bool(store.get_setting("qris_file")),
@@ -243,10 +244,12 @@ def routes(c):
             log(request, "settings_billing", ", ".join(f"{k}={vals[k]}" for k in changed) or "no change")
         elif which == "platform":
             store.set_setting("cfg_allow_signup", "1" if data.get("allow_signup") else "0")
+            store.set_setting("cfg_geo_lang", "1" if data.get("geo_lang") else "0")
             store.set_setting("cfg_contact_email", data.get("contact_email", "")[:200])
             store.set_setting("cfg_contact_whatsapp", re.sub(r"[^0-9+ \-]", "", data.get("contact_whatsapp", ""))[:30])
             bl.apply_settings(store)
-            log(request, "settings_platform", f"signup={'open' if cfg.ALLOW_SIGNUP else 'closed'}")
+            log(request, "settings_platform", f"signup={'open' if cfg.ALLOW_SIGNUP else 'closed'}, "
+                                              f"auto-language={'on' if data.get('geo_lang') else 'off'}")
         else:
             raise web.HTTPNotFound()
         c.redirect("/app/admin/settings", msg="adm_saved", ok="1")

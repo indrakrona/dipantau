@@ -9,6 +9,9 @@
 {% if meta.keywords %}<meta name="keywords" content="{{ meta.keywords }}">{% endif %}
 <meta name="robots" content="{{ meta.robots }}">
 <link rel="canonical" href="{{ meta.canonical }}">
+{% if meta.alt_id %}<link rel="alternate" hreflang="id" href="{{ meta.alt_id }}">
+<link rel="alternate" hreflang="en" href="{{ meta.alt_en }}">
+<link rel="alternate" hreflang="x-default" href="{{ meta.alt_id }}">{% endif %}
 <meta property="og:type" content="{{ meta.og_type }}">
 <meta property="og:site_name" content="{{ meta.site_name }}">
 <meta property="og:title" content="{{ meta.title }}">

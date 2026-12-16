@@ -317,7 +317,11 @@ def meta(store, request_path, lang, page=None, title=None, desc=None, image=None
     img = image or s["og_image"] or "/static/img/og-image.png"
     return {
         "title": full, "description": (desc or pg.get("desc_" + lang) or "")[:300], "keywords": s["keywords"],
-        "canonical": base + (path if path != "/" else "/"), "image": img if img.startswith("http") else base + img,
+        # Pages exist in both languages (?lang=en); articles are written in one language, so no alternates.
+        "canonical": base + path + ("?lang=en" if lang == "en" and og_type != "article" else ""),
+        "alt_id": base + path if og_type != "article" else None,
+        "alt_en": base + path + "?lang=en" if og_type != "article" else None,
+        "image": img if img.startswith("http") else base + img,
         "og_type": og_type, "site_name": s["site_name"], "locale": "id_ID" if lang == "id" else "en_US",
         "google_verify": s["google_verify"], "bing_verify": s["bing_verify"],
         "robots": "noindex, nofollow" if (s["noindex"] or noindex) else "index, follow, max-image-preview:large",
