@@ -17,7 +17,7 @@ from aiohttp import web
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from . import admin as admin_mod
-from . import content_admin, public
+from . import content_admin, mcp, public
 from . import geo, legal, site
 from . import billing as bl
 from . import settings as cfg
@@ -1020,7 +1020,8 @@ def build_app(store, engine, notifier, billing=None):
     ctx = SimpleNamespace(store=store, notifier=notifier, billing=billing, lang_of=lang_of, client_ip=client_ip,
                           render=render, form=form, check_csrf=check_csrf,
                           redirect=redirect, safe_next=safe_next, fmt_date=fmt_date, fmt_time=fmt_time, ago=ago,
-                          invoice_view=invoice_view, bank_accounts=bank_accounts, qris_info=qris_info)
+                          invoice_view=invoice_view, bank_accounts=bank_accounts, qris_info=qris_info,
+                          user_limits=user_limits, intervals=INTERVALS)
 
     app = web.Application(middlewares=[session_mw], client_max_size=cfg.PROOF_MAX_BYTES + 256 * 1024)
     app.add_routes([
@@ -1068,6 +1069,7 @@ def build_app(store, engine, notifier, billing=None):
         log.warning("media backfill/seed skipped: %s", e)
     app.add_routes(public.routes(ctx))
     app.add_routes(content_admin.routes(ctx))
+    app.add_routes(mcp.routes(ctx))
     return app
 
 

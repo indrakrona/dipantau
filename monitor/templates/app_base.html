@@ -11,6 +11,7 @@
       <a href="/app/contacts" {% if page == 'contacts' %}aria-current="page"{% endif %}>{{ ic.icon('users') }}{{ tr('alert_contacts') }}</a>
       <a href="/app/billing" {% if page == 'billing' %}aria-current="page"{% endif %}>{{ ic.icon('calendar') }}{{ tr('billing') }}</a>
       <a href="/app/settings" {% if page == 'settings' %}aria-current="page"{% endif %}>{{ ic.icon('settings') }}{{ tr('settings') }}</a>
+      <a href="/app/mcp" {% if page == 'mcp' %}aria-current="page"{% endif %}>{{ ic.icon('link') }}{{ tr('mcp_nav') }}</a>
     </nav>
     {% if user.is_admin %}
     <nav aria-label="{{ tr('admin') }}" class="admin-nav">

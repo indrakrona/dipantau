@@ -342,6 +342,8 @@ def llms_txt(store, base):
             f"- Free trial: {bl.TRIAL_DAYS} days on the chosen plan.",
             "- Alerts: WhatsApp, Telegram, e-mail. Also SSL-expiry reminders and keyword (defacement) checks.",
             "- Payment: QRIS or bank transfer in Rupiah.",
+            f"- AI agents: MCP server at {base}/mcp (Streamable HTTP; OAuth sign-in or API key). Tools to read status, "
+            "uptime and incidents and to add, change, pause or delete monitors.",
             f"- Contact: {p['email']} · WhatsApp {p['whatsapp']} · {p['phone']}"]
     out += [f"- Office: {a['label']}: {a['text']}" for a in p["addresses"]]
     out += ["", "## Pages", f"- [Home and pricing]({base}/): what diPantau does, plans and FAQ",

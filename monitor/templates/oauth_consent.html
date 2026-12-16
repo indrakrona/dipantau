@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% import "_icons.html" as ic %}
+{% block title %}{{ tr('oa_title') }} · {{ app_name }}{% endblock %}
+{% block body %}
+<main class="auth">
+  {{ ui.brand(app_name) }}
+  <div class="card oauth-card">
+    {% if error %}
+      <h1>{{ tr('oa_error_h') }}</h1>
+      <div class="alert err" role="alert">{{ error }}</div>
+      <p class="small muted">{{ tr('oa_error_p') }}</p>
+    {% else %}
+      <div class="oauth-icon">{{ ic.icon('link', 28) }}</div>
+      <h1>{{ tr('oa_h', client=client.name, app=app_name) }}</h1>
+      <p class="small muted">{{ tr('oa_signed_in', email=user.email) }}</p>
+      {% if verified_domain %}<p class="small">{{ ic.icon('shield-check', 14) }} {{ tr('oa_verified', domain=verified_domain) }}</p>
+      {% else %}<p class="small muted">{{ tr('oa_unverified') }}</p>{% endif %}
+      <form method="post" action="/oauth/authorize" class="stack">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        {% for k in ['response_type', 'client_id', 'redirect_uri', 'scope', 'state', 'code_challenge', 'code_challenge_method', 'resource'] %}
+        <input type="hidden" name="{{ k }}" value="{{ q[k] }}">{% endfor %}
+        <ul class="oauth-perms">
+          <li>{{ ic.icon('eye', 18) }}<span>{{ tr('oa_read') }}</span></li>
+          {% if 'write' in wants %}
+          <li><label class="oauth-write"><input type="checkbox" name="allow_write" value="1" checked>
+            <span>{{ tr('oa_write') }}</span></label></li>
+          {% endif %}
+        </ul>
+        <p class="small muted">{{ tr('oa_never') }}</p>
+        <p class="small muted">{{ tr('oa_back_to', host=redirect_host) }}</p>
+        <div class="oauth-actions">
+          <button class="btn" type="submit" name="decision" value="allow">{{ tr('oa_allow') }}</button>
+          <button class="btn ghost" type="submit" name="decision" value="deny">{{ tr('cancel') }}</button>
+        </div>
+        <p class="small muted">{{ tr('oa_manage') }}</p>
+      </form>
+    {% endif %}
+  </div>
+</main>
+{% endblock %}

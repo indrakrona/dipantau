@@ -177,6 +177,53 @@ CREATE TABLE IF NOT EXISTS people (
     name TEXT NOT NULL,
     created REAL NOT NULL
 );
+-- MCP access for AI agents: personal API keys and OAuth (clients, one-time codes, grants with tokens)
+CREATE TABLE IF NOT EXISTS api_keys (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    prefix TEXT NOT NULL,
+    key_hash TEXT NOT NULL UNIQUE,
+    scope TEXT NOT NULL,                    -- 'read' | 'read write'
+    created REAL NOT NULL,
+    last_used REAL,
+    revoked REAL
+);
+CREATE TABLE IF NOT EXISTS oauth_clients (
+    client_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    redirect_uris TEXT NOT NULL,            -- JSON list
+    kind TEXT NOT NULL,                     -- 'dcr' (registered here) | 'cimd' (metadata document URL)
+    created REAL NOT NULL,
+    fetched REAL
+);
+CREATE TABLE IF NOT EXISTS oauth_codes (
+    code_hash TEXT PRIMARY KEY,
+    client_id TEXT NOT NULL,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    redirect_uri TEXT NOT NULL,
+    challenge TEXT NOT NULL,
+    scope TEXT NOT NULL,
+    resource TEXT NOT NULL,
+    expires REAL NOT NULL,
+    used INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS oauth_grants (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    client_id TEXT NOT NULL,
+    client_name TEXT NOT NULL,
+    scope TEXT NOT NULL,
+    resource TEXT NOT NULL,
+    access_hash TEXT UNIQUE,
+    access_expires REAL,
+    refresh_hash TEXT UNIQUE,
+    refresh_expires REAL,
+    prev_refresh_hash TEXT,
+    created REAL NOT NULL,
+    last_used REAL,
+    revoked REAL
+);
 """
 
 
@@ -400,6 +447,16 @@ class Store:
     def delete_site(self, site_id, user_id):
         self._run("DELETE FROM sites WHERE id=? AND user_id=?", (site_id, user_id))
 
+    def update_site(self, site_id, user_id, name, keyword, interval):
+        self._run("UPDATE sites SET name=?, keyword=?, interval=?, next_check=0 WHERE id=? AND user_id=?",
+                  (name, keyword, interval, site_id, user_id))
+
+    def recent_checks(self, site_id, limit=20):
+        return self._all("SELECT * FROM checks WHERE site_id=? ORDER BY ts DESC LIMIT ?", (site_id, limit))
+
+    def incidents_for_site(self, site_id, limit=20):
+        return self._all("SELECT * FROM incidents WHERE site_id=? ORDER BY started DESC LIMIT ?", (site_id, limit))
+
     def set_paused(self, site_id, user_id, paused):
         self._run("UPDATE sites SET paused=?, next_check=0 WHERE id=? AND user_id=?", (int(paused), site_id, user_id))
         if paused:  # a paused site should not stay "down"
@@ -570,10 +627,127 @@ class Store:
         )
 
     def prune(self, keep_days):
-        cur = self._run("DELETE FROM checks WHERE ts<?", (time.time() - keep_days * 86400,))
-        self._run("DELETE FROM sessions WHERE expires<?", (time.time(),))
-        self._run("DELETE FROM wa_messages WHERE created<?", (time.time() - keep_days * 86400,))
+        now = time.time()
+        cur = self._run("DELETE FROM checks WHERE ts<?", (now - keep_days * 86400,))
+        self._run("DELETE FROM sessions WHERE expires<?", (now,))
+        self._run("DELETE FROM wa_messages WHERE created<?", (now - keep_days * 86400,))
+        self._run("DELETE FROM oauth_codes WHERE expires<?", (now - 3600,))
+        self._run("DELETE FROM oauth_grants WHERE (revoked IS NOT NULL AND revoked<?) OR refresh_expires<?",
+                  (now - 30 * 86400, now - 30 * 86400))
+        # clients that registered themselves but never got (or no longer have) an approved grant
+        self._run("DELETE FROM oauth_clients WHERE created<? AND client_id NOT IN (SELECT client_id FROM oauth_grants)",
+                  (now - 90 * 86400,))
         return cur.rowcount
+
+    # MCP: API keys ---------------------------------------------------------
+    def create_api_key(self, user_id, name, scope):
+        key = "dpk_" + secrets.token_urlsafe(32)
+        self._run("INSERT INTO api_keys (user_id, name, prefix, key_hash, scope, created) VALUES (?,?,?,?,?,?)",
+                  (user_id, name, key[:12], _token_hash(key), scope, time.time()))
+        return key
+
+    def api_keys_for(self, user_id):
+        return self._all("SELECT * FROM api_keys WHERE user_id=? AND revoked IS NULL ORDER BY created DESC", (user_id,))
+
+    def revoke_api_key(self, key_id, user_id):
+        return self._run("UPDATE api_keys SET revoked=? WHERE id=? AND user_id=? AND revoked IS NULL",
+                         (time.time(), key_id, user_id)).rowcount
+
+    def count_api_keys(self, user_id):
+        return self._one("SELECT COUNT(*) FROM api_keys WHERE user_id=? AND revoked IS NULL", (user_id,))[0]
+
+    def user_by_api_key(self, key):
+        """(user row, key row) for a live key on an enabled account, else (None, None)."""
+        k = self._one("SELECT * FROM api_keys WHERE key_hash=? AND revoked IS NULL", (_token_hash(key),))
+        if not k:
+            return None, None
+        u = self._one("SELECT * FROM users WHERE id=? AND disabled=0", (k["user_id"],))
+        if not u:
+            return None, None
+        if not k["last_used"] or time.time() - k["last_used"] > 60:
+            self._run("UPDATE api_keys SET last_used=? WHERE id=?", (time.time(), k["id"]))
+        return u, k
+
+    # MCP: OAuth ------------------------------------------------------------
+    def oauth_client(self, client_id):
+        return self._one("SELECT * FROM oauth_clients WHERE client_id=?", (client_id,))
+
+    def save_oauth_client(self, client_id, name, redirect_uris, kind):
+        import json
+        self._run("INSERT INTO oauth_clients (client_id, name, redirect_uris, kind, created, fetched) VALUES (?,?,?,?,?,?) "
+                  "ON CONFLICT(client_id) DO UPDATE SET name=excluded.name, redirect_uris=excluded.redirect_uris, "
+                  "fetched=excluded.fetched", (client_id, name, json.dumps(redirect_uris), kind, time.time(), time.time()))
+
+    def create_oauth_code(self, client_id, user_id, redirect_uri, challenge, scope, resource, ttl=600):
+        code = secrets.token_urlsafe(32)
+        self._run("INSERT INTO oauth_codes (code_hash, client_id, user_id, redirect_uri, challenge, scope, resource, expires) "
+                  "VALUES (?,?,?,?,?,?,?,?)",
+                  (_token_hash(code), client_id, user_id, redirect_uri, challenge, scope, resource, time.time() + ttl))
+        return code
+
+    def take_oauth_code(self, code):
+        """The code row, marked used. A code that was already used is returned with used=1 (replay)."""
+        row = self._one("SELECT * FROM oauth_codes WHERE code_hash=?", (_token_hash(code),))
+        if row and not row["used"]:
+            self._run("UPDATE oauth_codes SET used=1 WHERE code_hash=?", (row["code_hash"],))
+        return row
+
+    def create_grant(self, user_id, client_id, client_name, scope, resource, access_ttl, refresh_ttl):
+        access, refresh = "dpa_" + secrets.token_urlsafe(32), "dpr_" + secrets.token_urlsafe(32)
+        now = time.time()
+        self._run("INSERT INTO oauth_grants (user_id, client_id, client_name, scope, resource, access_hash, access_expires, "
+                  "refresh_hash, refresh_expires, created) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                  (user_id, client_id, client_name, scope, resource, _token_hash(access), now + access_ttl,
+                   _token_hash(refresh), now + refresh_ttl, now))
+        return access, refresh
+
+    def rotate_grant(self, refresh, client_id, access_ttl, refresh_ttl):
+        """New token pair for a refresh token. Reusing an old (already rotated) refresh token revokes the grant.
+        Returns (grant, access, refresh) or (None, error)."""
+        h = _token_hash(refresh)
+        now = time.time()
+        g = self._one("SELECT * FROM oauth_grants WHERE refresh_hash=?", (h,))
+        if not g:
+            stolen = self._one("SELECT id FROM oauth_grants WHERE prev_refresh_hash=? AND revoked IS NULL", (h,))
+            if stolen:
+                self._run("UPDATE oauth_grants SET revoked=? WHERE id=?", (now, stolen["id"]))
+            return None, "invalid_grant"
+        if g["revoked"] or g["refresh_expires"] < now or g["client_id"] != client_id:
+            return None, "invalid_grant"
+        if not self._one("SELECT 1 FROM users WHERE id=? AND disabled=0", (g["user_id"],)):
+            return None, "invalid_grant"
+        access, new_refresh = "dpa_" + secrets.token_urlsafe(32), "dpr_" + secrets.token_urlsafe(32)
+        self._run("UPDATE oauth_grants SET access_hash=?, access_expires=?, refresh_hash=?, refresh_expires=?, "
+                  "prev_refresh_hash=? WHERE id=?",
+                  (_token_hash(access), now + access_ttl, _token_hash(new_refresh), now + refresh_ttl, h, g["id"]))
+        return g, (access, new_refresh)
+
+    def user_by_access_token(self, token):
+        """(user row, grant row) for a live access token on an enabled account, else (None, None)."""
+        g = self._one("SELECT * FROM oauth_grants WHERE access_hash=? AND revoked IS NULL AND access_expires>?",
+                      (_token_hash(token), time.time()))
+        if not g:
+            return None, None
+        u = self._one("SELECT * FROM users WHERE id=? AND disabled=0", (g["user_id"],))
+        if not u:
+            return None, None
+        if not g["last_used"] or time.time() - g["last_used"] > 60:
+            self._run("UPDATE oauth_grants SET last_used=? WHERE id=?", (time.time(), g["id"]))
+        return u, g
+
+    def revoke_token(self, token):
+        """RFC 7009: revoke the grant an access or refresh token belongs to. Unknown tokens are ignored."""
+        h = _token_hash(token)
+        self._run("UPDATE oauth_grants SET revoked=? WHERE (access_hash=? OR refresh_hash=?) AND revoked IS NULL",
+                  (time.time(), h, h))
+
+    def grants_for(self, user_id):
+        return self._all("SELECT * FROM oauth_grants WHERE user_id=? AND revoked IS NULL AND refresh_expires>? "
+                         "ORDER BY created DESC", (user_id, time.time()))
+
+    def revoke_grant(self, grant_id, user_id):
+        return self._run("UPDATE oauth_grants SET revoked=? WHERE id=? AND user_id=? AND revoked IS NULL",
+                         (time.time(), grant_id, user_id)).rowcount
 
     # billing ---------------------------------------------------------------
     def subscription(self, user_id):

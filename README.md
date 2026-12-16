@@ -68,6 +68,25 @@ docker compose exec web python -m monitor create-user client@company.co.id "Clie
 - **Telegram:** create a bot with `@BotFather`, put its token in `TELEGRAM_BOT_TOKEN` and its username in `TELEGRAM_BOT_USERNAME`. Clients message the bot `/start`, it replies with their chat ID, and they paste it into Alert contacts.
 - **Email:** any SMTP mailbox. Port 465 uses SSL; other ports use STARTTLS.
 
+## AI agents (MCP)
+
+`/mcp` is a remote MCP server (Streamable HTTP, JSON responses, stateless) so customers can connect Claude, ChatGPT,
+Cursor and other agents to their account. It serves both modern clients (protocol 2026-07-28: per-request `_meta`,
+`server/discover`, mirrored `Mcp-Method`/`Mcp-Name` headers) and legacy `initialize` clients (2025-03-26 to 2025-11-25).
+
+- **Tools** (all plans; plan limits apply): `get_account`, `list_monitors`, `get_monitor`, `list_incidents`,
+  `list_contacts` (scope `read`); `add_monitor`, `update_monitor`, `pause_monitor`, `resume_monitor`, `check_now`,
+  `delete_monitor` (needs `confirm: true`), `send_test_alert` (scope `write`).
+- **API keys:** Settings → AI agents (`/app/mcp`), read-only or read & change, shown once, stored as SHA-256 hashes.
+  Send as `Authorization: Bearer dpk_...`.
+- **OAuth 2.1** (built in, for Claude.ai / ChatGPT connectors): protected-resource metadata at
+  `/.well-known/oauth-protected-resource[/mcp]`, server metadata at `/.well-known/oauth-authorization-server`,
+  `/oauth/authorize` (consent page; the user can leave out write access), `/oauth/token`, `/oauth/register` (dynamic
+  registration), `/oauth/revoke`. PKCE S256 required, Client ID Metadata Documents supported, tokens bound to the
+  `/mcp` resource (RFC 8707), `iss` in the redirect (RFC 9207), 1-hour access tokens, 60-day rotating refresh tokens
+  (reuse of an old refresh token revokes the connection). Users disconnect apps on the same page.
+- Limits: 120 MCP requests per minute per key or connection, 20 client registrations per IP per hour.
+
 ## Run locally
 
 ```bash
