@@ -1,0 +1,13 @@
+<dialog class="media-picker" id="media-picker" aria-labelledby="mp-title" data-empty="{{ tr('media_empty') }}" data-error="{{ tr('art_err_image') }}">
+  <div class="mp-head">
+    <h2 id="mp-title">{{ tr('media_library') }}</h2>
+    <label class="sr-only" for="mp-q">{{ tr('search') }}</label>
+    <input id="mp-q" type="search" placeholder="{{ tr('media_search') }}" data-mp-search>
+    <label class="btn sm">{{ ic.icon('upload', 16) }}{{ tr('media_upload') }}<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple class="sr-only" data-mp-upload></label>
+    <button type="button" class="icon-btn" data-mp-close aria-label="{{ tr('close') }}">{{ ic.icon('x', 20) }}</button>
+  </div>
+  <p class="small muted mp-hint" data-mp-status>{{ tr('media_pick_hint') }}</p>
+  <div class="mp-grid" data-mp-grid role="listbox" aria-label="{{ tr('media_library') }}"></div>
+  <div class="mp-foot"><button type="button" class="btn ghost sm" data-mp-more hidden>{{ tr('load_more') }}</button>
+    <a class="small" href="/app/admin/media" target="_blank" rel="noopener">{{ tr('media_manage') }} ↗</a></div>
+</dialog>

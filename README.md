@@ -113,7 +113,15 @@ per client on the admin user page. Alerts only go to as many contacts as the pla
 ## Public website
 
 - `/insight` and `/insight/<slug>`: articles written in Markdown in Admin → Artikel Insight (cover image, key points,
-  category, tags, scheduling, per-article SEO, Google snippet preview, inline image upload). Raw HTML is escaped.
+  category, tags, scheduling, per-article SEO, Google snippet preview). Raw HTML is escaped.
+  Each article has a Bahasa Indonesia and an English version (tabs in the editor; either may be left out). Visitors get
+  their language; a missing translation falls back to the other with a note. English lives at `?lang=en` with
+  hreflang alternates and its own sitemap entry.
+- Media library (Admin → Pustaka media): drag-and-drop multi-upload, images resized to 2000 px with EXIF/GPS removed,
+  WebP thumbnails, alt text per language, usage tracking ("used in"), unused/no-alt filters, and a picker inside the
+  article editor for inline images and covers. Files: `data/media/`, thumbnails `data/media/thumbs/`.
+- Language: visitors from Indonesian IP addresses see Bahasa Indonesia, others English (offline GeoLite2 lookup,
+  switchable in Admin → Pengaturan platform); their own EN/ID choice always wins.
 - `/kontak`: company details from Admin → Profil perusahaan, and a contact form (honeypot, minimum time on page,
   5 messages/hour per IP) that lands in Admin → Pesan masuk.
 - SEO & GEO (Admin → SEO & GEO): titles/descriptions per page (ID/EN), title template, social image,

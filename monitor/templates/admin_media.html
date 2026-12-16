@@ -1,0 +1,58 @@
+{% extends "app_base.html" %}
+{% import "_icons.html" as ic %}
+{% block title %}{{ tr('media_library') }} · {{ app_name }}{% endblock %}
+{% block main %}
+<div class="topbar">
+  <div class="title"><h1>{{ tr('media_library') }}</h1><span class="small muted">{{ tr('media_p', n=total, size=total_size) }}</span></div>
+</div>
+{% if msg %}<div class="alert {{ 'ok' if msg_ok else 'info' }}" role="status">{{ msg }}</div>{% endif %}
+{% if error %}<div class="alert err" role="alert">{{ error }}</div>{% endif %}
+
+<form class="dropzone card" method="post" action="/app/admin/media/upload" enctype="multipart/form-data" data-dropzone>
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label class="dz-inner">
+    <span class="dz-icon">{{ ic.icon('upload', 28) }}</span>
+    <strong>{{ tr('media_drop') }}</strong>
+    <span class="small muted">{{ tr('media_drop_hint') }}</span>
+    <input type="file" name="files" accept="image/jpeg,image/png,image/webp,image/gif" multiple class="sr-only" data-dz-input>
+  </label>
+  <noscript><button class="btn sm" type="submit">{{ tr('media_upload') }}</button></noscript>
+</form>
+
+<form class="toolbar" method="get" action="/app/admin/media" role="search">
+  <label class="sr-only" for="q">{{ tr('search') }}</label><input id="q" name="q" type="search" value="{{ q }}" placeholder="{{ tr('media_search') }}">
+  <input type="hidden" name="f" value="{{ f }}">
+  <button class="btn ghost" type="submit">{{ ic.icon('search', 18) }}{{ tr('search') }}</button>
+</form>
+<nav class="tabs" aria-label="Filter">
+  <a href="/app/admin/media{{ '?q=' ~ q|urlencode if q else '' }}" {% if not f %}aria-current="page"{% endif %}>{{ tr('f_all') }} <span class="mono">{{ total }}</span></a>
+  <a href="/app/admin/media?f=unused{{ '&q=' ~ q|urlencode if q else '' }}" {% if f == 'unused' %}aria-current="page"{% endif %}>{{ tr('media_unused') }} <span class="mono">{{ n_unused }}</span></a>
+  <a href="/app/admin/media?f=noalt{{ '&q=' ~ q|urlencode if q else '' }}" {% if f == 'noalt' %}aria-current="page"{% endif %}>{{ tr('media_noalt') }} <span class="mono">{{ n_noalt }}</span></a>
+</nav>
+
+{% if rows %}
+<ul class="media-grid">
+  {% for m in rows %}
+  <li class="media-tile">
+    <a href="/app/admin/media/{{ m.id }}" class="mt-img"><img src="{{ m.thumb }}" alt="{{ m.alt_id or m.alt_en or '' }}" loading="lazy" width="{{ m.width or 480 }}" height="{{ m.height or 320 }}"></a>
+    <div class="mt-body">
+      <a href="/app/admin/media/{{ m.id }}" class="mt-title">{{ m.title or m.name }}</a>
+      <span class="small muted mono">{{ m.width }}×{{ m.height }} · {{ m.size }}</span>
+      <span class="mt-tags">
+        {% if m.used %}<span class="pill up">{{ tr('media_used_n', n=m.used|length) }}</span>{% else %}<span class="pill paused">{{ tr('media_unused') }}</span>{% endif %}
+        {% if not (m.alt_id and m.alt_en) %}<span class="pill warn" title="{{ tr('media_noalt_hint') }}">{{ tr('media_noalt_short') }}</span>{% endif %}
+      </span>
+    </div>
+    <button type="button" class="mt-copy" data-copy="{{ base_url }}{{ m.url }}" data-copied="{{ tr('copied') }}" title="{{ tr('copy_link') }}">{{ ic.icon('copy', 16) }}<span class="sr-only">{{ tr('copy_link') }}</span></button>
+  </li>
+  {% endfor %}
+</ul>
+{% if pages > 1 %}
+<nav class="page-nums" aria-label="Pages">
+  {% for p in range(1, pages + 1) %}<a href="/app/admin/media?page={{ p }}{{ '&q=' ~ q|urlencode if q else '' }}{{ '&f=' ~ f if f else '' }}" {% if p == page_no %}aria-current="page"{% endif %}>{{ p }}</a>{% endfor %}
+</nav>
+{% endif %}
+{% else %}
+<div class="card empty"><img src="/static/img/empty-state-sites.svg" alt="" width="400" height="300"><p>{{ tr('media_empty') }}</p></div>
+{% endif %}
+{% endblock %}

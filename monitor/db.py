@@ -146,6 +146,13 @@ CREATE TABLE IF NOT EXISTS articles (
     published_at REAL, created REAL NOT NULL, updated REAL
 );
 CREATE INDEX IF NOT EXISTS idx_articles_pub ON articles(status, published_at);
+CREATE TABLE IF NOT EXISTS media (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    title TEXT, alt_id TEXT, alt_en TEXT,
+    width INTEGER, height INTEGER, bytes INTEGER, mime TEXT,
+    user_id INTEGER, created REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS contact_messages (
     id INTEGER PRIMARY KEY,
     name TEXT NOT NULL, email TEXT NOT NULL, phone TEXT, company TEXT, topic TEXT,
@@ -203,6 +210,7 @@ class Store:
         self._migrate_subscriptions()
         self._backfill_subscriptions()
         self._migrate_people()
+        self._migrate_articles()
 
     def _migrate_subscriptions(self):
         """Columns for plan-at-sign-up, monthly/yearly cycles and Managed limits; old 'trial' rows become a
@@ -227,6 +235,23 @@ class Store:
             else:
                 self.db.execute("INSERT INTO subscriptions (user_id, plan, cycle, on_trial, period_end, updated) "
                                 "VALUES (?,?,?,1,?,?)", (u["id"], plan, cycle, now + billing.TRIAL_DAYS * 86400, now))
+        self.db.commit()
+
+    ARTICLE_EN = ("title_en", "excerpt_en", "key_points_en", "body_en", "cover_alt_en", "seo_title_en", "seo_desc_en")
+
+    def _migrate_articles(self):
+        """Articles hold both languages: the plain columns are Bahasa Indonesia, *_en the English version.
+        Older single-language English articles move into the English columns."""
+        have = {r[1] for r in self.db.execute("PRAGMA table_info(articles)")}
+        if "title_en" in have:
+            return
+        for col in self.ARTICLE_EN:
+            self.db.execute(f"ALTER TABLE articles ADD COLUMN {col} TEXT")
+        self.db.execute("""UPDATE articles SET title_en=title, excerpt_en=excerpt, key_points_en=key_points, body_en=body,
+                           cover_alt_en=cover_alt, seo_title_en=seo_title, seo_desc_en=seo_desc,
+                           title='', excerpt=NULL, key_points=NULL, body='', cover_alt=NULL, seo_title=NULL, seo_desc=NULL
+                           WHERE lang='en'""")
+        self.db.execute("UPDATE articles SET lang='id'")
         self.db.commit()
 
     def _migrate_people(self):
@@ -710,7 +735,8 @@ class Store:
         if category:
             where.append("lower(category)=?"); args.append(category.lower())
         if query:
-            where.append("(lower(title) LIKE ? OR lower(tags) LIKE ?)"); args += [f"%{query.lower()}%"] * 2
+            where.append("(lower(title) LIKE ? OR lower(COALESCE(title_en,'')) LIKE ? OR lower(tags) LIKE ? OR slug LIKE ?)")
+            args += [f"%{query.lower()}%"] * 4
         sql = "SELECT * FROM articles" + (" WHERE " + " AND ".join(where) if where else "")
         sql += " ORDER BY COALESCE(published_at, created) DESC LIMIT ? OFFSET ?"
         return self._all(sql, (*args, limit, offset))
@@ -755,6 +781,41 @@ class Store:
 
     def add_view(self, article_id):
         self._run("UPDATE articles SET views=views+1 WHERE id=?", (article_id,))
+
+    # media library -----------------------------------------------------------
+    def media_list(self, query="", limit=60, offset=0):
+        where, args = "", []
+        if query:
+            where = " WHERE lower(name) LIKE ? OR lower(COALESCE(title,'')) LIKE ? OR lower(COALESCE(alt_id,'')) LIKE ? OR lower(COALESCE(alt_en,'')) LIKE ?"
+            args = [f"%{query.lower()}%"] * 4
+        return self._all(f"SELECT * FROM media{where} ORDER BY created DESC, id DESC LIMIT ? OFFSET ?", (*args, limit, offset))
+
+    def media_count(self, query=""):
+        if query:
+            q = f"%{query.lower()}%"
+            return self._one("SELECT COUNT(*) FROM media WHERE lower(name) LIKE ? OR lower(COALESCE(title,'')) LIKE ? "
+                             "OR lower(COALESCE(alt_id,'')) LIKE ? OR lower(COALESCE(alt_en,'')) LIKE ?", (q, q, q, q))[0]
+        return self._one("SELECT COUNT(*) FROM media")[0]
+
+    def media_get(self, media_id):
+        return self._one("SELECT * FROM media WHERE id=?", (media_id,))
+
+    def media_by_name(self, name):
+        return self._one("SELECT * FROM media WHERE name=?", (name,))
+
+    def add_media(self, **f):
+        f.setdefault("created", time.time())
+        cols = ", ".join(f)
+        return self._run(f"INSERT INTO media ({cols}) VALUES ({','.join('?' * len(f))})", tuple(f.values())).lastrowid
+
+    def update_media(self, media_id, title, alt_id, alt_en):
+        self._run("UPDATE media SET title=?, alt_id=?, alt_en=? WHERE id=?", (title, alt_id, alt_en, media_id))
+
+    def delete_media(self, media_id):
+        self._run("DELETE FROM media WHERE id=?", (media_id,))
+
+    def media_names(self):
+        return {r[0] for r in self._all("SELECT name FROM media")}
 
     # contact messages ------------------------------------------------------
     def add_message(self, **f):

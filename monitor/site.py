@@ -169,15 +169,47 @@ def reading_minutes(body):
     return max(1, math.ceil(len(re.findall(r"\w+", body or "")) / 200))
 
 
+ARTICLE_FIELDS = ("title", "excerpt", "key_points", "body", "cover_alt", "seo_title", "seo_desc")
+
+
+def article_langs(a):
+    """Languages an article is written in: 'id' (plain columns) and/or 'en' (*_en columns)."""
+    keys = a.keys() if hasattr(a, "keys") else a
+    out = []
+    if (a["title"] or "").strip():
+        out.append("id")
+    if "title_en" in keys and (a["title_en"] or "").strip():
+        out.append("en")
+    return out or ["id"]
+
+
+def article_url(slug, show, langs):
+    # Bahasa Indonesia is the main URL; English gets ?lang=en when both versions exist.
+    return f"/insight/{slug}" + ("?lang=en" if show == "en" and "id" in langs else "")
+
+
 def article_view(a, lang):
+    """The article in the visitor's language, falling back to the other language when it has no translation."""
     from .engine import fmt_date
+    langs = article_langs(a)
+    show = lang if lang in langs else langs[0]
+    sfx = "_en" if show == "en" else ""
+    d = dict(a)
+    for f in ARTICLE_FIELDS:
+        d[f] = d.get(f + sfx) or ("" if f in ("title", "body") else None)
     tags = [x.strip() for x in (a["tags"] or "").split(",") if x.strip()]
-    return {**dict(a), "tags_list": tags, "date_fmt": fmt_date(a["published_at"] or a["created"], lang),
-            "iso": time.strftime("%Y-%m-%dT%H:%M:%S+07:00", time.gmtime((a["published_at"] or a["created"]) + 7 * 3600)),
-            "updated_iso": time.strftime("%Y-%m-%dT%H:%M:%S+07:00", time.gmtime((a["updated"] or a["created"]) + 7 * 3600)),
-            "minutes": reading_minutes(a["body"]),
-            "points": [x.strip(" -•\t") for x in (a["key_points"] or "").splitlines() if x.strip(" -•\t")],
-            "url": f"/insight/{a['slug']}"}
+    d.update({
+        "lang": show, "langs": langs, "fallback": show != lang, "tags_list": tags,
+        "date_fmt": fmt_date(a["published_at"] or a["created"], lang),
+        "iso": time.strftime("%Y-%m-%dT%H:%M:%S+07:00", time.gmtime((a["published_at"] or a["created"]) + 7 * 3600)),
+        "updated_iso": time.strftime("%Y-%m-%dT%H:%M:%S+07:00", time.gmtime((a["updated"] or a["created"]) + 7 * 3600)),
+        "minutes": reading_minutes(d["body"]),
+        "points": [x.strip(" -•\t") for x in (d["key_points"] or "").splitlines() if x.strip(" -•\t")],
+        "url": article_url(a["slug"], show, langs),
+        "url_id": f"/insight/{a['slug']}" if "id" in langs else None,
+        "url_en": article_url(a["slug"], "en", langs) if "en" in langs else None,
+    })
+    return d
 
 
 # ---------------------------------------------------------------------------- schema.org (JSON-LD)
@@ -225,6 +257,7 @@ def article_schema(store, base, a):
     return ld({"@context": "https://schema.org", "@graph": [
         {"@type": "BlogPosting", "headline": a["title"], "description": a["seo_desc"] or a["excerpt"],
          "datePublished": a["iso"], "dateModified": a["updated_iso"], "inLanguage": "id-ID" if a["lang"] == "id" else "en",
+         **({"translationOfWork": {"@id": base + a["url_id"]}} if a["lang"] == "en" and a["url_id"] else {}),
          "author": {"@type": "Person", "name": a["author"] or "Tim diPantau"},
          "publisher": {"@id": base + "/#org"}, "mainEntityOfPage": base + a["url"],
          "image": base + (a["cover"] or "/static/img/og-image.png"), "keywords": a["tags"] or "",
@@ -260,17 +293,29 @@ def robots_txt(store, base):
 
 
 def sitemap_xml(store, base):
-    def url(loc, mod, prio, freq):
-        return (f"<url><loc>{html.escape(base + loc)}</loc><lastmod>{time.strftime('%Y-%m-%d', time.gmtime(mod))}</lastmod>"
+    def url(loc, mod, prio, freq, alts=None):
+        links = "".join(f'<xhtml:link rel="alternate" hreflang="{hl}" href="{html.escape(base + u)}"/>'
+                        for hl, u in (alts or {}).items())
+        return (f"<url><loc>{html.escape(base + loc)}</loc>{links}<lastmod>{time.strftime('%Y-%m-%d', time.gmtime(mod))}</lastmod>"
                 f"<changefreq>{freq}</changefreq><priority>{prio}</priority></url>")
+
+    def both(path, mod, prio, freq):
+        alts = {"id": path, "en": path + "?lang=en", "x-default": path}
+        return [url(path, mod, prio, freq, alts), url(path + "?lang=en", mod, prio, freq, alts)]
+
     now = time.time()
     arts = store.articles(status="published", limit=1000)
     latest = max([a["updated"] or a["created"] for a in arts] or [now])
-    items = [url("/", now, "1.0", "weekly"), url("/insight", latest, "0.8", "daily"), url("/kontak", now, "0.6", "monthly"),
-             url("/signup", now, "0.7", "monthly")]
-    items += [url(f"/insight/{a['slug']}", a["updated"] or a["created"], "0.7", "monthly") for a in arts]
-    return ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
-            + "".join(items) + "</urlset>\n")
+    items = (both("/", now, "1.0", "weekly") + both("/insight", latest, "0.8", "daily")
+             + both("/kontak", now, "0.6", "monthly") + both("/signup", now, "0.7", "monthly"))
+    for a in arts:
+        mod, langs = a["updated"] or a["created"], article_langs(a)
+        if len(langs) == 2:
+            items += both(f"/insight/{a['slug']}", mod, "0.7", "monthly")
+        else:
+            items.append(url(f"/insight/{a['slug']}", mod, "0.7", "monthly"))
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
+            'xmlns:xhtml="http://www.w3.org/1999/xhtml">' + "".join(items) + "</urlset>\n")
 
 
 def llms_txt(store, base):
@@ -294,8 +339,9 @@ def llms_txt(store, base):
             f"- [Sign up]({base}/signup): start a free trial"]
     arts = store.articles(status="published", limit=50)
     if arts:
-        out += ["", "## Articles"] + [f"- [{a['title']}]({base}/insight/{a['slug']}): {a['excerpt'] or ''}".rstrip(": ")
-                                      for a in arts]
+        views = [article_view(a, "en") for a in arts]  # English where translated
+        out += ["", "## Articles"] + [f"- [{v['title']}]({base}{v['url']}): {v['excerpt'] or ''}".rstrip(": ")
+                                      for v in views]
     if s["faq"]:
         out += ["", "## FAQ"]
         for f in s["faq"]:
@@ -304,7 +350,8 @@ def llms_txt(store, base):
     return "\n".join(out).strip() + "\n"
 
 
-def meta(store, request_path, lang, page=None, title=None, desc=None, image=None, og_type="website", noindex=False):
+def meta(store, request_path, lang, page=None, title=None, desc=None, image=None, og_type="website", noindex=False,
+         alternates=True):
     """Title, description, canonical, social tags for one public page."""
     s = seo(store)
     base = cfg.BASE_URL.rstrip("/")
@@ -317,10 +364,10 @@ def meta(store, request_path, lang, page=None, title=None, desc=None, image=None
     img = image or s["og_image"] or "/static/img/og-image.png"
     return {
         "title": full, "description": (desc or pg.get("desc_" + lang) or "")[:300], "keywords": s["keywords"],
-        # Pages exist in both languages (?lang=en); articles are written in one language, so no alternates.
-        "canonical": base + path + ("?lang=en" if lang == "en" and og_type != "article" else ""),
-        "alt_id": base + path if og_type != "article" else None,
-        "alt_en": base + path + "?lang=en" if og_type != "article" else None,
+        # Pages exist in both languages (?lang=en); an article only when it has been translated.
+        "canonical": base + path + ("?lang=en" if lang == "en" and alternates else ""),
+        "alt_id": base + path if alternates else None,
+        "alt_en": base + path + "?lang=en" if alternates else None,
         "image": img if img.startswith("http") else base + img,
         "og_type": og_type, "site_name": s["site_name"], "locale": "id_ID" if lang == "id" else "en_US",
         "google_verify": s["google_verify"], "bing_verify": s["bing_verify"],

@@ -1,10 +1,10 @@
-<article class="post-card">
+<article class="post-card" lang="{{ a.lang }}">
   <a class="post-cover" href="{{ a.url }}" tabindex="-1" aria-hidden="true">
     {% if a.cover %}<img src="{{ a.cover }}" alt="" loading="lazy" width="1200" height="630">
     {% else %}<span class="cover-ph"><span>{{ a.category or 'Insight' }}</span></span>{% endif %}
   </a>
   <div class="post-body">
-    <div class="post-meta">{% if a.category %}<a class="chip-sm" href="/insight?c={{ a.category|urlencode }}">{{ a.category }}</a>{% endif %}<span>{{ a.date_fmt }}</span><span>{{ tr('min_read', n=a.minutes) }}</span></div>
+    <div class="post-meta">{% if a.category %}<a class="chip-sm" href="/insight?c={{ a.category|urlencode }}">{{ a.category }}</a>{% endif %}<span>{{ a.date_fmt }}</span><span>{{ tr('min_read', n=a.minutes) }}</span>{% if a.fallback %}<span class="lang-badge" title="{{ tr('art_only_in_' ~ a.lang) }}">{{ 'Bahasa Indonesia' if a.lang == 'id' else 'English' }}</span>{% endif %}</div>
     <h3><a href="{{ a.url }}">{{ a.title }}</a></h3>
     {% if a.excerpt %}<p>{{ a.excerpt }}</p>{% endif %}
   </div>

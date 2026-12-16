@@ -1051,10 +1051,15 @@ def build_app(store, engine, notifier, billing=None):
         web.static("/static", HERE / "static"),
     ])
     app.add_routes(admin_mod.routes(ctx))
+    try:
+        from . import media as media_mod
+        media_mod.backfill(store)
+    except Exception as e:  # never block start-up on the library
+        log.warning("media backfill skipped: %s", e)
     app.add_routes(public.routes(ctx))
     app.add_routes(content_admin.routes(ctx))
     return app
 
 
 _MSG_KEYS = {"site_added", "saved", "pw_changed", "msg_invoice_made", "msg_switch_set", "msg_cancelled",
-             "msg_proof_sent", "adm_approved", "adm_rejected", "adm_saved", "adm_deleted", "adm_deleted_article"}
+             "msg_proof_sent", "adm_approved", "adm_rejected", "adm_saved", "adm_deleted", "adm_deleted_article", "media_uploaded", "media_deleted"}

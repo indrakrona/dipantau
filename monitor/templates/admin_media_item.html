@@ -1,0 +1,38 @@
+{% extends "app_base.html" %}
+{% import "_icons.html" as ic %}
+{% block title %}{{ m.title or m.name }} · {{ tr('media_library') }}{% endblock %}
+{% block main %}
+<div class="topbar">
+  <div class="title"><a class="small" href="/app/admin/media">← {{ tr('media_library') }}</a><h1>{{ m.title or m.name }}</h1>
+    <span class="small muted mono">{{ m.name }} · {{ m.width }}×{{ m.height }} · {{ m.size }} · {{ m.when }}</span></div>
+  <a class="btn ghost" href="{{ m.url }}" target="_blank" rel="noopener">{{ ic.icon('external', 16) }}{{ tr('media_open') }}</a>
+</div>
+{% if msg %}<div class="alert {{ 'ok' if msg_ok else 'info' }}" role="status">{{ msg }}</div>{% endif %}
+<div class="media-detail">
+  <figure class="card md-figure"><img src="{{ m.url }}" alt="{{ m.alt_id or '' }}" width="{{ m.width }}" height="{{ m.height }}"></figure>
+  <div class="stack">
+    <form class="card panel" method="post" action="/app/admin/media/{{ m.id }}">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="panel-body stack pad-top">
+        <div class="field"><label for="title">{{ tr('media_title') }}</label><input id="title" name="title" type="text" maxlength="120" value="{{ m.title or '' }}"></div>
+        <div class="field"><label for="alt_id">{{ tr('media_alt') }} · Bahasa Indonesia</label><input id="alt_id" name="alt_id" type="text" maxlength="200" lang="id" value="{{ m.alt_id or '' }}"></div>
+        <div class="field"><label for="alt_en">{{ tr('media_alt') }} · English</label><input id="alt_en" name="alt_en" type="text" maxlength="200" lang="en" value="{{ m.alt_en or '' }}">
+          <span class="hint">{{ tr('media_alt_hint') }}</span></div>
+        <div class="row"><button class="btn" type="submit">{{ tr('save') }}</button></div>
+      </div>
+    </form>
+    <section class="card panel"><div class="panel-head"><h2>{{ tr('media_use') }}</h2></div><div class="panel-body stack">
+      <div class="copy-field"><span class="small muted">URL</span><code>{{ base_url }}{{ m.url }}</code><button type="button" class="btn ghost sm" data-copy="{{ base_url }}{{ m.url }}" data-copied="{{ tr('copied') }}">{{ ic.icon('copy', 14) }}{{ tr('copy') }}</button></div>
+      <div class="copy-field"><span class="small muted">Markdown (ID)</span><code>![{{ m.alt_id or m.title }}]({{ m.url }})</code><button type="button" class="btn ghost sm" data-copy="![{{ m.alt_id or m.title }}]({{ m.url }})" data-copied="{{ tr('copied') }}">{{ ic.icon('copy', 14) }}{{ tr('copy') }}</button></div>
+      <div class="copy-field"><span class="small muted">Markdown (EN)</span><code>![{{ m.alt_en or m.title }}]({{ m.url }})</code><button type="button" class="btn ghost sm" data-copy="![{{ m.alt_en or m.title }}]({{ m.url }})" data-copied="{{ tr('copied') }}">{{ ic.icon('copy', 14) }}{{ tr('copy') }}</button></div>
+    </div></section>
+    <section class="card panel"><div class="panel-head"><h2>{{ tr('media_used_in') }}</h2></div><div class="panel-body">
+      {% if used %}<ul class="plain-list">{% for u in used %}<li><a href="{{ u.link }}">{{ u.label }}</a> <span class="small muted">{{ tr('media_kind_' ~ u.kind) }}</span></li>{% endfor %}</ul>
+      {% else %}<p class="muted small">{{ tr('media_not_used') }}</p>{% endif %}
+    </div></section>
+    <form method="post" action="/app/admin/media/{{ m.id }}/delete" data-confirm="{{ tr('media_delete_used', n=used|length) if used else tr('media_delete_q') }}" class="delete-row">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><button class="linkbtn danger" type="submit">{{ ic.icon('trash', 16) }} {{ tr('media_delete') }}</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

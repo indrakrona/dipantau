@@ -20,12 +20,12 @@
 <div class="wrap section insight-list">
   {% if featured %}
   {% set a = featured %}
-  <article class="post-featured">
+  <article class="post-featured" lang="{{ a.lang }}">
     <a class="post-cover" href="{{ a.url }}" tabindex="-1" aria-hidden="true">
       {% if a.cover %}<img src="{{ a.cover }}" alt="" width="1200" height="630">{% else %}<span class="cover-ph big"><span>{{ a.category or 'Insight' }}</span></span>{% endif %}
     </a>
     <div class="post-body">
-      <div class="post-meta"><span class="badge">{{ tr('featured') }}</span>{% if a.category %}<a class="chip-sm" href="/insight?c={{ a.category|urlencode }}">{{ a.category }}</a>{% endif %}<span>{{ a.date_fmt }}</span><span>{{ tr('min_read', n=a.minutes) }}</span></div>
+      <div class="post-meta"><span class="badge">{{ tr('featured') }}</span>{% if a.category %}<a class="chip-sm" href="/insight?c={{ a.category|urlencode }}">{{ a.category }}</a>{% endif %}<span>{{ a.date_fmt }}</span><span>{{ tr('min_read', n=a.minutes) }}</span>{% if a.fallback %}<span class="lang-badge" title="{{ tr('art_only_in_' ~ a.lang) }}">{{ 'Bahasa Indonesia' if a.lang == 'id' else 'English' }}</span>{% endif %}</div>
       <h2><a href="{{ a.url }}">{{ a.title }}</a></h2>
       {% if a.excerpt %}<p class="lead">{{ a.excerpt }}</p>{% endif %}
       <a class="btn" href="{{ a.url }}">{{ tr('read_more') }}{{ ic.icon('arrow-right', 18) }}</a>

@@ -8,6 +8,7 @@ import time
 
 from aiohttp import web
 
+from . import media as media_mod
 from . import settings as cfg
 from . import site
 from .i18n import t
@@ -44,14 +45,36 @@ def routes(c):
                 fields[part.name] = (await part.text())[:100_000]
         return fields, blob, too_big
 
-    def save_image(blob):
-        ext = image_ext(blob)
-        if not ext:
-            return None
-        MEDIA_DIR.mkdir(parents=True, exist_ok=True)
-        name = f"{time.strftime('%Y%m')}-{secrets.token_hex(5)}.{ext}"
-        (MEDIA_DIR / name).write_bytes(blob)
-        return f"/media/{name}"
+    async def read_files(request, limit=MAX_IMAGE, max_files=20):
+        """Multipart with several image files: returns (fields, [(filename, blob or None if too big)])."""
+        fields, files = {}, []
+        reader = await request.multipart()
+        async for part in reader:
+            if part.filename:
+                blob, big = b"", False
+                while True:
+                    chunk = await part.read_chunk(65536)
+                    if not chunk:
+                        break
+                    blob += chunk
+                    if len(blob) > limit:
+                        big = True
+                        break
+                if len(files) < max_files and (blob or big):
+                    files.append((part.filename, None if big else blob))
+            elif part.name:
+                fields[part.name] = (await part.text())[:2000]
+        return fields, files
+
+    def save_image(blob, filename="", request=None, alt_id="", alt_en=""):
+        """Store an image in the media library; returns its URL or None."""
+        row = media_mod.save(store, blob, filename, request["user"]["id"] if request else None, alt_id, alt_en)
+        return media_mod.url(row["name"]) if row else None
+
+    def library_url(value):
+        """A cover picked from the library: accept only /media/<file> that exists."""
+        m = re.fullmatch(r"/media/([A-Za-z0-9_\-]+\.(?:jpg|png|webp|gif))", (value or "").strip())
+        return value.strip() if m and (MEDIA_DIR / m.group(1)).is_file() else None
 
     # articles ----------------------------------------------------------------
     async def articles(request):
@@ -72,15 +95,17 @@ def routes(c):
         a = store.article(int(aid)) if aid else None
         if aid and not a:
             raise web.HTTPNotFound()
-        v = dict(a) if a else {"status": "draft", "lang": admin["lang"], "author": admin["name"], "category": "Tips"}
+        v = dict(a) if a else {"status": "draft", "author": admin["name"], "category": "Tips"}
         if values:
             v.update(values)
+        tab = request.query.get("tab")
+        start_lang = tab if tab in ("id", "en") else ("en" if (v.get("title_en") and not v.get("title")) else "id")
         pub = v.get("published_at")
         v["published_iso"] = (dt.datetime.fromtimestamp(pub, cfg.TZ).strftime("%Y-%m-%dT%H:%M") if isinstance(pub, (int, float))
                               else (pub or ""))
         cats = sorted({r["category"] for r in store.articles(limit=1000) if r["category"]} | {"Tips", "Keamanan", "Performa", "Panduan", "Berita"})
         return c.render(request, "admin_article.html", status, page="admin_articles", a=a, v=v, error=error,
-                        categories=cats, base_url=cfg.BASE_URL.rstrip("/"))
+                        categories=cats, base_url=cfg.BASE_URL.rstrip("/"), start_lang=start_lang)
 
     async def article_save(request):
         admin = need_admin(request)
@@ -93,30 +118,37 @@ def routes(c):
         c.check_csrf(request, fields)
         g = lambda k, n=300: (fields.get(k) or "").strip()[:n]
         values = {
-            "title": g("title", 200), "slug": site.slugify(g("slug") or g("title")), "lang": g("lang") if g("lang") in ("id", "en") else "id",
-            "excerpt": g("excerpt", 400), "key_points": g("key_points", 2000), "body": (fields.get("body") or "")[:200_000],
             "category": g("category", 60), "tags": ", ".join(x.strip() for x in g("tags", 300).split(",") if x.strip()),
-            "author": g("author", 100), "cover_alt": g("cover_alt", 200), "seo_title": g("seo_title", 120),
-            "seo_desc": g("seo_desc", 320), "featured": 1 if fields.get("featured") else 0,
+            "author": g("author", 100), "featured": 1 if fields.get("featured") else 0, "lang": "id",
             "status": g("status") if g("status") in site.ARTICLE_STATUSES else "draft",
         }
+        for sx in ("", "_en"):  # Bahasa Indonesia, English
+            values.update({
+                "title" + sx: g("title" + sx, 200), "excerpt" + sx: g("excerpt" + sx, 400),
+                "key_points" + sx: g("key_points" + sx, 2000), "body" + sx: (fields.get("body" + sx) or "")[:200_000],
+                "cover_alt" + sx: g("cover_alt" + sx, 200), "seo_title" + sx: g("seo_title" + sx, 120),
+                "seo_desc" + sx: g("seo_desc" + sx, 320),
+            })
+        values["slug"] = site.slugify(g("slug") or values["title"] or values["title_en"])
         if fields.get("action") == "publish":
             values["status"] = "published"
         elif fields.get("action") == "unpublish":
             values["status"] = "draft"
-        if not values["title"]:
+        if not values["title"] and not values["title_en"]:
             return await article_edit(request, t(lang, "art_err_title"), values, 400)
+        for sx, name in (("", "Bahasa Indonesia"), ("_en", "English")):
+            if values["status"] == "published" and values["title" + sx] and not values["body" + sx].strip():
+                return await article_edit(request, t(lang, "art_err_body", version=name), values, 400)
         other = store.article_by_slug(values["slug"])
         if other and (not a or other["id"] != a["id"]):
             values["slug"] = f"{values['slug']}-{secrets.token_hex(2)}"
-        cover = a["cover"] if a else None
-        if fields.get("cover_remove"):
-            cover = None
-        if blob:
-            if too_big:
-                return await article_edit(request, t(lang, "art_err_image"), values, 400)
-            url = save_image(blob)
+        cover = library_url(fields.get("cover_url"))
+        if fields.get("cover_url") and not cover:
+            cover = a["cover"] if a else None  # unknown value: keep what was there
+        if blob or too_big:
+            url = save_image(blob, "cover", request, values["cover_alt"], values["cover_alt_en"]) if not too_big else None
             if not url:
+                values["cover"] = cover
                 return await article_edit(request, t(lang, "art_err_image"), values, 400)
             cover = url
         values["cover"] = cover
@@ -154,14 +186,108 @@ def routes(c):
 
     async def media_upload(request):
         need_admin(request)
-        fields, blob, too_big = await read_multipart(request)
+        fields, files = await read_files(request)
         c.check_csrf(request, fields)
-        url = save_image(blob) if blob and not too_big else None
-        if not url:
-            return web.json_response({"error": t(request["user"]["lang"], "art_err_image")}, status=400)
-        log(request, "media_upload", url)
-        alt = re.sub(r"[\[\]]", "", fields.get("alt", "") or "gambar")[:100]
-        return web.json_response({"url": url, "markdown": f"![{alt}]({url})"})
+        lang = request["user"]["lang"]
+        saved, failed = [], []
+        for filename, blob in files:
+            row = media_mod.save(store, blob, filename, request["user"]["id"]) if blob else None
+            (saved if row else failed).append(row or filename)
+        if saved:
+            log(request, "media_upload", ", ".join(r["name"] for r in saved))
+        wants_json = request.headers.get("X-Requested-With") == "fetch" or request.path == "/app/admin/media"
+        if wants_json:
+            items = [media_item(r) for r in saved]
+            if not items:
+                return web.json_response({"error": t(lang, "art_err_image"), "failed": failed}, status=400)
+            first = items[0]
+            alt = re.sub(r"[\[\]]", "", fields.get("alt", "") or first["title"])[:100]
+            return web.json_response({"items": items, "failed": failed, "url": first["url"],
+                                      "markdown": f"![{alt}]({first['url']})"})
+        if failed and not saved:
+            c.redirect("/app/admin/media", notice=t(lang, "art_err_image"))
+        c.redirect("/app/admin/media", msg="media_uploaded", ok="1")
+
+    def media_item(r):
+        v = media_mod.view(r)
+        return {k: v[k] for k in ("id", "name", "url", "thumb", "title", "alt_id", "alt_en", "width", "height", "size")}
+
+    # media library -------------------------------------------------------------
+    MEDIA_PER_PAGE = 48
+
+    def media_rows(q="", f=""):
+        used = media_mod.usage(store)
+        rows = []
+        for r in store.media_list(q, limit=5000):
+            v = media_mod.view(r)
+            v["used"] = used.get(r["name"], [])
+            rows.append(v)
+        counts = {"unused": sum(1 for r in rows if not r["used"]), "noalt": sum(1 for r in rows if not (r["alt_id"] and r["alt_en"]))}
+        if f == "unused":
+            rows = [r for r in rows if not r["used"]]
+        elif f == "noalt":
+            rows = [r for r in rows if not (r["alt_id"] and r["alt_en"])]
+        return rows, counts
+
+    async def media_page(request):
+        need_admin(request)
+        q, f = request.query.get("q", "")[:100], request.query.get("f", "")
+        f = f if f in ("unused", "noalt") else ""
+        try:
+            page = max(1, int(request.query.get("page", "1")))
+        except ValueError:
+            page = 1
+        rows, counts = media_rows(q, f)
+        allrows = store.media_list("", limit=5000)
+        pages = max(1, -(-len(rows) // MEDIA_PER_PAGE))
+        return c.render(request, "admin_media.html", page="admin_media", q=q, f=f, page_no=page,
+                        rows=rows[(page - 1) * MEDIA_PER_PAGE: page * MEDIA_PER_PAGE], pages=pages,
+                        total=len(allrows), total_size=media_mod.human_size(sum(r["bytes"] or 0 for r in allrows)),
+                        n_unused=counts["unused"], n_noalt=counts["noalt"], base_url=cfg.BASE_URL.rstrip("/"))
+
+    async def media_json(request):
+        need_admin(request)
+        q = request.query.get("q", "")[:100]
+        try:
+            page = max(1, int(request.query.get("page", "1")))
+        except ValueError:
+            page = 1
+        per = 24
+        rows = store.media_list(q, limit=per + 1, offset=(page - 1) * per)
+        return web.json_response({"items": [media_item(r) for r in rows[:per]], "more": len(rows) > per})
+
+    async def media_view(request, m=None):
+        admin = need_admin(request)
+        m = store.media_get(int(request.match_info["id"]))
+        if not m:
+            raise web.HTTPNotFound()
+        v = media_mod.view(m)
+        v["when"] = c.fmt_time(m["created"], admin["lang"])
+        return c.render(request, "admin_media_item.html", page="admin_media", m=v,
+                        used=media_mod.usage(store).get(m["name"], []), base_url=cfg.BASE_URL.rstrip("/"))
+
+    async def media_save(request):
+        need_admin(request)
+        data = await c.form(request)
+        c.check_csrf(request, data)
+        m = store.media_get(int(request.match_info["id"]))
+        if not m:
+            raise web.HTTPNotFound()
+        g = lambda k, n: (data.get(k) or "").strip()[:n]
+        store.update_media(m["id"], g("title", 120), g("alt_id", 200), g("alt_en", 200))
+        log(request, "media_update", m["name"])
+        c.redirect(f"/app/admin/media/{m['id']}", msg="adm_saved", ok="1")
+
+    async def media_delete(request):
+        need_admin(request)
+        data = await c.form(request)
+        c.check_csrf(request, data)
+        m = store.media_get(int(request.match_info["id"]))
+        if not m:
+            raise web.HTTPNotFound()
+        media_mod.delete(store, m)
+        log(request, "media_delete", m["name"])
+        c.redirect("/app/admin/media", msg="media_deleted", ok="1")
 
     # messages ----------------------------------------------------------------
     async def messages(request):
@@ -219,7 +345,7 @@ def routes(c):
                      bing_verify=re.sub(r"[^A-Za-z0-9_\-]", "", g("bing_verify", 120)),
                      robots_extra=g("robots_extra", 2000))
             if blob:
-                url = save_image(blob) if not too_big else None
+                url = save_image(blob, "social image", request) if not too_big else None
                 if not url:
                     c.redirect("/app/admin/seo", notice=t(request["user"]["lang"], "art_err_image"))
                 s["og_image"] = url
@@ -276,7 +402,10 @@ def routes(c):
         web.get(r"/app/admin/articles/{id:\d+}", article_edit), web.post(r"/app/admin/articles/{id:\d+}", article_save),
         web.post(r"/app/admin/articles/{id:\d+}/delete", article_delete),
         web.post("/app/admin/articles/preview", article_preview),
-        web.post("/app/admin/media", media_upload),
+        web.post("/app/admin/media", media_upload), web.post("/app/admin/media/upload", media_upload),
+        web.get("/app/admin/media", media_page), web.get("/app/admin/media.json", media_json),
+        web.get(r"/app/admin/media/{id:\d+}", media_view), web.post(r"/app/admin/media/{id:\d+}", media_save),
+        web.post(r"/app/admin/media/{id:\d+}/delete", media_delete),
         web.get("/app/admin/messages", messages),
         web.get(r"/app/admin/messages/{id:\d+}", message_view),
         web.post(r"/app/admin/messages/{id:\d+}/{action:read|new|done|delete}", message_action),

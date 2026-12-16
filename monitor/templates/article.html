@@ -8,11 +8,18 @@
   <header class="post-head">
     <div class="wrap narrow-wrap">
       <nav class="crumbs" aria-label="Breadcrumb"><a href="/">diPantau</a><span>/</span><a href="/insight">Insight</a>{% if a.category %}<span>/</span><a href="/insight?c={{ a.category|urlencode }}">{{ a.category }}</a>{% endif %}</nav>
+      {% if a.fallback %}<p class="lang-note">{{ ic.icon('info', 16) }} {{ tr('art_only_in_' ~ a.lang) }}</p>{% endif %}
       <h1>{{ a.title }}</h1>
       {% if a.excerpt %}<p class="post-lead">{{ a.excerpt }}</p>{% endif %}
       <div class="post-byline">
         <span class="avatar" aria-hidden="true">{{ (a.author or 'D')[:1] }}</span>
         <span><strong>{{ a.author or 'Tim diPantau' }}</strong><span class="small muted"><time datetime="{{ a.iso }}">{{ a.date_fmt }}</time> · {{ tr('min_read', n=a.minutes) }}</span></span>
+        {% if a.langs|length == 2 %}
+        <nav class="post-langs" aria-label="{{ tr('art_read_in') }}">
+          <a href="{{ a.url_id }}{{ '?lang=id' }}" hreflang="id" lang="id" {% if a.lang == 'id' %}aria-current="true"{% endif %}>Bahasa Indonesia</a>
+          <a href="{{ a.url_en }}" hreflang="en" lang="en" {% if a.lang == 'en' %}aria-current="true"{% endif %}>English</a>
+        </nav>
+        {% endif %}
       </div>
     </div>
   </header>

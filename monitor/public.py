@@ -66,10 +66,10 @@ def routes(c):
         if not is_admin:
             store.add_view(a["id"])
         art = site.article_view(a, lang)
-        body_html, toc = site.render_markdown(a["body"])
-        m = site.meta(store, request.path, lang, title=a["seo_title"] or a["title"],
-                      desc=a["seo_desc"] or a["excerpt"], image=a["cover"], og_type="article",
-                      noindex=a["status"] != "published")
+        body_html, toc = site.render_markdown(art["body"])
+        m = site.meta(store, request.path, art["lang"], title=art["seo_title"] or art["title"],
+                      desc=art["seo_desc"] or art["excerpt"], image=a["cover"], og_type="article",
+                      noindex=a["status"] != "published", alternates=len(art["langs"]) == 2)
         return c.render(request, "article.html", meta=m, a=art, body_html=body_html, toc=toc,
                         related=[site.article_view(r, lang) for r in store.related_articles(a)],
                         schema=site.article_schema(store, base(), art), preview=a["status"] != "published",
@@ -130,6 +130,14 @@ def routes(c):
         return web.Response(body=path.read_bytes(), content_type=MEDIA_TYPES[ext],
                             headers={"Cache-Control": "public, max-age=2592000, immutable"})
 
+    async def media_thumb(request):
+        name = request.match_info["name"]
+        path = MEDIA_DIR / "thumbs" / (name + ".webp")
+        if not path.is_file():
+            raise web.HTTPNotFound()
+        return web.Response(body=path.read_bytes(), content_type="image/webp",
+                            headers={"Cache-Control": "public, max-age=2592000, immutable"})
+
     async def robots(request):
         return web.Response(text=site.robots_txt(store, base()), content_type="text/plain")
 
@@ -145,5 +153,6 @@ def routes(c):
         web.get("/kontak", contact_page), web.post("/kontak", contact_post),
         web.get("/contact", contact_redirect),
         web.get(r"/media/{name:[A-Za-z0-9_\-]+\.(jpg|png|webp|gif)}", media),
+        web.get(r"/media/thumbs/{name:[A-Za-z0-9_\-]+\.(jpg|png|webp|gif)}.webp", media_thumb),
         web.get("/robots.txt", robots), web.get("/sitemap.xml", sitemap), web.get("/llms.txt", llms),
     ]

@@ -22,11 +22,11 @@
     <thead><tr><th scope="col">{{ tr('col_title') }}</th><th scope="col">{{ tr('art_category') }}</th><th scope="col">{{ tr('col_status') }}</th>
       <th scope="col">{{ tr('col_date') }}</th><th scope="col" class="r">{{ tr('col_views') }}</th><th scope="col"></th></tr></thead>
     <tbody>{% for a in rows %}{% set sched = a.status == 'published' and a.published_at and a.published_at > now %}
-      <tr><th scope="row"><a class="site-name" href="/app/admin/articles/{{ a.id }}">{{ a.title }}</a><span class="sub">/insight/{{ a.slug }} · {{ a.lang|upper }}{% if a.featured %} · ★{% endif %}</span></th>
+      <tr><th scope="row"><a class="site-name" href="/app/admin/articles/{{ a.id }}">{{ a.title }}</a><span class="sub">/insight/{{ a.slug }} · <span class="lang-chips" aria-label="{{ tr('art_lang') }}">{% for L in ['id', 'en'] %}<span class="{{ '' if L in a.langs else 'off' }}" title="{{ ('Bahasa Indonesia' if L == 'id' else 'English') }}: {{ tr('art_lang_ready') if L in a.langs else tr('art_lang_empty') }}">{{ L|upper }}</span>{% endfor %}</span>{% if a.featured %} · ★{% endif %}</span></th>
         <td>{{ a.category or '–' }}</td>
         <td><span class="pill {{ 'warn' if sched else ('up' if a.status == 'published' else 'paused') }}">{{ tr('st_scheduled') if sched else tr('st_' ~ a.status) }}</span></td>
         <td class="muted">{{ a.date_fmt }}</td><td class="r">{{ a.views }}</td>
-        <td><a href="{{ a.url }}" target="_blank" rel="noopener">{{ tr('view_live') if a.status == 'published' else tr('preview') }}</a></td></tr>
+        <td><a href="/insight/{{ a.slug }}" target="_blank" rel="noopener">{{ tr('view_live') if a.status == 'published' else tr('preview') }}</a></td></tr>
     {% endfor %}</tbody>
   </table></div>
   {% else %}<div class="empty"><img src="/static/img/empty-state-sites.svg" alt="" width="400" height="300"><p>{{ tr('no_articles') }}</p><a class="btn" href="/app/admin/articles/new">{{ tr('new_article') }}</a></div>{% endif %}

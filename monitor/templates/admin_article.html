@@ -1,12 +1,13 @@
 {% extends "app_base.html" %}
 {% import "_icons.html" as ic %}
-{% block title %}{{ v.title or tr('new_article') }} · {{ app_name }}{% endblock %}
+{% set head_title = v.title or v.title_en %}
+{% block title %}{{ head_title or tr('new_article') }} · {{ app_name }}{% endblock %}
 {% block main %}
 <form method="post" action="{{ '/app/admin/articles/' ~ a.id if a else '/app/admin/articles/new' }}" enctype="multipart/form-data" class="editor" id="article-form">
 <input type="hidden" name="csrf" value="{{ csrf }}" id="csrf">
 <div class="topbar">
   <div class="title"><a class="small" href="/app/admin/articles">← {{ tr('adm_nav_articles') }}</a>
-    <h1>{{ v.title or tr('new_article') }}</h1>
+    <h1>{{ head_title or tr('new_article') }}</h1>
     {% if a %}<span class="small muted"><span class="pill {{ 'up' if a.status == 'published' else 'paused' }}">{{ tr('st_' ~ a.status) }}</span> · {{ a.views }} {{ tr('col_views')|lower }}</span>{% endif %}</div>
   <div class="row">
     {% if a %}<a class="btn ghost" href="/insight/{{ a.slug }}" target="_blank" rel="noopener">{{ ic.icon('external', 16) }}{{ tr('view_live') if a.status == 'published' else tr('preview') }}</a>{% endif %}
@@ -25,63 +26,89 @@
 
 <div class="editor-grid">
   <div class="editor-main">
-    <section class="card panel"><div class="panel-body stack pad-top">
-      <div class="field"><label for="title">{{ tr('art_title') }}</label><input id="title" name="title" type="text" required maxlength="200" value="{{ v.title or '' }}" class="input-xl" data-slug-source></div>
-      <div class="field"><label for="slug">{{ tr('art_slug') }}</label>
-        <div class="input-prefix"><span class="mono">{{ base_url }}/insight/</span><input id="slug" name="slug" type="text" maxlength="80" value="{{ v.slug or '' }}" data-slug-target {% if a %}data-locked="1"{% endif %}></div></div>
-      <div class="field"><label for="excerpt">{{ tr('art_excerpt') }}</label><textarea id="excerpt" name="excerpt" rows="2" maxlength="400" data-count>{{ v.excerpt or '' }}</textarea></div>
-      <div class="field"><label for="key_points">{{ tr('art_points') }}</label><textarea id="key_points" name="key_points" rows="4" maxlength="2000">{{ v.key_points or '' }}</textarea></div>
-    </div></section>
+    <div class="lang-switch" role="tablist" aria-label="{{ tr('art_lang') }}" data-lang-tabs>
+      {% for L, label in [('id', 'Bahasa Indonesia'), ('en', 'English')] %}
+      {% set filled = (v.title if L == 'id' else v.title_en) %}
+      <button type="button" role="tab" id="tab-{{ L }}" aria-controls="pane-{{ L }}" aria-selected="{{ 'true' if L == start_lang else 'false' }}" data-lang-tab="{{ L }}">
+        <span class="flag mono">{{ L|upper }}</span>{{ label }}
+        <span class="lang-state {{ 'on' if filled else '' }}" data-lang-state="{{ L }}" data-on="{{ tr('art_lang_ready') }}" data-off="{{ tr('art_lang_empty') }}">{{ tr('art_lang_ready') if filled else tr('art_lang_empty') }}</span>
+      </button>
+      {% endfor %}
+    </div>
+    <p class="small muted lang-help">{{ tr('art_lang_help') }}</p>
 
-    <section class="card panel md-editor">
-      <div class="md-bar" role="toolbar" aria-label="Markdown">
-        <div class="md-tabs" role="tablist">
-          <button type="button" role="tab" aria-selected="true" data-md-tab="write">{{ tr('write') }}</button>
-          <button type="button" role="tab" aria-selected="false" data-md-tab="preview">{{ tr('preview') }}</button>
+    {% for L in ['id', 'en'] %}{% set sx = '' if L == 'id' else '_en' %}
+    <div class="lang-pane stack" id="pane-{{ L }}" role="tabpanel" aria-labelledby="tab-{{ L }}" data-lang-pane="{{ L }}" {% if L != start_lang %}data-start-hidden{% endif %}>
+      <h2 class="lang-pane-h">{{ 'Bahasa Indonesia' if L == 'id' else 'English' }}</h2>
+      <section class="card panel"><div class="panel-body stack pad-top">
+        <div class="field"><label for="title{{ sx }}">{{ tr('art_title') }}</label><input id="title{{ sx }}" name="title{{ sx }}" type="text" maxlength="200" value="{{ v['title' ~ sx] or '' }}" class="input-xl" lang="{{ L }}" data-title="{{ L }}" {% if L == 'id' %}data-slug-source{% endif %}></div>
+        <div class="field"><label for="excerpt{{ sx }}">{{ tr('art_excerpt') }}</label><textarea id="excerpt{{ sx }}" name="excerpt{{ sx }}" rows="2" maxlength="400" data-count lang="{{ L }}" data-excerpt>{{ v['excerpt' ~ sx] or '' }}</textarea></div>
+        <div class="field"><label for="key_points{{ sx }}">{{ tr('art_points') }}</label><textarea id="key_points{{ sx }}" name="key_points{{ sx }}" rows="4" maxlength="2000" lang="{{ L }}">{{ v['key_points' ~ sx] or '' }}</textarea></div>
+      </div></section>
+
+      <section class="card panel md-editor" data-md-editor>
+        <div class="md-bar" role="toolbar" aria-label="Markdown">
+          <div class="md-tabs" role="tablist">
+            <button type="button" role="tab" aria-selected="true" data-md-tab="write">{{ tr('write') }}</button>
+            <button type="button" role="tab" aria-selected="false" data-md-tab="preview">{{ tr('preview') }}</button>
+          </div>
+          <div class="md-tools">
+            <button type="button" data-md="## " title="H2">H2</button><button type="button" data-md="### " title="H3">H3</button>
+            <button type="button" data-md-wrap="**" title="Bold"><b>B</b></button><button type="button" data-md-wrap="*" title="Italic"><i>I</i></button>
+            <button type="button" data-md-link title="Link">Link</button><button type="button" data-md="- " title="List">• List</button>
+            <button type="button" data-md="1. " title="Numbered">1. List</button><button type="button" data-md="> " title="Quote">❝</button>
+            <button type="button" data-media-open="body" data-lang="{{ L }}" class="md-lib">{{ ic.icon('image', 14) }} {{ tr('media_library') }}</button>
+            <label class="md-img" title="{{ tr('insert_image') }}">{{ ic.icon('plus', 14) }} {{ tr('insert_image') }}<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" data-md-upload class="sr-only"></label>
+          </div>
         </div>
-        <div class="md-tools">
-          <button type="button" data-md="## " title="H2">H2</button><button type="button" data-md="### " title="H3">H3</button>
-          <button type="button" data-md-wrap="**" title="Bold"><b>B</b></button><button type="button" data-md-wrap="*" title="Italic"><i>I</i></button>
-          <button type="button" data-md-link title="Link">Link</button><button type="button" data-md="- " title="List">• List</button>
-          <button type="button" data-md="1. " title="Numbered">1. List</button><button type="button" data-md="> " title="Quote">❝</button>
-          <label class="md-img" title="{{ tr('insert_image') }}">{{ ic.icon('plus', 14) }} {{ tr('insert_image') }}<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" data-md-upload class="sr-only"></label>
+        <label class="sr-only" for="body{{ sx }}">{{ tr('art_body') }}</label>
+        <textarea id="body{{ sx }}" name="body{{ sx }}" rows="26" class="md-input" lang="{{ L }}" data-md-input data-uploading="{{ tr('uploading') }}">{{ v['body' ~ sx] or '' }}</textarea>
+        <div class="prose md-preview" data-md-preview hidden></div>
+        <div class="md-foot"><p class="small muted md-hint">{{ tr('art_body_hint') }}</p>
+          {% if L == 'en' %}<button type="button" class="linkbtn small" data-copy-from-id data-confirm-text="{{ tr('art_copy_id_confirm') }}">{{ tr('art_copy_id') }}</button>{% endif %}</div>
+      </section>
+
+      <section class="card panel"><div class="panel-head"><h2>{{ tr('art_seo') }} · {{ L|upper }}</h2></div><div class="panel-body stack">
+        <div class="form-grid tight two">
+          <div class="field"><label for="seo_title{{ sx }}">{{ tr('art_seo_title') }}</label><input id="seo_title{{ sx }}" name="seo_title{{ sx }}" type="text" maxlength="120" value="{{ v['seo_title' ~ sx] or '' }}" data-count data-ideal="60" data-seo-title></div>
+          <div class="field"><label for="cover_alt{{ sx }}">{{ tr('art_cover_alt') }}</label><input id="cover_alt{{ sx }}" name="cover_alt{{ sx }}" type="text" maxlength="200" value="{{ v['cover_alt' ~ sx] or '' }}" data-cover-alt="{{ L }}"></div>
         </div>
-      </div>
-      <label class="sr-only" for="body">{{ tr('art_body') }}</label>
-      <textarea id="body" name="body" rows="26" class="md-input" data-md-input data-uploading="{{ tr('uploading') }}">{{ v.body or '' }}</textarea>
-      <div class="prose md-preview" data-md-preview hidden></div>
-      <p class="small muted md-hint">{{ tr('art_body_hint') }}</p>
-    </section>
+        <div class="field"><label for="seo_desc{{ sx }}">{{ tr('art_seo_desc') }}</label><textarea id="seo_desc{{ sx }}" name="seo_desc{{ sx }}" rows="2" maxlength="320" data-count data-ideal="160" data-seo-desc>{{ v['seo_desc' ~ sx] or '' }}</textarea></div>
+        <div class="serp" aria-label="{{ tr('snippet_preview') }}">
+          <span class="small muted">{{ tr('snippet_preview') }}</span>
+          <span class="serp-url">dipantau.com › insight › <span data-serp-slug>{{ v.slug or '…' }}</span>{{ '?lang=en' if L == 'en' else '' }}</span>
+          <span class="serp-title" data-serp-title>{{ v['seo_title' ~ sx] or v['title' ~ sx] or tr('art_title') }}</span>
+          <span class="serp-desc" data-serp-desc>{{ v['seo_desc' ~ sx] or v['excerpt' ~ sx] or '' }}</span>
+        </div>
+      </div></section>
+    </div>
+    {% endfor %}
   </div>
 
   <aside class="editor-side">
     <section class="card panel"><div class="panel-body stack pad-top">
+      <div class="field"><label for="slug">{{ tr('art_slug') }}</label>
+        <div class="input-prefix"><span class="mono">/insight/</span><input id="slug" name="slug" type="text" maxlength="80" value="{{ v.slug or '' }}" data-slug-target {% if a %}data-locked="1"{% endif %}></div>
+        <span class="hint">{{ tr('art_slug_hint') }}</span></div>
       <div class="field"><label for="published_at">{{ tr('art_published_at') }}</label><input id="published_at" name="published_at" type="datetime-local" value="{{ v.published_iso }}"><span class="hint">{{ tr('art_published_hint') }}</span></div>
-      <div class="form-grid tight two">
-        <div class="field"><label for="lang">{{ tr('art_lang') }}</label><select id="lang" name="lang"><option value="id" {% if v.lang == 'id' %}selected{% endif %}>Indonesia</option><option value="en" {% if v.lang == 'en' %}selected{% endif %}>English</option></select></div>
-        <div class="field"><label for="category">{{ tr('art_category') }}</label><input id="category" name="category" type="text" list="cats" maxlength="60" value="{{ v.category or '' }}"><datalist id="cats">{% for k in categories %}<option value="{{ k }}">{% endfor %}</datalist></div>
-      </div>
+      <div class="field"><label for="category">{{ tr('art_category') }}</label><input id="category" name="category" type="text" list="cats" maxlength="60" value="{{ v.category or '' }}"><datalist id="cats">{% for k in categories %}<option value="{{ k }}">{% endfor %}</datalist></div>
       <div class="field"><label for="tags">{{ tr('art_tags') }}</label><input id="tags" name="tags" type="text" maxlength="300" value="{{ v.tags or '' }}" placeholder="uptime, ssl, wordpress"></div>
       <div class="field"><label for="author">{{ tr('art_author') }}</label><input id="author" name="author" type="text" maxlength="100" value="{{ v.author or '' }}"></div>
       <label class="check"><input type="checkbox" name="featured" value="1" {% if v.featured %}checked{% endif %}><span>{{ tr('art_featured') }}</span></label>
     </div></section>
 
     <section class="card panel"><div class="panel-head"><h2>{{ tr('art_cover') }}</h2></div><div class="panel-body stack">
-      {% if v.cover %}<img class="cover-thumb" src="{{ v.cover }}" alt="">
-        <label class="check"><input type="checkbox" name="cover_remove" value="1"><span>{{ tr('art_cover_remove') }}</span></label>{% endif %}
-      <input id="cover_file" name="cover_file" type="file" accept="image/jpeg,image/png,image/webp"><span class="hint">{{ tr('art_cover_hint') }}</span>
-      <div class="field"><label for="cover_alt">{{ tr('art_cover_alt') }}</label><input id="cover_alt" name="cover_alt" type="text" maxlength="200" value="{{ v.cover_alt or '' }}"></div>
-    </div></section>
-
-    <section class="card panel"><div class="panel-head"><h2>{{ tr('art_seo') }}</h2></div><div class="panel-body stack">
-      <div class="field"><label for="seo_title">{{ tr('art_seo_title') }}</label><input id="seo_title" name="seo_title" type="text" maxlength="120" value="{{ v.seo_title or '' }}" data-count data-ideal="60"></div>
-      <div class="field"><label for="seo_desc">{{ tr('art_seo_desc') }}</label><textarea id="seo_desc" name="seo_desc" rows="3" maxlength="320" data-count data-ideal="160">{{ v.seo_desc or '' }}</textarea></div>
-      <div class="serp" aria-label="{{ tr('snippet_preview') }}">
-        <span class="small muted">{{ tr('snippet_preview') }}</span>
-        <span class="serp-url">dipantau.com › insight › <span data-serp-slug>{{ v.slug or '…' }}</span></span>
-        <span class="serp-title" data-serp-title>{{ v.seo_title or v.title or tr('art_title') }}</span>
-        <span class="serp-desc" data-serp-desc>{{ v.seo_desc or v.excerpt or '' }}</span>
+      <input type="hidden" name="cover_url" value="{{ v.cover or '' }}" data-cover-url>
+      <div class="cover-box {{ '' if v.cover else 'empty' }}" data-cover-box>
+        <img class="cover-thumb" src="{{ v.cover or '' }}" alt="" data-cover-img {% if not v.cover %}hidden{% endif %}>
+        <span class="cover-empty small muted" {% if v.cover %}hidden{% endif %} data-cover-empty>{{ ic.icon('image', 20) }} {{ tr('art_no_cover') }}</span>
       </div>
+      <div class="row wrap">
+        <button type="button" class="btn ghost sm" data-media-open="cover">{{ ic.icon('image', 16) }}{{ tr('media_choose') }}</button>
+        <button type="button" class="linkbtn danger small" data-cover-clear {% if not v.cover %}hidden{% endif %}>{{ tr('art_cover_remove') }}</button>
+      </div>
+      <div class="field"><label for="cover_file" class="small">{{ tr('art_cover_upload') }}</label>
+        <input id="cover_file" name="cover_file" type="file" accept="image/jpeg,image/png,image/webp"><span class="hint">{{ tr('art_cover_hint') }}</span></div>
     </div></section>
   </aside>
 </div>
@@ -91,4 +118,5 @@
   <input type="hidden" name="csrf" value="{{ csrf }}"><button class="linkbtn danger" type="submit">{{ ic.icon('trash', 16) }} {{ tr('delete_article') }}</button>
 </form>
 {% endif %}
+{% include "_media_picker.html" %}
 {% endblock %}
