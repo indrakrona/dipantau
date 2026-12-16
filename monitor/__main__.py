@@ -23,12 +23,12 @@ async def serve():
     store = Store(cfg.DB_PATH)
     check_connector = aiohttp.TCPConnector(resolver=SafeResolver(), limit=cfg.MAX_CONCURRENT_CHECKS, ttl_dns_cache=60)
     async with aiohttp.ClientSession(connector=check_connector) as check_session, aiohttp.ClientSession() as api_session:
-        notifier = Notifier(api_session)
+        notifier = Notifier(api_session, store)
         engine = Engine(store, check_session, notifier, api_session)
         runner = web.AppRunner(build_app(store, engine, notifier), access_log=None)
         await runner.setup()
         await web.TCPSite(runner, "0.0.0.0", cfg.PORT).start()
-        channels = [c for c in ("telegram", "email") if notifier.enabled(c)]
+        channels = [c for c in ("whatsapp", "telegram", "email") if notifier.enabled(c)]
         log.info("%s running on :%d · alerts via %s · sign-up %s", cfg.APP_NAME, cfg.PORT,
                  ", ".join(channels) or "LOG ONLY (no channel configured)", "open" if cfg.ALLOW_SIGNUP else "closed")
         tasks = [asyncio.create_task(c) for c in (

@@ -39,11 +39,22 @@ CREATE INDEX IF NOT EXISTS idx_sites_due ON sites(paused, next_check);
 CREATE TABLE IF NOT EXISTS contacts (
     id INTEGER PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    channel TEXT NOT NULL CHECK (channel IN ('email', 'telegram')),
+    channel TEXT NOT NULL CHECK (channel IN ('email', 'telegram', 'whatsapp')),
     target TEXT NOT NULL,
     label TEXT,
     created REAL NOT NULL,
+    last_status TEXT,
+    last_error TEXT,
+    last_status_at REAL,
     UNIQUE (user_id, channel, target)
+);
+CREATE TABLE IF NOT EXISTS wa_messages (
+    message_id TEXT PRIMARY KEY,
+    contact_id INTEGER REFERENCES contacts(id) ON DELETE CASCADE,
+    created REAL NOT NULL,
+    status TEXT NOT NULL,
+    error TEXT,
+    updated REAL
 );
 CREATE TABLE IF NOT EXISTS checks (
     id INTEGER PRIMARY KEY,
@@ -103,7 +114,35 @@ class Store:
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA foreign_keys=ON")
+        self._migrate_contacts()
         self.db.executescript(SCHEMA)
+        self.db.commit()
+
+    def _migrate_contacts(self):
+        """Databases created before WhatsApp support: widen the channel check, add status columns."""
+        row = self.db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='contacts'").fetchone()
+        if not row or "whatsapp" in row["sql"]:
+            return
+        self.db.execute("PRAGMA foreign_keys=OFF")
+        self.db.executescript("""
+            ALTER TABLE contacts RENAME TO contacts_old;
+            CREATE TABLE contacts (
+                id INTEGER PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                channel TEXT NOT NULL CHECK (channel IN ('email', 'telegram', 'whatsapp')),
+                target TEXT NOT NULL,
+                label TEXT,
+                created REAL NOT NULL,
+                last_status TEXT,
+                last_error TEXT,
+                last_status_at REAL,
+                UNIQUE (user_id, channel, target)
+            );
+            INSERT INTO contacts (id, user_id, channel, target, label, created)
+                SELECT id, user_id, channel, target, label, created FROM contacts_old;
+            DROP TABLE contacts_old;
+        """)
+        self.db.execute("PRAGMA foreign_keys=ON")
         self.db.commit()
 
     def _one(self, sql, args=()):
@@ -210,6 +249,29 @@ class Store:
     def contact(self, contact_id, user_id):
         return self._one("SELECT * FROM contacts WHERE id=? AND user_id=?", (contact_id, user_id))
 
+    def set_contact_status(self, contact_id, status, error=None):
+        self._run("UPDATE contacts SET last_status=?, last_error=?, last_status_at=? WHERE id=?",
+                  (status, error, time.time(), contact_id))
+
+    def record_wa_message(self, message_id, contact_id):
+        self._run("INSERT OR REPLACE INTO wa_messages (message_id, contact_id, created, status, updated) VALUES (?,?,?,?,?)",
+                  (message_id, contact_id, time.time(), "sent", time.time()))
+        self.set_contact_status(contact_id, "sent")
+
+    def update_wa_status(self, message_id, status, error=None):
+        """Apply a delivery event from the webhook. Never move a message backwards (read -> delivered)."""
+        order = {"sent": 1, "delivered": 2, "read": 3, "failed": 4}
+        row = self._one("SELECT * FROM wa_messages WHERE message_id=?", (message_id,))
+        if not row:
+            return False
+        if status != "failed" and order.get(status, 0) <= order.get(row["status"], 0):
+            return True
+        self._run("UPDATE wa_messages SET status=?, error=?, updated=? WHERE message_id=?",
+                  (status, error, time.time(), message_id))
+        if row["contact_id"]:
+            self.set_contact_status(row["contact_id"], status, error)
+        return True
+
     def delete_contact(self, contact_id, user_id):
         self._run("DELETE FROM contacts WHERE id=? AND user_id=?", (contact_id, user_id))
 
@@ -280,4 +342,5 @@ class Store:
     def prune(self, keep_days):
         cur = self._run("DELETE FROM checks WHERE ts<?", (time.time() - keep_days * 86400,))
         self._run("DELETE FROM sessions WHERE expires<?", (time.time(),))
+        self._run("DELETE FROM wa_messages WHERE created<?", (time.time() - keep_days * 86400,))
         return cur.rowcount

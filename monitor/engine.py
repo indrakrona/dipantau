@@ -68,8 +68,19 @@ async def host_is_public(host):
 
 # --------------------------------------------------------------------------- formatting
 
-def fmt_time(ts):
-    return dt.datetime.fromtimestamp(ts, cfg.TZ).strftime("%d %b %Y %H:%M WIB" if cfg.TZ.key == "Asia/Jakarta" else "%d %b %Y %H:%M %Z")
+MONTHS_ID = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"]
+
+
+def fmt_date(ts, lang="en"):
+    d = dt.datetime.fromtimestamp(ts, cfg.TZ)
+    month = MONTHS_ID[d.month - 1] if lang == "id" else d.strftime("%b")
+    return f"{d.day:02d} {month} {d.year}"
+
+
+def fmt_time(ts, lang="en"):
+    d = dt.datetime.fromtimestamp(ts, cfg.TZ)
+    zone = "WIB" if cfg.TZ.key == "Asia/Jakarta" else d.strftime("%Z")
+    return f"{fmt_date(ts, lang)} {d:%H:%M} {zone}"
 
 
 # --------------------------------------------------------------------------- checks
@@ -150,28 +161,66 @@ async def cert_expiry(host, port=443):
 
 # --------------------------------------------------------------------------- notifications
 
+# Each alert maps to an approved WhatsApp template; the body variables are listed in order.
+WA_TEMPLATES = {
+    "alert_down": (cfg.WA_TEMPLATE_DOWN, ("name", "url", "reason", "time")),
+    "alert_up": (cfg.WA_TEMPLATE_UP, ("name", "url", "duration", "time")),
+    "alert_ssl": (cfg.WA_TEMPLATE_SSL, ("name", "url", "days", "date")),
+    # An expired certificate makes the website check fail, so the "down" template covers it.
+}
+
+
+def wa_param(value):
+    """Meta rejects template parameters with newlines, tabs or long runs of spaces."""
+    text = " ".join(str(value).split())
+    return text[:900] or "-"
+
+
+class Alert:
+    """One alert, ready for every channel: plain text for email/Telegram, a template for WhatsApp."""
+
+    def __init__(self, subject, text, wa_template=None, wa_lang=None, wa_params=None):
+        self.subject, self.text = subject, text
+        self.wa_template, self.wa_lang, self.wa_params = wa_template, wa_lang, wa_params or []
+
+
 class Notifier:
-    def __init__(self, session):
+    def __init__(self, session, store=None):
         self.session = session
+        self.store = store
 
     @staticmethod
     def enabled(channel):
-        return bool(cfg.TELEGRAM_BOT_TOKEN) if channel == "telegram" else bool(cfg.SMTP_HOST)
+        if channel == "telegram":
+            return bool(cfg.TELEGRAM_BOT_TOKEN)
+        if channel == "whatsapp":
+            return bool(cfg.APICOID_API_KEY)
+        return bool(cfg.SMTP_HOST)
 
-    async def send_one(self, contact, subject, text):
-        if contact["channel"] == "telegram":
-            await self.telegram(contact["target"], text)
+    async def send_one(self, contact, alert):
+        channel = contact["channel"]
+        if channel == "telegram":
+            await self.telegram(contact["target"], alert.text)
+        elif channel == "whatsapp":
+            if not alert.wa_template:
+                return  # no WhatsApp template for this alert type
+            message_id = await self.whatsapp(contact["target"], alert.wa_template, alert.wa_lang, alert.wa_params)
+            if self.store and message_id:
+                self.store.record_wa_message(message_id, contact["id"])
         else:
-            await asyncio.to_thread(self.email, contact["target"], subject, text)
+            await asyncio.to_thread(self.email, contact["target"], alert.subject, alert.text)
 
-    async def send_all(self, contacts, subject, text):
-        jobs = [self.send_one(c, subject, text) for c in contacts if self.enabled(c["channel"])]
+    async def send_all(self, contacts, alert):
+        jobs = [self.send_one(c, alert) for c in contacts if self.enabled(c["channel"])]
         if not jobs:
-            log.warning("No deliverable contact, alert only logged:\n%s", text)
+            log.warning("No deliverable contact, alert only logged:\n%s", alert.text)
             return
-        for r in await asyncio.gather(*jobs, return_exceptions=True):
+        for c, r in zip([c for c in contacts if self.enabled(c["channel"])],
+                        await asyncio.gather(*jobs, return_exceptions=True)):
             if isinstance(r, Exception):
-                log.error("Alert delivery failed: %s", r)
+                log.error("Alert delivery to %s %s failed: %s", c["channel"], c["target"], r)
+                if self.store:
+                    self.store.set_contact_status(c["id"], "failed", str(r)[:300])
 
     async def telegram(self, chat_id, text):
         url = f"https://api.telegram.org/bot{cfg.TELEGRAM_BOT_TOKEN}/sendMessage"
@@ -180,6 +229,35 @@ class Notifier:
             if r.status != 200:
                 data = await r.json(content_type=None)
                 raise RuntimeError(data.get("description", f"HTTP {r.status}"))
+
+    async def whatsapp(self, phone, template, lang_code, params):
+        """Send an approved template through Api.co.id. Returns the message id."""
+        body = {
+            "phone_number": phone,
+            "channel": "whatsapp",
+            "message_type": "template",
+            "template": {
+                "name": template,
+                "language": {"code": lang_code},
+                "components": [{"type": "body", "parameters": [{"type": "text", "text": wa_param(p)} for p in params]}],
+            },
+        }
+        if cfg.WHATSAPP_PHONE_NUMBER_ID:
+            body["whatsapp_phone_number_id"] = cfg.WHATSAPP_PHONE_NUMBER_ID
+        headers = {"Authorization": f"Bearer {cfg.APICOID_API_KEY}", "Content-Type": "application/json"}
+        async with self.session.post(f"{cfg.APICOID_BASE_URL}/messages/send", json=body, headers=headers,
+                                     timeout=aiohttp.ClientTimeout(total=20)) as r:
+            try:
+                data = await r.json(content_type=None)
+            except Exception:
+                data = {"message": (await r.text())[:300]}
+            if r.status >= 300 or (isinstance(data, dict) and data.get("success") is False):
+                err = data.get("error") if isinstance(data, dict) else None
+                if isinstance(err, dict):
+                    err = err.get("message") or err
+                raise RuntimeError(f"WhatsApp HTTP {r.status}: {err or data.get('message') or data}")
+        payload = data.get("data", data) if isinstance(data, dict) else {}
+        return payload.get("message_id") if isinstance(payload, dict) else None
 
     @staticmethod
     def email(to, subject, text):
@@ -197,6 +275,20 @@ class Notifier:
             if cfg.SMTP_USER:
                 s.login(cfg.SMTP_USER, cfg.SMTP_PASS)
             s.send_message(msg)
+
+
+def build_alert(key, tag, lang, site_name, url, **kw):
+    """Assemble the text and WhatsApp template for one alert in the user's language."""
+    text = t(lang, key, name=site_name, url=url, **kw)
+    values = {"name": site_name, "url": url, **kw}
+    template, fields = WA_TEMPLATES.get(key, (None, ()))
+    return Alert(
+        subject=f"{tag} {site_name}",
+        text=text,
+        wa_template=template,
+        wa_lang=cfg.WA_LANG_ID if lang == "id" else cfg.WA_LANG_EN,
+        wa_params=[values.get(f, "") for f in fields],
+    )
 
 
 # --------------------------------------------------------------------------- engine
@@ -255,21 +347,25 @@ class Engine:
         if not res.ok and incident is None:
             self.store.start_incident(site["id"], res.ts, res.error)
             log.warning("DOWN %s (%s): %s", site["name"], site["url"], res.error)
-            await self.alert(site, "alert_down", "[DOWN]", reason=res.error, time=fmt_time(res.ts))
+            await self.alert(site, "alert_down", "[DOWN]", ts=res.ts, reason=res.error)
         elif res.ok and incident is not None:
             self.store.end_incident(incident["id"], res.ts)
             log.info("UP %s", site["name"])
-            await self.alert(site, "alert_up", "[UP]", time=fmt_time(res.ts),
+            await self.alert(site, "alert_up", "[UP]", ts=res.ts,
                              duration_seconds=res.ts - incident["started"])
 
-    async def alert(self, site, key, tag, duration_seconds=None, **kw):
+    async def alert(self, site, key, tag, ts=None, duration_seconds=None, expires=None, **kw):
         user = self.store.user(site["user_id"])
         lang = user["lang"] if user else cfg.DEFAULT_LANG
+        if ts is not None:
+            kw["time"] = fmt_time(ts, lang)
         if duration_seconds is not None:
             kw["duration"] = fmt_duration(duration_seconds, lang)
-        text = t(lang, key, name=site["name"], url=site["url"], **kw)
+        if expires is not None:
+            kw["date"] = fmt_date(expires, lang)
+        alert = build_alert(key, tag, lang, site["name"], site["url"], **kw)
         contacts = self.store.contacts_for(site["user_id"])
-        await self.notifier.send_all(contacts, f"{tag} {site['name']}", text)
+        await self.notifier.send_all(contacts, alert)
 
     async def ssl_loop(self, every=6 * 3600):
         await asyncio.sleep(20)
@@ -290,8 +386,7 @@ class Engine:
         self.store.set_ssl(site["id"], expires, None)
         if days > cfg.SSL_WARN_DAYS or (prev and prev["last_warned"] == today):
             return
-        date = dt.datetime.fromtimestamp(expires, cfg.TZ).strftime("%d %b %Y")
-        await self.alert(site, "alert_ssl_expired" if days < 0 else "alert_ssl", "[SSL]", days=days, date=date)
+        await self.alert(site, "alert_ssl_expired" if days < 0 else "alert_ssl", "[SSL]", days=days, expires=expires)
         self.store.set_ssl(site["id"], expires, None, last_warned=today)
 
     async def prune_loop(self):

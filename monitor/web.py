@@ -1,7 +1,10 @@
 """Web interface: landing page, accounts, client dashboard."""
 
 import datetime as dt
+import hashlib
 import hmac
+import json
+import logging
 import re
 import secrets
 import time
@@ -13,12 +16,26 @@ from aiohttp import web
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from . import settings as cfg
-from .engine import fmt_time, host_is_public
+from .engine import build_alert, fmt_time, host_is_public
 from .i18n import LANGS, fmt_duration, t
 
 HERE = Path(__file__).parent
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 TG_RE = re.compile(r"^-?\d{5,20}$")
+WA_RE = re.compile(r"^[1-9]\d{8,14}$")
+log = logging.getLogger("web")
+
+
+def normalize_wa(number):
+    """Accept 0812..., +62 812-..., 62812... and return 62812... (digits only, country code first)."""
+    digits = re.sub(r"[\s\-().+]", "", number or "")
+    if digits.startswith("00"):
+        digits = digits[2:]
+    if digits.startswith("0"):
+        digits = "62" + digits[1:]
+    elif digits.startswith("8"):
+        digits = "62" + digits
+    return digits if WA_RE.match(digits) else None
 INTERVALS = (1, 2, 5, 10, 15, 30)  # minutes offered in the form
 
 env = Environment(loader=FileSystemLoader(HERE / "templates"), autoescape=select_autoescape(["html"]))
@@ -379,6 +396,7 @@ def build_app(store, engine, notifier):
             request, "contacts.html", status, page="contacts",
             contacts=store.contacts_for(user["id"]), error=error, values=values or {},
             tg_on=notifier.enabled("telegram"), email_on=notifier.enabled("email"),
+            wa_on=notifier.enabled("whatsapp"), wa_number=cfg.WHATSAPP_NUMBER,
             tg_help=t(user["lang"], "tg_help", bot=bot),
             notice=request.query.get("notice"),
         )
@@ -393,7 +411,11 @@ def build_app(store, engine, notifier):
             return await contacts_page(request, t(lang, "err_email"), data, 400)
         if channel == "telegram" and not TG_RE.match(target):
             return await contacts_page(request, t(lang, "err_tg"), data, 400)
-        if channel not in ("email", "telegram"):
+        if channel == "whatsapp":
+            target = normalize_wa(target)
+            if not target:
+                return await contacts_page(request, t(lang, "err_wa"), data, 400)
+        if channel not in ("email", "telegram", "whatsapp"):
             raise web.HTTPBadRequest()
         store.add_contact(user["id"], channel, target.lower() if channel == "email" else target, label or None)
         redirect("/app/contacts", msg="saved", ok="1")
@@ -412,7 +434,13 @@ def build_app(store, engine, notifier):
         if not notifier.enabled(contact["channel"]):
             redirect("/app/contacts", notice=t(lang, "channel_off", channel=contact["channel"].title()))
         try:
-            await notifier.send_one(contact, f"[TEST] {cfg.APP_NAME}", t(lang, "alert_test", app=cfg.APP_NAME))
+            if contact["channel"] == "whatsapp":
+                # WhatsApp only allows approved templates: send the "back online" template with test values.
+                test = build_alert("alert_up", "[TEST]", lang, t(lang, "wa_test_site"), cfg.BASE_URL,
+                                   duration=t(lang, "wa_test_duration"), time=fmt_time(time.time(), lang))
+            else:
+                test = build_alert("alert_test", "[TEST]", lang, cfg.APP_NAME, cfg.BASE_URL, app=cfg.APP_NAME)
+            await notifier.send_one(contact, test)
             redirect("/app/contacts", notice=t(lang, "test_sent", target=contact["target"]), ok="1")
         except web.HTTPException:
             raise
@@ -446,6 +474,35 @@ def build_app(store, engine, notifier):
             raise resp
         raise web.HTTPNotFound()
 
+    # webhooks --------------------------------------------------------------
+    async def apicoid_webhook(request):
+        """Delivery events from Api.co.id, signed with HMAC-SHA256 of the raw body (X-Webhook-Signature)."""
+        secret = cfg.APICOID_WEBHOOK_SECRET
+        if not secret:
+            raise web.HTTPNotFound()
+        raw = await request.read()
+        expected = hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
+        signature = request.headers.get("X-Webhook-Signature", "").strip().lower()
+        if signature.startswith("sha256="):
+            signature = signature[7:]
+        if not hmac.compare_digest(signature, expected):
+            log.warning("Rejected webhook with a bad signature from %s", client_ip(request))
+            raise web.HTTPForbidden()
+        try:
+            payload = json.loads(raw)
+        except ValueError:
+            raise web.HTTPBadRequest()
+        event = str(payload.get("event", ""))
+        data = payload.get("data") or {}
+        if event in ("message.sent", "message.delivered", "message.read", "message.failed") and data.get("message_id"):
+            error = data.get("error") or data.get("error_message") or data.get("reason")
+            if isinstance(error, dict):
+                error = error.get("message") or json.dumps(error)[:300]
+            store.update_wa_status(str(data["message_id"]), event.split(".", 1)[1], str(error)[:300] if error else None)
+            if event == "message.failed":
+                log.warning("WhatsApp message %s failed: %s", data["message_id"], error)
+        return web.json_response({"ok": True})
+
     # api -------------------------------------------------------------------
     async def api_status(request):
         user = request["user"]
@@ -471,6 +528,7 @@ def build_app(store, engine, notifier):
         web.get("/app/settings", settings_page),
         web.post("/app/settings/{which:profile|password}", settings_post),
         web.get("/app/api/status", api_status),
+        web.post("/webhooks/apicoid", apicoid_webhook),
         web.static("/static", HERE / "static"),
     ])
     return app

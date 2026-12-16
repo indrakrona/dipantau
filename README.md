@@ -63,6 +63,8 @@ docker compose exec web python -m monitor create-user client@company.co.id "Clie
 
 ## Alert senders
 
+- **WhatsApp (Api.co.id):** alerts use three Meta-approved Utility templates, `dipantau_site_down`, `dipantau_site_up` and `dipantau_ssl_expiry`, each in `id` and `en_US`. Set `APICOID_API_KEY`, and for delivery tracking create a webhook to `https://<domain>/webhooks/apicoid` and set `APICOID_WEBHOOK_SECRET`. Webhooks are verified with HMAC-SHA256 (`X-Webhook-Signature`). Clients add their number under Alert contacts; the "Send test" button sends the "back online" template with test values. Delivery status (sent, delivered, read, failed) shows next to each contact.
+
 - **Telegram:** create a bot with `@BotFather`, put its token in `TELEGRAM_BOT_TOKEN` and its username in `TELEGRAM_BOT_USERNAME`. Clients message the bot `/start`, it replies with their chat ID, and they paste it into Alert contacts.
 - **Email:** any SMTP mailbox. Port 465 uses SSL; other ports use STARTTLS.
 
@@ -79,7 +81,6 @@ To test against sites on your own machine, set `ALLOW_PRIVATE_TARGETS=true` (nev
 ## Not built yet
 
 - Billing and plan limits per tier (today every account gets `MAX_SITES_PER_USER`)
-- WhatsApp alerts (needs a WhatsApp Business API provider)
 - Public status pages, monthly reports, multi-region checks, domain expiry
 - Admin panel (use `create-user` and the SQLite database for now)
 - Password reset by email

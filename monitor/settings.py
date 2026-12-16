@@ -52,5 +52,17 @@ SMTP_USER = os.getenv("SMTP_USER", "")
 SMTP_PASS = os.getenv("SMTP_PASS", "")
 SMTP_FROM = os.getenv("SMTP_FROM", SMTP_USER)
 
+# WhatsApp via Api.co.id (official WhatsApp Business API)
+APICOID_API_KEY = os.getenv("APICOID_API_KEY", "")
+APICOID_WEBHOOK_SECRET = os.getenv("APICOID_WEBHOOK_SECRET", "")
+APICOID_BASE_URL = os.getenv("APICOID_BASE_URL", "https://chat.api.co.id/api/v1/public").rstrip("/")
+WHATSAPP_PHONE_NUMBER_ID = os.getenv("WHATSAPP_PHONE_NUMBER_ID", "")  # optional; auto-selected if empty
+WHATSAPP_NUMBER = os.getenv("WHATSAPP_NUMBER", "")  # shown to users, e.g. +62 853-1387-8834
+WA_TEMPLATE_DOWN = os.getenv("WA_TEMPLATE_DOWN", "dipantau_site_down")
+WA_TEMPLATE_UP = os.getenv("WA_TEMPLATE_UP", "dipantau_site_up")
+WA_TEMPLATE_SSL = os.getenv("WA_TEMPLATE_SSL", "dipantau_ssl_expiry")
+WA_LANG_ID = os.getenv("WA_LANG_ID", "id")
+WA_LANG_EN = os.getenv("WA_LANG_EN", "en_US")
+
 USER_AGENT = os.getenv("USER_AGENT", "diPantauBot/1.0 (+https://dipantau.com)")
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
