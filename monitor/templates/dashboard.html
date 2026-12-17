@@ -67,7 +67,7 @@
     <tbody>
     {% for r in rows %}
     <tr {% if r.state == 'down' %}class="is-down"{% endif %}>
-      <th scope="row"><span class="site-name">{{ r.name }}</span><a class="sub" href="{{ r.url }}" rel="noopener noreferrer" target="_blank">{{ r.url }}</a></th>
+      <th scope="row"><span class="site-name">{{ r.name }}{% if r.critical %} <span class="badge crit" title="{{ tr('esc_critical_tip') }}">{{ tr('esc_critical') }}</span>{% endif %}</span><a class="sub" href="{{ r.url }}" rel="noopener noreferrer" target="_blank">{{ r.url }}</a></th>
       <td><span class="pill {{ r.state }}">{{ r.state_label }}</span></td>
       <td class="r">{{ r.uptime }}</td>
       <td class="r">{{ r.resp }}</td>
@@ -76,6 +76,7 @@
       <td><div class="actions">
         <form method="post" action="/app/sites/{{ r.id }}/check" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="linkbtn" type="submit">{{ tr('check_now') }}</button></form>
         <form method="post" action="/app/sites/{{ r.id }}/{{ 'resume' if r.paused else 'pause' }}" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="linkbtn" type="submit">{{ tr('resume') if r.paused else tr('pause') }}</button></form>
+        {% if critical_ok %}<form method="post" action="/app/sites/{{ r.id }}/{{ 'normal' if r.critical else 'critical' }}" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="linkbtn" type="submit" title="{{ tr('esc_critical_tip') }}">{{ tr('esc_unmark') if r.critical else tr('esc_mark') }}</button></form>{% endif %}
         <form method="post" action="/app/sites/{{ r.id }}/delete" class="inline" data-confirm="{{ tr('confirm_delete') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="linkbtn danger" type="submit">{{ tr('delete') }}</button></form>
       </div></td>
     </tr>

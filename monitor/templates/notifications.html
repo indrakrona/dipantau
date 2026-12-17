@@ -1,0 +1,24 @@
+{% extends "app_base.html" %}
+{% import "_icons.html" as ic %}
+{% block title %}{{ tr('nt_nav') }} · {{ app_name }}{% endblock %}
+{% block main %}
+<div class="topbar">
+  <div class="title"><h1>{{ tr('nt_nav') }}</h1><span class="small muted">{{ tr('nt_sub') }}</span></div>
+  <a class="btn ghost sm" href="/app/settings#alerts">{{ ic.icon('settings', 16) }}{{ tr('esc_h') }}</a>
+</div>
+<section class="card panel">
+  {% if items %}
+  <ul class="notif-list">
+    {% for n in items %}
+    <li class="notif {{ n.kind }}{{ ' unread' if n.unread }}">
+      <span class="notif-ic">{{ ic.icon({'down': 'alert-triangle', 'still_down': 'clock', 'up': 'check-circle', 'ssl': 'lock'}.get(n.kind, 'bell'), 18) }}</span>
+      <div class="notif-body"><p>{{ n.text }}</p>{% if n.site_url %}<a class="sub" href="{{ n.site_url }}" rel="noopener noreferrer" target="_blank">{{ n.site_url }}</a>{% endif %}</div>
+      <time class="small muted" datetime="{{ n.when }}" title="{{ n.when }}">{{ n.ago }}</time>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty"><strong>{{ tr('nt_empty_h') }}</strong><span>{{ tr('nt_empty') }}</span></div>
+  {% endif %}
+</section>
+{% endblock %}

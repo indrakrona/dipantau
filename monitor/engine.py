@@ -17,6 +17,7 @@ from aiohttp.abc import AbstractResolver
 from aiohttp.resolver import ThreadedResolver
 
 from . import billing
+from . import escalation as esc
 from . import settings as cfg
 from .i18n import fmt_duration, t
 
@@ -344,21 +345,69 @@ class Engine:
             return None
         self.store.record_check(site_id, res)
         await self.update_state(site, res)
+        if not res.ok:
+            # While down, re-check quickly so each escalation step fires on time (any plan).
+            self.store.schedule(site_id, time.time() + esc.defaults(self.store)["recheck"])
         return res
+
+    def _note(self, site, kind, key, lang, ts, **kw):
+        """Dashboard notification: every outage shows up here first, whatever the escalation step."""
+        self.store.add_notification(site["user_id"], site["id"], kind,
+                                    t(lang, key, name=site["name"], **kw), ts)
 
     async def update_state(self, site, res):
         incident = self.store.open_incident(site["id"])
-        if not res.ok and incident is None:
-            self.store.start_incident(site["id"], res.ts, res.error)
-            log.warning("DOWN %s (%s): %s", site["name"], site["url"], res.error)
-            await self.alert(site, "alert_down", "[DOWN]", ts=res.ts, reason=res.error)
-        elif res.ok and incident is not None:
+        user = self.store.user(site["user_id"])
+        lang = user["lang"] if user else cfg.DEFAULT_LANG
+        if not res.ok:
+            if incident is None:
+                prev = self.store.last_incident(site["id"])
+                flap = esc.defaults(self.store)["flap"]
+                if prev and prev["ended"] and res.ts - prev["ended"] <= flap:
+                    # Down again within minutes of recovering: same incident, so the ladder does not restart.
+                    self.store.reopen_incident(prev["id"])
+                    log.warning("DOWN again %s (flapping, incident %s reopened)", site["name"], prev["id"])
+                    self._note(site, "down", "nt_flap", lang, res.ts, reason=res.error)
+                else:
+                    self.store.start_incident(site["id"], res.ts, res.error)
+                    log.warning("DOWN %s (%s): %s", site["name"], site["url"], res.error)
+                    self._note(site, "down", "nt_down", lang, res.ts, reason=res.error)
+                incident = self.store.open_incident(site["id"])
+            await self.escalate(site, incident, res.ts, user)
+        elif incident is not None:
             self.store.end_incident(incident["id"], res.ts)
+            duration = res.ts - incident["started"]
             log.info("UP %s", site["name"])
-            await self.alert(site, "alert_up", "[UP]", ts=res.ts,
-                             duration_seconds=res.ts - incident["started"])
+            self._note(site, "up", "nt_up", lang, res.ts, duration=fmt_duration(duration, lang))
+            sent = esc.sent_of(incident)
+            if sent:  # recovery goes only to the channels that heard about the outage
+                await self.alert(site, "alert_up", "[UP]", ts=res.ts, duration_seconds=duration, channels=sent)
 
-    async def alert(self, site, key, tag, ts=None, duration_seconds=None, expires=None, **kw):
+    async def escalate(self, site, incident, now, user=None):
+        """Alert the channels whose step the outage has reached; on plans with reminders, repeat on Telegram and
+        e-mail while it lasts."""
+        user = user or self.store.user(site["user_id"])
+        lim = billing.limits(self.store.subscription(site["user_id"]))
+        lad = esc.ladder(self.store, user, lim, site)
+        elapsed = now - incident["started"]
+        sent = esc.sent_of(incident)
+        new = esc.due(lad, elapsed, sent)
+        if new:
+            self.store.set_incident_sent(incident["id"], sent | set(new))
+            log.info("Escalate %s after %ds: %s", site["name"], int(elapsed), ",".join(new))
+            await self.alert(site, "alert_down", "[DOWN]", ts=incident["started"], reason=incident["reason"], channels=set(new))
+            return
+        if lad["reminder"] and sent - {"whatsapp"}:
+            last = incident["last_reminder"] or incident["started"]
+            if now - last >= lad["reminder"]:
+                self.store.set_incident_reminded(incident["id"], now)
+                lang = user["lang"] if user else cfg.DEFAULT_LANG
+                self._note(site, "still_down", "nt_still", lang, now, duration=fmt_duration(elapsed, lang))
+                await self.alert(site, "alert_still_down", "[STILL DOWN]", ts=incident["started"],
+                                 duration_seconds=elapsed, reason=incident["reason"], channels=sent - {"whatsapp"})
+        # The AI phone call step (lad["call"]) is not live yet: nothing to send.
+
+    async def alert(self, site, key, tag, ts=None, duration_seconds=None, expires=None, channels=None, **kw):
         user = self.store.user(site["user_id"])
         lang = user["lang"] if user else cfg.DEFAULT_LANG
         if ts is not None:
@@ -373,6 +422,12 @@ class Engine:
         contacts = self.store.alert_contacts(site["user_id"], lim["contacts"])
         if not lim["whatsapp"]:
             contacts = [c for c in contacts if c["channel"] != "whatsapp"]
+        if channels is not None:
+            contacts = [c for c in contacts if c["channel"] in channels]
+        if lim.get("routing"):  # Managed: a person may opt out of some channels
+            contacts = [c for c in contacts if c["channel"] not in (c["channels_off"] or "").split(",")]
+        if not contacts:
+            return
         await self.notifier.send_all(contacts, alert)
 
     async def ssl_loop(self, every=6 * 3600):
@@ -394,6 +449,10 @@ class Engine:
         self.store.set_ssl(site["id"], expires, None)
         if days > cfg.SSL_WARN_DAYS or (prev and prev["last_warned"] == today):
             return
+        user = self.store.user(site["user_id"])
+        lang = user["lang"] if user else cfg.DEFAULT_LANG
+        self._note(site, "ssl", "nt_ssl_expired" if days < 0 else "nt_ssl", lang, time.time(), days=days,
+                   date=fmt_date(expires, lang))
         await self.alert(site, "alert_ssl_expired" if days < 0 else "alert_ssl", "[SSL]", days=days, expires=expires)
         self.store.set_ssl(site["id"], expires, None, last_warned=today)
 

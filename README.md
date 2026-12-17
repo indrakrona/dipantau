@@ -68,6 +68,26 @@ docker compose exec web python -m monitor create-user client@company.co.id "Clie
 - **Telegram:** create a bot with `@BotFather`, put its token in `TELEGRAM_BOT_TOKEN` and its username in `TELEGRAM_BOT_USERNAME`. Clients message the bot `/start`, it replies with their chat ID, and they paste it into Alert contacts.
 - **Email:** any SMTP mailbox. Port 465 uses SSL; other ports use STARTTLS.
 
+## Alert escalation
+
+Alerts escalate with how long a site has been down, counted from the first failed check (`monitor/escalation.py`):
+dashboard notification at once, Telegram after 1 min, e-mail after 3, WhatsApp after 5, AI phone call after 10
+(coming soon). While a site is down it is re-checked every 30 s on every plan so the steps fire on time. The "back
+online" message goes only to channels that got the down alert; a site that fails again within 5 min of recovering
+reopens the same incident (no repeat alerts). Admins tune all values under Admin → Settings → Alert timing.
+
+| | Basic | Business | Managed |
+|---|---|---|---|
+| Standard ladder | ✓ | ✓ | ✓ |
+| Own minutes per channel (Settings → Alert timing) | – | ✓ | ✓ |
+| Critical sites (every channel at once) | – | ✓ | ✓ |
+| "Still down" reminders on Telegram + e-mail | – | ✓ | ✓ |
+| Per-person channel routing (Contacts → Edit) | – | – | ✓ |
+| AI phone call (coming soon) | – | add-on | ✓ |
+
+Every outage, recovery, reminder and SSL warning is also stored as an in-app notification (`/app/notifications`,
+unread count in the sidebar).
+
 ## AI agents (MCP)
 
 `/mcp` is a remote MCP server (Streamable HTTP, JSON responses, stateless) so customers can connect Claude, ChatGPT,

@@ -177,6 +177,17 @@ CREATE TABLE IF NOT EXISTS people (
     name TEXT NOT NULL,
     created REAL NOT NULL
 );
+-- in-app (dashboard) notifications: every outage, recovery and SSL warning, read or unread
+CREATE TABLE IF NOT EXISTS notifications (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    site_id INTEGER REFERENCES sites(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,                     -- down | up | ssl | still_down
+    text TEXT NOT NULL,
+    created REAL NOT NULL,
+    read REAL
+);
+CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, read, created);
 -- MCP access for AI agents: personal API keys and OAuth (clients, one-time codes, grants with tokens)
 CREATE TABLE IF NOT EXISTS api_keys (
     id INTEGER PRIMARY KEY,
@@ -269,6 +280,7 @@ class Store:
         self._backfill_subscriptions()
         self._migrate_people()
         self._migrate_articles()
+        self._migrate_escalation()
 
     def _migrate_subscriptions(self):
         """Columns for plan-at-sign-up, monthly/yearly cycles and Managed limits; old 'trial' rows become a
@@ -310,6 +322,19 @@ class Store:
                            title='', excerpt=NULL, key_points=NULL, body='', cover_alt=NULL, seo_title=NULL, seo_desc=NULL
                            WHERE lang='en'""")
         self.db.execute("UPDATE articles SET lang='id'")
+        self.db.commit()
+
+    def _migrate_escalation(self):
+        """Alert escalation: which channels an incident already reached, critical sites, per-account ladder,
+        per-person channel routing."""
+        for table, col, ddl in (("incidents", "sent", "TEXT NOT NULL DEFAULT ''"), ("incidents", "last_reminder", "REAL"),
+                                ("sites", "critical", "INTEGER NOT NULL DEFAULT 0"), ("users", "alert_prefs", "TEXT"),
+                                ("people", "channels_off", "TEXT NOT NULL DEFAULT ''")):
+            if col not in {r["name"] for r in self.db.execute(f"PRAGMA table_info({table})")}:
+                self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
+                if table == "incidents" and col == "sent":
+                    # outages already open were alerted on every channel by the old engine
+                    self.db.execute("UPDATE incidents SET sent='telegram,email,whatsapp' WHERE ended IS NULL")
         self.db.commit()
 
     def _migrate_people(self):
@@ -525,9 +550,13 @@ class Store:
                       (target, cur["id"]))
 
     def alert_contacts(self, user_id, max_people):
-        """Every channel of the first `max_people` people (oldest first): who gets an alert under the plan."""
-        return self._all("SELECT * FROM contacts WHERE person_id IN "
+        """Every channel of the first `max_people` people (oldest first): who gets an alert under the plan.
+        channels_off is the person's routing (Managed): channels they don't want alerts on."""
+        return self._all("SELECT c.*, p.channels_off FROM contacts c JOIN people p ON p.id = c.person_id WHERE c.person_id IN "
                          "(SELECT id FROM people WHERE user_id=? ORDER BY id LIMIT ?)", (user_id, max_people))
+
+    def set_person_channels_off(self, person_id, user_id, channels):
+        self._run("UPDATE people SET channels_off=? WHERE id=? AND user_id=?", (",".join(sorted(channels)), person_id, user_id))
 
     def contacts_for(self, user_id):
         return self._all("SELECT c.*, p.name AS person_name FROM contacts c LEFT JOIN people p ON p.id = c.person_id "
@@ -576,6 +605,41 @@ class Store:
         return self._one(
             "SELECT * FROM incidents WHERE site_id=? AND ended IS NULL ORDER BY started DESC LIMIT 1", (site_id,)
         )
+
+    def last_incident(self, site_id):
+        return self._one("SELECT * FROM incidents WHERE site_id=? ORDER BY started DESC LIMIT 1", (site_id,))
+
+    def reopen_incident(self, incident_id):
+        self._run("UPDATE incidents SET ended=NULL WHERE id=?", (incident_id,))
+
+    def set_incident_sent(self, incident_id, channels):
+        self._run("UPDATE incidents SET sent=? WHERE id=?", (",".join(sorted(channels)), incident_id))
+
+    def set_incident_reminded(self, incident_id, ts):
+        self._run("UPDATE incidents SET last_reminder=? WHERE id=?", (ts, incident_id))
+
+    def set_site_critical(self, site_id, user_id, critical):
+        self._run("UPDATE sites SET critical=? WHERE id=? AND user_id=?", (int(bool(critical)), site_id, user_id))
+
+    def set_alert_prefs(self, user_id, prefs):
+        import json
+        self._run("UPDATE users SET alert_prefs=? WHERE id=?", (json.dumps(prefs) if prefs else None, user_id))
+
+    # dashboard notifications --------------------------------------------------
+    def add_notification(self, user_id, site_id, kind, text, ts=None):
+        self._run("INSERT INTO notifications (user_id, site_id, kind, text, created) VALUES (?,?,?,?,?)",
+                  (user_id, site_id, kind, text, ts or time.time()))
+
+    def notifications_for(self, user_id, limit=100):
+        return self._all("SELECT n.*, s.name AS site_name, s.url AS site_url FROM notifications n "
+                         "LEFT JOIN sites s ON s.id = n.site_id WHERE n.user_id=? ORDER BY n.created DESC LIMIT ?",
+                         (user_id, limit))
+
+    def unread_notifications(self, user_id):
+        return self._one("SELECT COUNT(*) FROM notifications WHERE user_id=? AND read IS NULL", (user_id,))[0]
+
+    def mark_notifications_read(self, user_id):
+        self._run("UPDATE notifications SET read=? WHERE user_id=? AND read IS NULL", (time.time(), user_id))
 
     def start_incident(self, site_id, ts, reason):
         self._run("INSERT INTO incidents (site_id, started, reason) VALUES (?,?,?)", (site_id, ts, reason))
@@ -632,6 +696,7 @@ class Store:
         self._run("DELETE FROM sessions WHERE expires<?", (now,))
         self._run("DELETE FROM wa_messages WHERE created<?", (now - keep_days * 86400,))
         self._run("DELETE FROM oauth_codes WHERE expires<?", (now - 3600,))
+        self._run("DELETE FROM notifications WHERE created<?", (now - keep_days * 86400,))
         self._run("DELETE FROM oauth_grants WHERE (revoked IS NOT NULL AND revoked<?) OR refresh_expires<?",
                   (now - 30 * 86400, now - 30 * 86400))
         # clients that registered themselves but never got (or no longer have) an approved grant

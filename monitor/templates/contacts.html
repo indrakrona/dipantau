@@ -45,6 +45,11 @@
         <div class="field"><label for="w{{ p.id }}">{{ tr('wa_field') }}</label><input id="w{{ p.id }}" name="whatsapp" type="tel" inputmode="tel" value="{{ v.whatsapp or '' }}" placeholder="0812 3456 7890"></div>
         <div class="field"><label for="e{{ p.id }}">{{ tr('email_field') }}</label><input id="e{{ p.id }}" name="email" type="email" value="{{ v.email or '' }}"></div>
         <div class="field"><label for="t{{ p.id }}">{{ tr('tg_field') }}</label><input id="t{{ p.id }}" name="telegram" type="text" inputmode="numeric" value="{{ v.telegram or '' }}" placeholder="123456789"></div>
+        {% if routing_ok %}{% set off = (p.channels_off or '').split(',') %}
+        <fieldset class="routing"><legend>{{ tr('esc_route_h') }}</legend><input type="hidden" name="routing" value="1">
+          {% for ch in ['whatsapp', 'email', 'telegram'] %}<label class="check"><input type="checkbox" name="on_{{ ch }}" value="1" {% if ch not in off %}checked{% endif %}><span>{{ tr('esc_ch_' ~ ch) }}</span></label>{% endfor %}
+          <span class="hint">{{ tr('esc_route_p') }}</span></fieldset>
+        {% endif %}
         <div class="row"><button class="btn sm" type="submit">{{ tr('save') }}</button></div>
       </form>
       <form method="post" action="/app/contacts/people/{{ p.id }}/delete" data-confirm="{{ tr('remove_person') }}: {{ p.name }}?">

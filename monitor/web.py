@@ -18,6 +18,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from . import admin as admin_mod
 from . import content_admin, mcp, public
+from . import escalation as esc
 from . import geo, legal, site
 from . import billing as bl
 from . import settings as cfg
@@ -171,6 +172,7 @@ def build_app(store, engine, notifier, billing=None):
             pricing=pricing_table(), trial_days=bl.TRIAL_DAYS,
             admin_badge=store.metrics_review() if user and user["is_admin"] else 0,
             msg_badge=store.count_new_messages() if user and user["is_admin"] else 0,
+            notif_badge=store.unread_notifications(user["id"]) if user and request.path.startswith("/app") else 0,
             profile=site.profile(store), wa_digits=site.wa_digits,
         )
         lg = legal.get(store)
@@ -352,7 +354,7 @@ def build_app(store, engine, notifier, billing=None):
                 ssl_note = t(lang, "ssl_expired") if days < 0 else t(lang, "ssl_days", n=days)
                 ssl_warn = days <= cfg.SSL_WARN_DAYS
             rows.append({
-                "id": s["id"], "name": s["name"], "url": s["url"], "state": state,
+                "id": s["id"], "name": s["name"], "url": s["url"], "state": state, "critical": bool(s["critical"]),
                 "state_label": t(lang, f"st_{state}"),
                 "reason": incident["reason"] if incident else None,
                 "since": fmt_time(incident["started"]) if incident else None,
@@ -392,7 +394,7 @@ def build_app(store, engine, notifier, billing=None):
             incidents=incidents, contacts_count=store.count_people(user["id"]),
             max_sites=user_limits(user)["sites"] if user["is_admin"] else min(cfg.MAX_SITES_PER_USER, user_limits(user)["sites"]),
             intervals=[m for m in INTERVALS if m * 60 >= max(cfg.MIN_INTERVAL, user_limits(user)["interval"])],
-            keyword_ok=user_limits(user)["keyword"],
+            keyword_ok=user_limits(user)["keyword"], critical_ok=user_limits(user)["critical"],
             error=error, values=values or {}, open_add=bool(error) or not rows,
         )
 
@@ -444,6 +446,11 @@ def build_app(store, engine, notifier, billing=None):
             store.set_paused(site_id, user["id"], False)
         elif action == "check":
             store.schedule(site_id, 0)
+        elif action in ("critical", "normal"):
+            if not user_limits(user)["critical"]:
+                raise web.HTTPForbidden()
+            store.set_site_critical(site_id, user["id"], action == "critical")
+            redirect("/app", msg="saved", ok="1")
         else:
             raise web.HTTPNotFound()
         redirect("/app")
@@ -467,7 +474,7 @@ def build_app(store, engine, notifier, billing=None):
             tg_on=notifier.enabled("telegram"), email_on=notifier.enabled("email"),
             wa_on=notifier.enabled("whatsapp"), wa_number=cfg.WHATSAPP_NUMBER,
             tg_help=t(user["lang"], "tg_help", bot=bot), wa_plan_ok=lim["whatsapp"],
-            contact_max=lim["contacts"], can_add=len(people) < lim["contacts"],
+            contact_max=lim["contacts"], can_add=len(people) < lim["contacts"], routing_ok=lim["routing"],
             plan_name=bl.PLAN_NAMES.get(store.subscription(user["id"])["plan"], ""),
             notice=request.query.get("notice"),
         )
@@ -528,6 +535,9 @@ def build_app(store, engine, notifier, billing=None):
         store.rename_person(person["id"], vals["name"])
         for ch in ("whatsapp", "email", "telegram"):
             store.set_person_channel(user["id"], person["id"], ch, vals[ch])
+        if user_limits(user)["routing"] and data.get("routing") == "1":
+            store.set_person_channels_off(person["id"], user["id"],
+                                          [ch for ch in ("whatsapp", "email", "telegram") if data.get("on_" + ch) != "1"])
         redirect("/app/contacts", msg="saved", ok="1")
 
     async def contact_action(request):
@@ -555,8 +565,50 @@ def build_app(store, engine, notifier, billing=None):
             redirect("/app/contacts", notice=t(lang, "test_failed", target=contact["target"], error=str(e)[:150]))
 
     # settings --------------------------------------------------------------
+    def ladder_view(user):
+        lim = user_limits(user)
+        lad = esc.ladder(store, user, lim)
+        base = esc.defaults(store)
+        return {"lim": lim, "minutes": {k: (lad[k] // 60 if lad[k] is not None else None) for k in esc.STEPS},
+                "default_minutes": {k: base[k] // 60 for k in esc.STEPS},
+                "reminder": lad["reminder"] // 60, "reminder_choices": [x // 60 for x in esc.REMINDER_CHOICES],
+                "plan": bl.PLAN_NAMES.get(store.subscription(user["id"])["plan"], "")}
+
     async def settings_page(request, error=None, status=200):
-        return render(request, "settings.html", status, page="settings", error=error)
+        return render(request, "settings.html", status, page="settings", error=error,
+                      ladder=ladder_view(request["user"]))
+
+    async def alerts_save(request):
+        user = request["user"]
+        data = await form(request)
+        check_csrf(request, data)
+        lim = user_limits(user)
+        if not lim["custom_ladder"]:
+            raise web.HTTPForbidden()
+        if data.get("reset") == "1":
+            store.set_alert_prefs(user["id"], None)
+            redirect("/app/settings", msg="saved", ok="1")
+        prefs = {}
+        for ch in esc.CHANNELS:
+            raw = re.sub(r"\D", "", data.get(ch, ""))
+            if raw == "" or int(raw) > 60:
+                return await settings_page(request, t(user["lang"], "esc_err_minutes"), 400)
+            prefs[ch] = int(raw) * 60
+        rem = re.sub(r"\D", "", data.get("reminder", "0")) or "0"
+        if int(rem) * 60 not in esc.REMINDER_CHOICES:
+            rem = "0"
+        prefs["reminder"] = int(rem) * 60
+        store.set_alert_prefs(user["id"], prefs)
+        redirect("/app/settings#alerts", msg="saved", ok="1")
+
+    async def notifications_page(request):
+        user = request["user"]
+        items = []
+        for n in store.notifications_for(user["id"], 200):
+            items.append(dict(n) | {"when": fmt_time(n["created"]), "ago": ago(n["created"], user["lang"]), "unread": n["read"] is None})
+        resp = render(request, "notifications.html", page="notifications", items=items)
+        store.mark_notifications_read(user["id"])
+        return resp
 
     async def settings_post(request):
         user = request["user"]
@@ -1033,7 +1085,7 @@ def build_app(store, engine, notifier, billing=None):
         web.post("/logout", logout),
         web.get("/app", dashboard),
         web.post("/app/sites", add_site),
-        web.post(r"/app/sites/{id:\d+}/{action:delete|pause|resume|check}", site_action),
+        web.post(r"/app/sites/{id:\d+}/{action:delete|pause|resume|check|critical|normal}", site_action),
         web.get("/app/incidents", incidents_page),
         web.get("/app/contacts", contacts_page),
         web.post("/app/contacts", add_contact),
@@ -1042,6 +1094,8 @@ def build_app(store, engine, notifier, billing=None):
         web.post(r"/app/contacts/people/{id:\d+}/{action:delete}", person_action),
         web.get("/app/settings", settings_page),
         web.post("/app/settings/{which:profile|password}", settings_post),
+        web.post("/app/settings/alerts", alerts_save),
+        web.get("/app/notifications", notifications_page),
         web.get("/app/api/status", api_status),
         web.get("/app/billing", billing_page),
         web.post("/app/billing/choose", billing_choose),

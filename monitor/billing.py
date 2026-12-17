@@ -29,12 +29,17 @@ DAY = 86400
 CYCLES = {"monthly": 1, "yearly": 12}
 # Limits per plan. WhatsApp alerts cost money per message, so the number of alert contacts is capped.
 PLANS = {
+    # Alert escalation: custom_ladder (own minutes per channel), critical (per-site "alert everyone at once"),
+    # reminders ("still down" repeats), routing (which person gets which channel), call (AI phone call: coming soon).
     "basic":    {"monthly": cfg.PRICE_BASIC, "yearly": cfg.PRICE_BASIC * 10,
-                 "sites": 5, "contacts": 1, "interval": 300, "whatsapp": True, "keyword": False},
+                 "sites": 5, "contacts": 1, "interval": 300, "whatsapp": True, "keyword": False,
+                 "custom_ladder": False, "critical": False, "reminders": False, "routing": False, "call": "none"},
     "business": {"monthly": cfg.PRICE_BUSINESS, "yearly": cfg.PRICE_BUSINESS * 10,
-                 "sites": 25, "contacts": 3, "interval": 60, "whatsapp": True, "keyword": True},
+                 "sites": 25, "contacts": 3, "interval": 60, "whatsapp": True, "keyword": True,
+                 "custom_ladder": True, "critical": True, "reminders": True, "routing": False, "call": "addon"},
     "managed":  {"monthly": 0, "yearly": 0,
-                 "sites": 100, "contacts": 10, "interval": 60, "whatsapp": True, "keyword": True},
+                 "sites": 100, "contacts": 10, "interval": 60, "whatsapp": True, "keyword": True,
+                 "custom_ladder": True, "critical": True, "reminders": True, "routing": True, "call": "included"},
 }
 PAID = ("basic", "business")
 PLAN_NAMES = {"basic": "Basic", "business": "Business", "managed": "Managed"}

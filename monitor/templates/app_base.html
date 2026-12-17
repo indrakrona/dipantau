@@ -8,6 +8,7 @@
     <nav aria-label="Dashboard">
       <a href="/app" {% if page == 'overview' %}aria-current="page"{% endif %}>{{ ic.icon('chart') }}{{ tr('overview') }}</a>
       <a href="/app/incidents" {% if page == 'incidents' %}aria-current="page"{% endif %}>{{ ic.icon('alert-triangle') }}{{ tr('incidents') }}</a>
+      <a href="/app/notifications" {% if page == 'notifications' %}aria-current="page"{% endif %}>{{ ic.icon('bell') }}{{ tr('nt_nav') }}{% if notif_badge %}<span class="nav-badge" aria-label="{{ tr('nt_unread', n=notif_badge) }}">{{ notif_badge if notif_badge < 100 else '99+' }}</span>{% endif %}</a>
       <a href="/app/contacts" {% if page == 'contacts' %}aria-current="page"{% endif %}>{{ ic.icon('users') }}{{ tr('alert_contacts') }}</a>
       <a href="/app/billing" {% if page == 'billing' %}aria-current="page"{% endif %}>{{ ic.icon('calendar') }}{{ tr('billing') }}</a>
       <a href="/app/settings" {% if page == 'settings' %}aria-current="page"{% endif %}>{{ ic.icon('settings') }}{{ tr('settings') }}</a>

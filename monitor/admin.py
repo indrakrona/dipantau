@@ -11,6 +11,7 @@ import time
 from aiohttp import web
 
 from . import billing as bl
+from . import escalation as esc
 from . import settings as cfg
 from .i18n import t
 
@@ -211,7 +212,7 @@ def routes(c):
     async def settings_page(request):
         need_admin(request)
         return c.render(
-            request, "admin_settings.html", page="admin_settings", s=bl.current_settings(),
+            request, "admin_settings.html", page="admin_settings", s=bl.current_settings(), esc_defaults=esc.defaults(store),
             geo_lang=store.get_setting("cfg_geo_lang", "1") == "1",
             banks=(c.bank_accounts() + [{}, {}, {}])[:3],
             qris=c.qris_info(), qris_enabled=store.get_setting("qris_enabled", "1") == "1",
@@ -250,6 +251,18 @@ def routes(c):
             bl.apply_settings(store)
             log(request, "settings_platform", f"signup={'open' if cfg.ALLOW_SIGNUP else 'closed'}, "
                                               f"auto-language={'on' if data.get('geo_lang') else 'off'}")
+        elif which == "escalation":
+            import json
+            vals = {}
+            for key, mult, lo, hi in (("telegram", 60, 0, 60), ("email", 60, 0, 60), ("whatsapp", 60, 0, 60),
+                                      ("call", 60, 1, 120), ("reminder", 60, 0, 1440), ("recheck", 1, 15, 300),
+                                      ("flap", 60, 0, 60)):
+                raw = re.sub(r"\D", "", data.get(key, ""))
+                if not raw or not lo <= int(raw) <= hi:
+                    c.redirect("/app/admin/settings#escalation", notice=t(lang, "esc_err_minutes"))
+                vals[key] = int(raw) * mult
+            store.set_setting("cfg_escalation", json.dumps(vals))
+            log(request, "settings_escalation", ", ".join(f"{k}={v}s" for k, v in vals.items()))
         else:
             raise web.HTTPNotFound()
         c.redirect("/app/admin/settings", msg="adm_saved", ok="1")
@@ -270,6 +283,6 @@ def routes(c):
                  user_action),
         web.post(r"/app/admin/invoices/{id:\d+}/void", invoice_void),
         web.get("/app/admin/settings", settings_page),
-        web.post("/app/admin/settings/{which:billing|platform}", settings_save),
+        web.post("/app/admin/settings/{which:billing|platform|escalation}", settings_save),
         web.get("/app/admin/log", activity),
     ]

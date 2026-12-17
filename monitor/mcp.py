@@ -26,6 +26,7 @@ import aiohttp
 from aiohttp import web
 
 from . import billing as bl
+from . import escalation as esc
 from . import site
 from . import settings as cfg
 from .engine import build_alert, fmt_time, host_is_public
@@ -213,13 +214,14 @@ TOOLS = [
      "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False},
      "scope": "write"},
     {"name": "update_monitor", "title": "Change a monitor",
-     "description": "Change a monitor's name, check interval or keyword. Omitted fields stay as they are; an empty "
-                    "keyword removes it.",
+     "description": "Change a monitor's name, check interval, keyword or critical flag. Omitted fields stay as they "
+                    "are; an empty keyword removes it.",
      "inputSchema": {"type": "object", "properties": {
          "monitor_id": MONITOR_ID,
          "name": {"type": "string", "maxLength": 100},
          "check_interval_minutes": {"type": "integer"},
-         "keyword": {"type": "string", "maxLength": 200}},
+         "keyword": {"type": "string", "maxLength": 200},
+         "critical": {"type": "boolean", "description": "Critical sites alert every channel at once (Business and up)."}},
          "required": ["monitor_id"], "additionalProperties": False},
      "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
      "scope": "write"},
@@ -312,7 +314,7 @@ def routes(c):
         state = "paused" if s["paused"] else "down" if inc else "pending" if last is None else "up"
         out = {
             "monitor_id": s["id"], "name": s["name"], "url": s["url"], "state": state,
-            "check_interval_minutes": s["interval"] // 60, "keyword": s["keyword"],
+            "check_interval_minutes": s["interval"] // 60, "keyword": s["keyword"], "critical": bool(s["critical"]),
             "uptime_30d_percent": round(up30, 3) if up30 is not None else None,
             "last_check": None, "ssl_expires": None, "ssl_days_left": None,
             "down_since": iso(inc["started"]) if inc else None, "down_reason": inc["reason"] if inc else None,
@@ -336,6 +338,14 @@ def routes(c):
                 "started": iso(i["started"]), "ended": iso(i["ended"]), "ongoing": i["ended"] is None,
                 "duration_seconds": int(end - i["started"])}
 
+    def alert_timing(user):
+        """Minutes of downtime before each channel is alerted (the dashboard gets every outage at once)."""
+        lad = esc.ladder(store, user, limits(user))
+        return {"dashboard": 0, **{ch: lad[ch] // 60 for ch in esc.CHANNELS},
+                "phone_call": "coming soon" if lad["call"] is not None else None,
+                "still_down_reminder_every": (lad["reminder"] // 60) or None,
+                "customizable": bool(limits(user)["custom_ladder"])}
+
     # ------------------------------------------------------------------ tool handlers
     async def tool_get_account(user, args):
         sub = store.subscription(user["id"])
@@ -352,6 +362,7 @@ def routes(c):
                        "keyword_checks": bool(lim["keyword"]), "whatsapp_alerts": bool(lim["whatsapp"])},
             "usage": {"monitors": store.count_sites(user["id"]), "contacts": store.count_people(user["id"])},
             "alert_channels_available": [ch for ch in ("whatsapp", "telegram", "email") if notifier.enabled(ch)],
+            "alert_timing_minutes": alert_timing(user),
             "monitoring_paused_for_billing": st == "paused",
             "dashboard": base_url() + "/app",
         }
@@ -446,6 +457,10 @@ def routes(c):
         interval = pick_interval(user, args["check_interval_minutes"]) if args.get("check_interval_minutes") is not None \
             else s["interval"]
         store.update_site(s["id"], user["id"], name, keyword, interval)
+        if args.get("critical") is not None:
+            if not limits(user)["critical"]:
+                raise ToolError("Critical sites are included in Business and Managed plans.")
+            store.set_site_critical(s["id"], user["id"], bool(args["critical"]))
         return {"updated": True, "monitor": monitor_view(store.site(s["id"], user["id"]))}
 
     async def tool_pause_monitor(user, args):

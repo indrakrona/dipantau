@@ -42,6 +42,23 @@
   </section>
 </div>
 
+<section class="card panel" id="escalation">
+  <div class="panel-head"><div><h2>{{ tr('esc_adm_h') }}</h2><p class="small muted">{{ tr('esc_adm_p') }}</p></div></div>
+  <form method="post" action="/app/admin/settings/escalation" class="panel-body stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="form-grid tight">
+      {% for k in ['telegram', 'email', 'whatsapp', 'call'] %}
+      <div class="field"><label for="esc_{{ k }}">{{ tr('esc_ch_' ~ k) }} ({{ tr('esc_min') }})</label><input id="esc_{{ k }}" name="{{ k }}" type="number" min="{{ 1 if k == 'call' else 0 }}" max="{{ 120 if k == 'call' else 60 }}" value="{{ esc_defaults[k] // 60 }}" required></div>
+      {% endfor %}
+      <div class="field"><label for="esc_reminder">{{ tr('esc_reminder') }} ({{ tr('esc_min') }})</label><input id="esc_reminder" name="reminder" type="number" min="0" max="1440" value="{{ esc_defaults.reminder // 60 }}" required></div>
+      <div class="field"><label for="esc_recheck">{{ tr('esc_adm_recheck') }}</label><input id="esc_recheck" name="recheck" type="number" min="15" max="300" value="{{ esc_defaults.recheck }}" required></div>
+      <div class="field"><label for="esc_flap">{{ tr('esc_adm_flap') }} ({{ tr('esc_min') }})</label><input id="esc_flap" name="flap" type="number" min="0" max="60" value="{{ esc_defaults.flap // 60 }}" required></div>
+    </div>
+    <p class="small muted">{{ tr('esc_adm_note') }}</p>
+    <div><button class="btn" type="submit">{{ tr('save') }}</button></div>
+  </form>
+</section>
+
 <section class="card panel">
   <div class="panel-head"><div><h2>{{ tr('adm_banks') }}</h2><p class="small muted">{{ tr('adm_banks_p') }}</p></div></div>
   <form method="post" action="/app/admin/banks" class="panel-body stack">
