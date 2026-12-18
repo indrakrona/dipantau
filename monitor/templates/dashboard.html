@@ -66,6 +66,11 @@
       <label class="fchip {{ k }}"><input type="radio" name="status" value="{{ k }}" {% if tv.status == k %}checked{% endif %}><span>{{ tr('filter_' ~ k) }} <b>{{ tv.counts[k] }}</b></span></label>
       {% endif %}{% endfor %}
     </div>
+    <label class="m-sort"><span>{{ tr('m_sort') }}</span>
+      <select name="msort" data-msort aria-label="{{ tr('m_sort') }}">
+        {% for key, d, label in [('status', 'asc', tr('ms_status')), ('name', 'asc', tr('ms_name_az')), ('name', 'desc', tr('ms_name_za')), ('uptime', 'asc', tr('ms_uptime_low')), ('resp', 'desc', tr('ms_resp_slow')), ('ssl', 'asc', tr('ms_ssl_soon')), ('last', 'desc', tr('ms_last'))] %}
+        <option value="{{ key }}:{{ d }}" {% if tv.sort == key and tv.dir == d %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select></label>
     <noscript><button class="btn ghost sm" type="submit">{{ tr('filter_apply') }}</button></noscript>
     {% if tv.filtered %}<a class="small" href="/app?sort={{ tv.sort }}&amp;dir={{ tv.dir }}#sites" data-filter-reset>{{ tr('filter_reset') }}</a>{% endif %}
   </form>
@@ -73,7 +78,7 @@
   </div>
   {% if rows %}
   <div class="scroll">
-  <table class="data sites-table">
+  <table class="data sites-table cards">
     <thead><tr>
       {{ sorth('name', tr('col_site')) }}{{ sorth('status', tr('col_status')) }}
       {{ sorth('uptime', tr('col_uptime'), 'r') }}{{ sorth('resp', tr('col_resp'), 'r') }}
@@ -83,13 +88,13 @@
     {% for r in tv.rows %}
     {% if not r.critical and loop.index0 > 0 and loop.previtem.critical %}<tr class="pin-divider" aria-hidden="true"><td colspan="7"></td></tr>{% endif %}
     <tr class="{{ 'is-down' if r.state == 'down' }}{{ ' is-pinned' if r.critical }}" data-row data-search="{{ (r.name ~ ' ' ~ r.url)|lower }}" data-state="{{ r.state }}" data-critical="{{ 1 if r.critical else 0 }}" data-paused="{{ 1 if r.paused else 0 }}">
-      <th scope="row"><span class="site-name">{% if r.critical %}<span class="pin" title="{{ tr('pinned') }}">{{ ic.icon('shield-check', 14) }}</span>{% endif %}{{ r.name }}{% if r.critical %} <span class="badge crit" title="{{ tr('esc_critical_tip') }}">{{ tr('esc_critical') }}</span>{% endif %}</span><a class="sub" href="{{ r.url }}" rel="noopener noreferrer" target="_blank">{{ r.url }}</a></th>
-      <td><span class="pill {{ r.state }}">{{ r.state_label }}</span></td>
-      <td class="r">{{ r.uptime }}</td>
-      <td class="r">{{ r.resp }}</td>
-      <td>{% if r.ssl != '–' %}<span {% if r.ssl_warn %}class="warn"{% endif %}>{{ r.ssl }}</span><div class="sub">{{ r.ssl_note }}</div>{% else %}–{% endif %}</td>
-      <td class="muted">{{ r.last }}</td>
-      <td><div class="actions">
+      <th scope="row" class="c-main"><span class="site-name">{% if r.critical %}<span class="pin" title="{{ tr('pinned') }}">{{ ic.icon('shield-check', 14) }}</span>{% endif %}{{ r.name }}{% if r.critical %} <span class="badge crit" title="{{ tr('esc_critical_tip') }}">{{ tr('esc_critical') }}</span>{% endif %}</span><a class="sub" href="{{ r.url }}" rel="noopener noreferrer" target="_blank">{{ r.url }}</a></th>
+      <td class="c-status"><span class="pill {{ r.state }}">{{ r.state_label }}</span></td>
+      <td class="r" data-label="{{ tr('col_uptime') }}">{{ r.uptime }}</td>
+      <td class="r" data-label="{{ tr('col_resp') }}">{{ r.resp }}</td>
+      <td data-label="{{ tr('col_ssl') }}">{% if r.ssl != '–' %}<span {% if r.ssl_warn %}class="warn"{% endif %}>{{ r.ssl }}</span><div class="sub">{{ r.ssl_note }}</div>{% else %}–{% endif %}</td>
+      <td class="muted" data-label="{{ tr('col_last') }}">{{ r.last }}</td>
+      <td class="c-actions"><div class="actions">
         <form method="post" action="/app/sites/{{ r.id }}/check" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="linkbtn" type="submit">{{ tr('check_now') }}</button></form>
         <form method="post" action="/app/sites/{{ r.id }}/{{ 'resume' if r.paused else 'pause' }}" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="linkbtn" type="submit">{{ tr('resume') if r.paused else tr('pause') }}</button></form>
         {% if critical_ok %}<form method="post" action="/app/sites/{{ r.id }}/{{ 'normal' if r.critical else 'critical' }}" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="linkbtn" type="submit" title="{{ tr('esc_critical_tip') }}">{{ tr('esc_unmark') if r.critical else tr('esc_mark') }}</button></form>{% endif %}

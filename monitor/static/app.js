@@ -418,3 +418,23 @@ document.querySelectorAll('[data-count]').forEach(function (el) {
     d.addEventListener('focusout', function (e) { if (desktop.matches && d.open && !d.contains(e.relatedTarget)) d.open = false; });
   });
 })();
+
+// Mobile sort dropdown for the websites list (the column headers are hidden on phones).
+(function () {
+  var sel = document.querySelector('[data-msort]');
+  if (!sel) return;
+  sel.addEventListener('change', function () {
+    var parts = sel.value.split(':'), p = new URLSearchParams(location.search);
+    p.set('sort', parts[0]); p.set('dir', parts[1]);
+    location.href = location.pathname + '?' + p.toString() + '#sites';
+  });
+})();
+
+// Mobile "More" sheet: close on Escape, on a tap outside, or when a link inside is followed.
+(function () {
+  var d = document.querySelector('[data-sheet]');
+  if (!d) return;
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && d.open) d.open = false; });
+  document.addEventListener('click', function (e) { if (d.open && !d.querySelector('.sheet').contains(e.target) && !d.querySelector('summary').contains(e.target)) d.open = false; });
+  d.addEventListener('toggle', function () { document.documentElement.classList.toggle('sheet-open', d.open); });
+})();

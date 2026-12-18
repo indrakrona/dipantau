@@ -19,7 +19,7 @@
     </nav></div>
   {% if incidents %}
   <div class="scroll">
-  <table class="data inc-table">
+  <table class="data inc-table cards">
     <thead><tr>
       <th scope="col">{{ tr('col_site') }}</th><th scope="col">{{ tr('col_status') }}</th>
       <th scope="col">{{ tr('started') }}</th><th scope="col">{{ tr('duration') }}</th>
@@ -28,13 +28,13 @@
     <tbody>
     {% for i in incidents %}
     <tr {% if i.ongoing %}class="is-down"{% endif %}>
-      <th scope="row"><a class="site-name" href="/app/incidents/{{ i.id }}">{{ i.site }}</a><span class="sub">{{ i.url }}</span></th>
-      <td><span class="pill {{ 'down' if i.ongoing else 'up' }}">{{ tr('ongoing') if i.ongoing else tr('resolved') }}</span>{% if i.acked %}<span class="sub">{{ tr('inc_acked_short') }}</span>{% endif %}</td>
-      <td>{{ i.started }}</td>
-      <td>{{ i.duration }}</td>
-      <td><span class="cause-chip {{ i.cause }}">{{ tr('cause_' ~ i.cause) }}</span><span class="sub">{{ i.reason }}</span></td>
-      <td class="ch-icons">{% for c in i.sent %}<span title="{{ tr('esc_ch_' ~ c) }}">{{ ic.icon({'telegram': 'send', 'email': 'mail', 'whatsapp': 'message'}[c], 16) }}</span>{% else %}<span class="small muted">{{ tr('inc_dash_only') }}</span>{% endfor %}</td>
-      <td><a href="/app/incidents/{{ i.id }}">{{ tr('inc_details') }}</a></td>
+      <th scope="row" class="c-main"><a class="site-name" href="/app/incidents/{{ i.id }}">{{ i.site }}</a><span class="sub">{{ i.url }}</span></th>
+      <td class="c-status"><span class="pill {{ 'down' if i.ongoing else 'up' }}">{{ tr('ongoing') if i.ongoing else tr('resolved') }}</span>{% if i.acked %}<span class="sub">{{ tr('inc_acked_short') }}</span>{% endif %}</td>
+      <td data-label="{{ tr('started') }}">{{ i.started }}</td>
+      <td data-label="{{ tr('duration') }}">{{ i.duration }}</td>
+      <td class="c-wide" data-label="{{ tr('inc_cause') }}"><span class="cause-chip {{ i.cause }}">{{ tr('cause_' ~ i.cause) }}</span><span class="sub">{{ i.reason }}</span></td>
+      <td class="ch-icons c-wide" data-label="{{ tr('inc_alerted') }}">{% for c in i.sent %}<span title="{{ tr('esc_ch_' ~ c) }}">{{ ic.icon({'telegram': 'send', 'email': 'mail', 'whatsapp': 'message'}[c], 16) }}</span>{% else %}<span class="small muted">{{ tr('inc_dash_only') }}</span>{% endfor %}</td>
+      <td class="c-actions"><a class="btn ghost sm" href="/app/incidents/{{ i.id }}">{{ tr('inc_details') }}</a></td>
     </tr>
     {% endfor %}
     </tbody>

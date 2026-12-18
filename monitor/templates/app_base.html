@@ -2,28 +2,20 @@
 {% import "_ui.html" as ui %}
 {% import "_icons.html" as ic %}
 {% block body %}
-<div class="shell">
-  <aside class="side">
-    <div class="side-top">
-      {{ ui.brand(app_name, true) }}
-      <a class="side-bell{{ ' on' if page == 'notifications' }}" href="/app/notifications" aria-label="{{ tr('nt_nav') }}{% if notif_badge %}, {{ tr('nt_unread', n=notif_badge) }}{% endif %}" title="{{ tr('nt_nav') }}">{{ ic.icon('bell', 20) }}{% if notif_badge %}<span class="bell-dot">{{ notif_badge if notif_badge < 100 else '99+' }}</span>{% endif %}</a>
-    </div>
-    <a class="side-add{{ ' on' if page == 'site_new' }}" href="/app/sites/new" {% if page == 'site_new' %}aria-current="page"{% endif %}>{{ ic.icon('plus', 18) }}<span>{{ tr('add_site') }}</span></a>
-    <nav aria-label="Dashboard">
+{% set panel = 'admin' if (page or '').startswith('admin') else 'user' %}
+{% macro user_links(mobile=False) -%}
       <a href="/app" {% if page == 'overview' %}aria-current="page"{% endif %}>{{ ic.icon('chart') }}{{ tr('overview') }}</a>
       <a href="/app/incidents" {% if page in ('incidents', 'incident') %}aria-current="page"{% endif %}>{{ ic.icon('alert-triangle') }}{{ tr('incidents') }}</a>
       <a href="/app/contacts" {% if page == 'contacts' %}aria-current="page"{% endif %}>{{ ic.icon('users') }}{{ tr('alert_contacts') }}</a>
       <a href="/app/billing" {% if page == 'billing' %}aria-current="page"{% endif %}>{{ ic.icon('calendar') }}{{ tr('billing') }}{% if bill and bill.tone == 'err' %}<span class="nav-badge red" aria-label="{{ tr('bn_unpaid_short') }}">!</span>{% endif %}</a>
       {% if ref_partner %}<a href="/app/referral" {% if page == 'referral' %}aria-current="page"{% endif %}>{{ ic.icon('gift') }}{{ tr('ref_nav') }}</a>{% endif %}
-    </nav>
-    {% if user.is_admin %}
-    <nav aria-label="{{ tr('admin') }}" class="admin-nav">
-      <span class="nav-label">{{ ic.icon('shield-check', 14) }}{{ tr('admin') }}</span>
+{%- endmacro %}
+{% macro admin_links() -%}
       <a href="/app/admin" {% if page == 'admin_overview' %}aria-current="page"{% endif %}>{{ ic.icon('uptime') }}{{ tr('adm_nav_overview') }}</a>
       <a href="/app/admin/users" {% if page == 'admin_users' %}aria-current="page"{% endif %}>{{ ic.icon('users') }}{{ tr('adm_nav_users') }}</a>
       <a href="/app/admin/billing" {% if page == 'admin_billing' %}aria-current="page"{% endif %}>{{ ic.icon('check-circle') }}{{ tr('adm_nav_payments') }}{% if admin_badge %}<span class="nav-badge">{{ admin_badge }}</span>{% endif %}</a>
       <a href="/app/admin/pricing" {% if page == 'admin_pricing' %}aria-current="page"{% endif %}>{{ ic.icon('chart') }}{{ tr('adm_nav_pricing') }}</a>
-      <a href="/app/admin/referrals" {% if page == 'admin_referrals' %}aria-current="page"{% endif %}>{{ ic.icon('users') }}{{ tr('adm_nav_referrals') }}</a>
+      <a href="/app/admin/referrals" {% if page == 'admin_referrals' %}aria-current="page"{% endif %}>{{ ic.icon('gift') }}{{ tr('adm_nav_referrals') }}</a>
       <a href="/app/admin/emails" {% if page == 'admin_emails' %}aria-current="page"{% endif %}>{{ ic.icon('mail') }}{{ tr('adm_nav_emails') }}</a>
       <a href="/app/admin/settings" {% if page == 'admin_settings' %}aria-current="page"{% endif %}>{{ ic.icon('settings') }}{{ tr('adm_nav_settings') }}</a>
       <span class="nav-label sub">{{ ic.icon('globe', 14) }}{{ tr('adm_section_site') }}</span>
@@ -35,6 +27,41 @@
       <a href="/app/admin/legal" {% if page == 'admin_legal' %}aria-current="page"{% endif %}>{{ ic.icon('lock') }}{{ tr('adm_nav_legal') }}</a>
       <a href="/app/admin/design" {% if page == 'admin_design' %}aria-current="page"{% endif %}>{{ ic.icon('image') }}{{ tr('ds_title') }}</a>
       <a href="/app/admin/log" {% if page == 'admin_log' %}aria-current="page"{% endif %}>{{ ic.icon('clock') }}{{ tr('adm_nav_log') }}</a>
+{%- endmacro %}
+{% macro panel_switch(panel, cls='') -%}
+  {% if user.is_admin %}
+  <nav class="panel-switch {{ cls }}" aria-label="{{ tr('panel_switch') }}">
+    <a href="/app" {% if panel == 'user' %}aria-current="page"{% endif %}>{{ ic.icon('chart', 16) }}<span>{{ tr('panel_user') }}</span></a>
+    <a href="/app/admin" {% if panel == 'admin' %}aria-current="page"{% endif %}>{{ ic.icon('shield-check', 16) }}<span>{{ tr('panel_admin') }}</span>{% if admin_badge or msg_badge %}<span class="ps-dot" aria-label="{{ tr('panel_pending') }}"></span>{% endif %}</a>
+  </nav>
+  {% endif %}
+{%- endmacro %}
+{% macro account_links() -%}
+          <a role="menuitem" href="/app/settings" {% if page == 'settings' %}aria-current="page"{% endif %}>{{ ic.icon('settings', 18) }}{{ tr('settings') }}</a>
+          <a role="menuitem" href="/app/mcp" {% if page == 'mcp' %}aria-current="page"{% endif %}>{{ ic.icon('link', 18) }}{{ tr('mcp_nav') }}</a>
+          {% if not ref_partner and ref_open %}<a role="menuitem" href="/app/referral" {% if page == 'referral' %}aria-current="page"{% endif %}>{{ ic.icon('gift', 18) }}{{ tr('rj_menu') }}</a>{% endif %}
+          <a role="menuitem" href="/app/notifications" {% if page == 'notifications' %}aria-current="page"{% endif %}>{{ ic.icon('bell', 18) }}{{ tr('nt_nav') }}{% if notif_badge %}<span class="nav-badge">{{ notif_badge }}</span>{% endif %}</a>
+          <form method="post" action="/logout">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <button role="menuitem" type="submit">{{ ic.icon('logout', 18) }}{{ tr('logout') }}</button>
+          </form>
+{%- endmacro %}
+<div class="shell panel-{{ panel }}">
+  <aside class="side">
+    <div class="side-top">
+      {{ ui.brand(app_name, true) }}
+      <a class="side-bell{{ ' on' if page == 'notifications' }}" href="/app/notifications" aria-label="{{ tr('nt_nav') }}{% if notif_badge %}, {{ tr('nt_unread', n=notif_badge) }}{% endif %}" title="{{ tr('nt_nav') }}">{{ ic.icon('bell', 20) }}{% if notif_badge %}<span class="bell-dot">{{ notif_badge if notif_badge < 100 else '99+' }}</span>{% endif %}</a>
+    </div>
+    {{ panel_switch(panel) }}
+    {% if panel == 'admin' %}
+    <p class="panel-tag">{{ ic.icon('shield-check', 14) }}{{ tr('panel_admin_tag') }}</p>
+    <nav aria-label="{{ tr('admin') }}" class="admin-nav">
+{{ admin_links() }}
+    </nav>
+    {% else %}
+    <a class="side-add{{ ' on' if page == 'site_new' }}" href="/app/sites/new" {% if page == 'site_new' %}aria-current="page"{% endif %}>{{ ic.icon('plus', 18) }}<span>{{ tr('add_site') }}</span></a>
+    <nav aria-label="Dashboard">
+{{ user_links() }}
     </nav>
     {% endif %}
     <div class="side-foot">
@@ -45,21 +72,51 @@
           {{ ic.icon('chevron-down', 16, 'chev') }}
         </summary>
         <div class="who-pop" role="menu">
-          <a role="menuitem" href="/app/settings" {% if page == 'settings' %}aria-current="page"{% endif %}>{{ ic.icon('settings', 18) }}{{ tr('settings') }}</a>
-          <a role="menuitem" href="/app/mcp" {% if page == 'mcp' %}aria-current="page"{% endif %}>{{ ic.icon('link', 18) }}{{ tr('mcp_nav') }}</a>
-          {% if not ref_partner and ref_open %}<a role="menuitem" href="/app/referral" {% if page == 'referral' %}aria-current="page"{% endif %}>{{ ic.icon('gift', 18) }}{{ tr('rj_menu') }}</a>{% endif %}
-          <a role="menuitem" href="/app/notifications" {% if page == 'notifications' %}aria-current="page"{% endif %}>{{ ic.icon('bell', 18) }}{{ tr('nt_nav') }}{% if notif_badge %}<span class="nav-badge">{{ notif_badge }}</span>{% endif %}</a>
-          <form method="post" action="/logout">
-            <input type="hidden" name="csrf" value="{{ csrf }}">
-            <button role="menuitem" type="submit">{{ ic.icon('logout', 18) }}{{ tr('logout') }}</button>
-          </form>
+{{ account_links() }}
         </div>
       </details>
       <div class="side-lang">{{ ui.lang_switch(lang, path, tr('language')) }}</div>
     </div>
   </aside>
+
+  {# ---------- mobile: top bar, bottom tabs, "More" sheet ---------- #}
+  <header class="mtop">
+    <a class="mtop-brand brand" href="{{ '/app/admin' if panel == 'admin' else '/app' }}" aria-label="{{ app_name }}">{{ ui.logo(true) }}{{ ui.wordmark(app_name) }}</a>
+    {{ panel_switch(panel, 'compact') }}
+    <a class="mtop-btn{{ ' on' if page == 'notifications' }}" href="/app/notifications" aria-label="{{ tr('nt_nav') }}{% if notif_badge %}, {{ tr('nt_unread', n=notif_badge) }}{% endif %}">{{ ic.icon('bell', 22) }}{% if notif_badge %}<span class="bell-dot">{{ notif_badge if notif_badge < 100 else '99+' }}</span>{% endif %}</a>
+  </header>
+  <nav class="mtab" aria-label="{{ tr('panel_admin') if panel == 'admin' else 'Dashboard' }}">
+    {% if panel == 'admin' %}
+    <a href="/app/admin" {% if page == 'admin_overview' %}aria-current="page"{% endif %}>{{ ic.icon('uptime', 22) }}<span>{{ tr('adm_nav_overview') }}</span></a>
+    <a href="/app/admin/users" {% if page == 'admin_users' %}aria-current="page"{% endif %}>{{ ic.icon('users', 22) }}<span>{{ tr('adm_nav_users') }}</span></a>
+    <a href="/app/admin/billing" {% if page == 'admin_billing' %}aria-current="page"{% endif %}>{{ ic.icon('check-circle', 22) }}<span>{{ tr('mtab_payments') }}</span>{% if admin_badge %}<span class="mtab-badge">{{ admin_badge }}</span>{% endif %}</a>
+    <a href="/app/admin/referrals" {% if page == 'admin_referrals' %}aria-current="page"{% endif %}>{{ ic.icon('gift', 22) }}<span>{{ tr('adm_nav_referrals') }}</span></a>
+    {% else %}
+    <a href="/app" {% if page == 'overview' %}aria-current="page"{% endif %}>{{ ic.icon('chart', 22) }}<span>{{ tr('overview') }}</span></a>
+    <a href="/app/incidents" {% if page in ('incidents', 'incident') %}aria-current="page"{% endif %}>{{ ic.icon('alert-triangle', 22) }}<span>{{ tr('incidents') }}</span></a>
+    <a class="mtab-add" href="/app/sites/new" {% if page == 'site_new' %}aria-current="page"{% endif %} aria-label="{{ tr('add_site') }}"><span class="mtab-plus">{{ ic.icon('plus', 26) }}</span></a>
+    <a href="/app/contacts" {% if page == 'contacts' %}aria-current="page"{% endif %}>{{ ic.icon('users', 22) }}<span>{{ tr('mtab_contacts') }}</span></a>
+    {% endif %}
+    <details class="mtab-more" data-sheet>
+      <summary {% if page in ('billing', 'referral', 'settings', 'mcp') or (panel == 'admin' and page not in ('admin_overview', 'admin_users', 'admin_billing', 'admin_referrals')) %}aria-current="page"{% endif %}>{{ ic.icon('menu', 22) }}<span>{{ tr('mtab_more') }}</span>{% if panel == 'user' and bill and bill.tone == 'err' %}<span class="mtab-badge red">!</span>{% elif panel == 'admin' and msg_badge %}<span class="mtab-badge">{{ msg_badge }}</span>{% endif %}</summary>
+      <div class="sheet" role="dialog" aria-label="{{ tr('mtab_more') }}">
+        <div class="sheet-grab" aria-hidden="true"></div>
+        <div class="sheet-who">
+          <span class="avatar" aria-hidden="true">{{ (user.name or user.email)[:1]|upper }}</span>
+          <span class="who-txt"><strong>{{ user.name }}</strong><span>{{ user.email }}</span></span>
+        </div>
+        {% if panel == 'admin' %}
+        <nav class="sheet-nav" aria-label="{{ tr('admin') }}">{{ admin_links() }}</nav>
+        {% else %}
+        <nav class="sheet-nav" aria-label="Dashboard">{{ user_links() }}</nav>
+        {% endif %}
+        <div class="sheet-nav sheet-account">{{ account_links() }}</div>
+        <div class="sheet-lang">{{ ui.lang_switch(lang, path, tr('language')) }}</div>
+      </div>
+    </details>
+  </nav>
   <main class="main">
-    {% if bill %}<div class="bill-banner {{ bill.tone }}" role="{{ 'alert' if bill.tone == 'err' else 'status' }}">
+    {% if bill and panel == 'user' %}<div class="bill-banner {{ bill.tone }}" role="{{ 'alert' if bill.tone == 'err' else 'status' }}">
       <span class="bb-ic">{{ ic.icon('alert-triangle' if bill.tone != 'info' else 'info', 22) }}</span>
       <span class="bb-txt">{% if bill.title %}<strong>{{ bill.title }}</strong>{% endif %}{{ bill.text }}</span>
       <a class="btn sm{{ ' danger-solid' if bill.tone == 'err' else (' dark' if bill.tone == 'warn' else '') }}" href="{{ bill.link }}">{{ bill.action }}</a></div>{% endif %}

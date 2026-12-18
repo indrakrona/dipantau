@@ -1718,6 +1718,23 @@ S = {
     'adm_partners_none': ('No partners yet.', 'Belum ada mitra.'),
     'lg_reaccept': ('Ask partners to accept again', 'Minta mitra menyetujui ulang'),
     'lg_reaccept_p': ('For important changes. Partners must accept this version before their next payout (now version {v}).', 'Untuk perubahan penting. Mitra harus menyetujui versi ini sebelum penarikan berikutnya (saat ini versi {v}).'),
+    # panels + mobile
+    'panel_switch': ('Switch panel', 'Ganti panel'),
+    'panel_user': ('Dashboard', 'Dashboard'),
+    'panel_admin': ('Admin', 'Admin'),
+    'panel_admin_tag': ('Admin panel: platform management', 'Panel admin: pengelolaan platform'),
+    'panel_pending': ('Items waiting in admin', 'Ada yang menunggu di admin'),
+    'mtab_more': ('More', 'Lainnya'),
+    'mtab_contacts': ('Contacts', 'Kontak'),
+    'mtab_payments': ('Payments', 'Pembayaran'),
+    'm_sort': ('Sort', 'Urutkan'),
+    'ms_status': ('Status (down first)', 'Status (down dulu)'),
+    'ms_name_az': ('Name A–Z', 'Nama A–Z'),
+    'ms_name_za': ('Name Z–A', 'Nama Z–A'),
+    'ms_uptime_low': ('Uptime (lowest first)', 'Uptime (terendah dulu)'),
+    'ms_resp_slow': ('Response (slowest first)', 'Respons (terlambat dulu)'),
+    'ms_ssl_soon': ('SSL (expiring first)', 'SSL (segera habis dulu)'),
+    'ms_last': ('Last check (newest first)', 'Cek terakhir (terbaru dulu)'),
 }
 
 
