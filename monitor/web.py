@@ -225,6 +225,9 @@ def build_app(store, engine, notifier, billing=None):
         resp.headers.setdefault("X-Content-Type-Options", "nosniff")
         resp.headers.setdefault("X-Frame-Options", "DENY")
         resp.headers.setdefault("Referrer-Policy", "same-origin")
+        if cfg.BASE_URL.startswith("https://"):
+            # HSTS: browsers always use HTTPS for 6 months (covers www). Not on the preload list, so it stays reversible.
+            resp.headers.setdefault("Strict-Transport-Security", "max-age=15768000; includeSubDomains")
         sx, cx, ix = ([], [], []) if request.path.startswith("/app") else legal.csp_extra(store)
         resp.headers.setdefault(
             "Content-Security-Policy",
