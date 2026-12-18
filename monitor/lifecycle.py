@@ -360,7 +360,8 @@ class Lifecycle:
         user = self.store.user(user_id)
         if not user or user["is_admin"] or not enabled(self.store) or not self.notifier.enabled("email") or "welcome" in disabled_keys(self.store):
             return
-        started(self.store)
+        if user["created"] < started(self.store):
+            return
         if "welcome" not in self.store.email_sent_keys(user_id):
             await send(self.store, self.notifier, "welcome", user)
 
