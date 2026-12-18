@@ -9,7 +9,7 @@
     <h1>{{ tr('login_h', app=app_name) if mode == 'login' else tr('signup_h', app=app_name) }}</h1>
     {% if msg %}<div class="alert info" role="status">{{ msg }}</div>{% endif %}
     {% if error %}<div class="alert err" role="alert">{{ error }}</div>{% endif %}
-    {% if mode == 'signup' and invite %}<div class="invite-banner" role="note">{{ ic.icon('gift', 20) }}<span class="small">{{ tr('invite_banner', who=invite.who, sites=invite.sites, free=invite.free_sites, trial=invite.trial) }}</span></div>{% endif %}
+    {% if mode == 'signup' and invite %}<div class="invite-banner" role="note">{{ ic.icon('gift', 20) }}<span class="small">{{ tr('invite_banner', who=invite.who, sites=invite.sites, free=invite.free_sites, trial=invite.trial) if invite.bonus else tr('invite_banner_plain', who=invite.who) }}</span></div>{% endif %}
     {% if mode == 'signup' and not allow_signup %}
       <p class="muted">{{ tr('signup_closed') }}</p>
     {% else %}

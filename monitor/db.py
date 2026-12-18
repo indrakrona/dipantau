@@ -128,6 +128,33 @@ CREATE TABLE IF NOT EXISTS referrals (
     source TEXT                         -- link | code
 );
 CREATE INDEX IF NOT EXISTS idx_referrals_referrer ON referrals(referrer_id, created);
+-- revenue share: one row per paid invoice of a referred account
+CREATE TABLE IF NOT EXISTS referral_earnings (
+    id INTEGER PRIMARY KEY,
+    referrer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    referee_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    invoice_id INTEGER NOT NULL UNIQUE REFERENCES invoices(id) ON DELETE CASCADE,
+    base INTEGER NOT NULL,              -- what the customer paid, without PPN and the unique code
+    pct REAL NOT NULL,
+    amount INTEGER NOT NULL,
+    created REAL NOT NULL,
+    available_at REAL NOT NULL,         -- end of the hold period
+    status TEXT NOT NULL DEFAULT 'pending',  -- pending | requested | paid | void
+    payout_id INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_earnings_referrer ON referral_earnings(referrer_id, status);
+CREATE TABLE IF NOT EXISTS referral_payouts (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    gross INTEGER NOT NULL,
+    tax INTEGER NOT NULL DEFAULT 0,
+    net INTEGER NOT NULL,
+    bank TEXT NOT NULL, holder TEXT NOT NULL, account TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'requested',  -- requested | paid | rejected
+    created REAL NOT NULL,
+    decided_at REAL, decided_by TEXT, reference TEXT, note TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_payouts_status ON referral_payouts(status, created);
 CREATE TABLE IF NOT EXISTS email_sends (
     id INTEGER PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -421,7 +448,8 @@ class Store:
                                 ("subscriptions", "trial_used", "INTEGER NOT NULL DEFAULT 0"),
                                 ("users", "ref_code", "TEXT"), ("users", "referred_by", "INTEGER"),
                                 ("users", "email_optout", "INTEGER NOT NULL DEFAULT 0"),
-                                ("invoices", "credit_amount", "INTEGER NOT NULL DEFAULT 0")):
+                                ("invoices", "credit_amount", "INTEGER NOT NULL DEFAULT 0"),
+                                ("users", "payout", "TEXT")):
             if col not in {r["name"] for r in self.db.execute(f"PRAGMA table_info({table})")}:
                 self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
                 added.add(col)
@@ -1065,6 +1093,7 @@ class Store:
 
     def set_invoice(self, invoice_id, **fields):
         if fields.get("status") == "void":
+            self.void_earning_for_invoice(invoice_id)  # a reversed payment cancels the revenue share still on hold
             inv = self._one("SELECT user_id, status, credit_amount FROM invoices WHERE id=?", (invoice_id,))
             if inv and inv["status"] != "void" and inv["credit_amount"]:
                 self.db.execute("UPDATE subscriptions SET credit=credit+? WHERE user_id=?", (inv["credit_amount"], inv["user_id"]))
@@ -1369,6 +1398,97 @@ class Store:
     def set_referral(self, referral_id, **fields):
         cols = ", ".join(f"{k}=?" for k in fields)
         self._run(f"UPDATE referrals SET {cols} WHERE id=?", (*fields.values(), referral_id))
+
+    # revenue share -------------------------------------------------------------
+    def add_earning(self, referrer_id, referee_id, invoice_id, base, pct, amount, available_at):
+        cur = self._run("INSERT OR IGNORE INTO referral_earnings (referrer_id, referee_id, invoice_id, base, pct, amount, "
+                        "created, available_at) VALUES (?,?,?,?,?,?,?,?)",
+                        (referrer_id, referee_id, invoice_id, base, pct, amount, time.time(), available_at))
+        return cur.rowcount
+
+    def earnings_for(self, referrer_id, limit=200):
+        return self._all("SELECT e.*, u.name AS referee_name, u.email AS referee_email, i.number AS invoice_number, "
+                         "i.plan AS invoice_plan FROM referral_earnings e JOIN users u ON u.id=e.referee_id "
+                         "JOIN invoices i ON i.id=e.invoice_id WHERE e.referrer_id=? ORDER BY e.created DESC LIMIT ?",
+                         (referrer_id, limit))
+
+    def earning_totals(self, referrer_id, now=None):
+        now = now or time.time()
+        q = lambda sql, *a: self._one(sql, a)["v"]
+        base = "SELECT COALESCE(SUM(amount),0) AS v FROM referral_earnings WHERE referrer_id=? AND "
+        return {"total": q(base + "status!='void'", referrer_id),
+                "hold": q(base + "status='pending' AND available_at>?", referrer_id, now),
+                "available": q(base + "status='pending' AND available_at<=?", referrer_id, now),
+                "requested": q(base + "status='requested'", referrer_id),
+                "paid": q(base + "status='paid'", referrer_id)}
+
+    def earned_from(self, referrer_id):
+        return {r["referee_id"]: r["v"] for r in self._all(
+            "SELECT referee_id, SUM(amount) AS v FROM referral_earnings WHERE referrer_id=? AND status!='void' GROUP BY referee_id",
+            (referrer_id,))}
+
+    def request_payout(self, user_id, details, tax_pct, now=None):
+        """Bundle every unlocked earning into one payout request. Returns the payout id, or None."""
+        now = now or time.time()
+        with self.db:  # one transaction
+            rows = self.db.execute("SELECT id, amount FROM referral_earnings WHERE referrer_id=? AND status='pending' "
+                                   "AND available_at<=?", (user_id, now)).fetchall()
+            gross = sum(r["amount"] for r in rows)
+            if not rows or gross <= 0:
+                return None
+            tax = round(gross * tax_pct / 100)
+            cur = self.db.execute("INSERT INTO referral_payouts (user_id, gross, tax, net, bank, holder, account, created) "
+                                  "VALUES (?,?,?,?,?,?,?,?)", (user_id, gross, tax, gross - tax, details["bank"],
+                                                               details["holder"], details["account"], now))
+            pid = cur.lastrowid
+            self.db.executemany("UPDATE referral_earnings SET status='requested', payout_id=? WHERE id=?",
+                                [(pid, r["id"]) for r in rows])
+            self.db.commit()
+            return pid
+
+    def payouts_for(self, user_id):
+        return self._all("SELECT * FROM referral_payouts WHERE user_id=? ORDER BY created DESC", (user_id,))
+
+    def payouts(self, status=None, limit=200):
+        sql = ("SELECT p.*, u.name AS user_name, u.email AS user_email, u.kyc AS user_kyc FROM referral_payouts p "
+               "JOIN users u ON u.id=p.user_id")
+        if status:
+            return self._all(sql + " WHERE p.status=? ORDER BY p.created LIMIT ?", (status, limit))
+        return self._all(sql + " ORDER BY p.created DESC LIMIT ?", (limit,))
+
+    def payout(self, payout_id):
+        return self._one("SELECT * FROM referral_payouts WHERE id=?", (payout_id,))
+
+    def decide_payout(self, payout_id, paid, by, reference=None, note=None):
+        with self.db:  # one transaction
+            p = self.db.execute("SELECT * FROM referral_payouts WHERE id=? AND status='requested'", (payout_id,)).fetchone()
+            if not p:
+                return None
+            self.db.execute("UPDATE referral_payouts SET status=?, decided_at=?, decided_by=?, reference=?, note=? WHERE id=?",
+                            ("paid" if paid else "rejected", time.time(), by, reference, note, payout_id))
+            if paid:
+                self.db.execute("UPDATE referral_earnings SET status='paid' WHERE payout_id=?", (payout_id,))
+            else:  # back to the balance, available again
+                self.db.execute("UPDATE referral_earnings SET status='pending', payout_id=NULL WHERE payout_id=?", (payout_id,))
+            self.db.commit()
+            return p
+
+    def void_earning_for_invoice(self, invoice_id):
+        self._run("UPDATE referral_earnings SET status='void' WHERE invoice_id=? AND status='pending'", (invoice_id,))
+
+    def share_stats(self):
+        q = lambda sql, *a: self._one(sql, a)["v"]
+        return {"earned": q("SELECT COALESCE(SUM(amount),0) AS v FROM referral_earnings WHERE status!='void'"),
+                "paid": q("SELECT COALESCE(SUM(net),0) AS v FROM referral_payouts WHERE status='paid'"),
+                "owed": q("SELECT COALESCE(SUM(amount),0) AS v FROM referral_earnings WHERE status IN ('pending','requested')"),
+                "requested": q("SELECT COUNT(*) AS v FROM referral_payouts WHERE status='requested'")}
+
+    def admins(self):
+        return self._all("SELECT * FROM users WHERE is_admin=1 AND disabled=0")
+
+    def set_payout_details(self, user_id, data):
+        import json
+        self._run("UPDATE users SET payout=? WHERE id=?", (json.dumps(data), user_id))
 
     def add_bonus(self, user_id, sites=0, credit=0):
         self._run("UPDATE subscriptions SET bonus_sites=bonus_sites+?, credit=credit+? WHERE user_id=?", (sites, credit, user_id))

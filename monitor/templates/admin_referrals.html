@@ -3,23 +3,47 @@
 {% block title %}{{ tr('adm_nav_referrals') }} · {{ app_name }}{% endblock %}
 {% block main %}
 <div class="topbar">
-  <div class="title"><h1>{{ tr('adm_ref_h') }}</h1><span class="small muted">{{ tr('adm_ref_p') }}</span></div>
+  <div class="title"><h1>{{ tr('adm_ref_h') }}</h1><span class="small muted">{{ tr('adm_ref_p2') }}</span></div>
 </div>
 {% if msg %}<div class="alert {{ 'ok' if msg_ok else 'info' }}" role="status">{{ msg }}</div>{% endif %}
+{% if notice %}<div class="alert err" role="alert">{{ notice }}</div>{% endif %}
 
 <div class="stats">
-  <div class="card stat stat-hero"><span class="lbl">{{ ic.icon('gift', 16) }}{{ tr('adm_ref_total') }}</span><span class="v">{{ st.total }}</span><span class="small">{{ tr('adm_ref_referrers') }}: {{ st.referrers }}</span></div>
-  <div class="card stat"><span class="lbl">{{ ic.icon('uptime', 16) }}{{ tr('adm_ref_activated') }}</span><span class="v">{{ st.activated }}</span><span class="small muted">+{{ st.sites_awarded }} {{ tr('ref_bonus_sites') | lower }}</span></div>
-  <div class="card stat"><span class="lbl">{{ ic.icon('check-circle', 16) }}{{ tr('adm_ref_paid') }}</span><span class="v">{{ st.paid }}</span><span class="small muted">{{ tr('adm_ref_credit_total') }}: {{ credit_total }}</span></div>
+  <div class="card stat stat-hero"><span class="lbl">{{ ic.icon('gift', 16) }}{{ tr('adm_ref_total') }}</span><span class="v">{{ st.total }}</span><span class="small">{{ tr('adm_ref_referrers') }}: {{ st.referrers }} · {{ tr('adm_ref_paid') }}: {{ st.paid }}</span></div>
+  <div class="card stat"><span class="lbl">{{ ic.icon('chart', 16) }}{{ tr('adm_share_earned') }}</span><span class="v">{{ sh.earned }}</span><span class="small muted">{{ tr('adm_share_owed') }}: {{ sh.owed }}</span></div>
+  <div class="card stat"><span class="lbl">{{ ic.icon('send', 16) }}{{ tr('adm_share_paid') }}</span><span class="v">{{ sh.paid }}</span></div>
+  <div class="card stat"><span class="lbl">{{ ic.icon('clock', 16) }}{{ tr('adm_share_requests') }}</span><span class="v{{ ' bad' if sh.requested }}">{{ sh.requested }}</span></div>
 </div>
+
+<section class="card panel" id="payouts">
+  <div class="panel-head"><div><h2>{{ tr('adm_payout_h') }}</h2><p class="small muted">{{ tr('adm_payout_p') }}</p></div></div>
+  {% if requests %}
+  <div class="scroll"><table class="data">
+    <thead><tr><th>{{ tr('col_when') }}</th><th>{{ tr('ref_col_who') }}</th><th class="r">{{ tr('adm_payout_transfer') }}</th><th>{{ tr('adm_payout_to') }}</th><th>{{ tr('col_actions') }}</th></tr></thead>
+    <tbody>{% for p in requests %}<tr>
+      <td>{{ p.when }}</td>
+      <td><a href="/app/admin/users/{{ p.user_id }}">{{ p.user_name }}</a><span class="sub">{{ p.user_email }}</span></td>
+      <td class="r"><strong>{{ p.net_fmt }}</strong>{% if p.tax %}<span class="sub">{{ p.gross_fmt }} − {{ tr('ref_tax') }} {{ p.tax_fmt }}</span>{% endif %}</td>
+      <td><strong>{{ p.bank }}</strong><span class="sub mono">{{ p.account }}</span><span class="sub">a.n. {{ p.holder }}</span></td>
+      <td class="payout-actions">
+        <form method="post" action="/app/admin/referrals/payout/paid" class="inline-form"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ p.id }}">
+          <input name="reference" type="text" maxlength="80" placeholder="{{ tr('adm_payout_ref') }}" aria-label="{{ tr('adm_payout_ref') }}">
+          <button class="btn sm" type="submit">{{ tr('adm_payout_mark') }}</button></form>
+        <form method="post" action="/app/admin/referrals/payout/reject" class="inline-form"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ p.id }}">
+          <input name="note" type="text" maxlength="300" placeholder="{{ tr('adm_payout_reason') }}" aria-label="{{ tr('adm_payout_reason') }}">
+          <button class="btn ghost sm danger" type="submit">{{ tr('adm_payout_reject') }}</button></form>
+      </td>
+    </tr>{% endfor %}</tbody></table></div>
+  {% else %}<p class="panel-body small muted">{{ tr('adm_payout_none') }}</p>{% endif %}
+</section>
 
 <div class="split">
   <section class="card panel grow">
     <div class="panel-head"><h2>{{ tr('adm_ref_top') }}</h2></div>
     {% if top %}<div class="scroll"><table class="data">
-      <thead><tr><th scope="col">{{ tr('ref_col_who') }}</th><th scope="col">Code</th><th scope="col">{{ tr('ref_invited') }}</th><th scope="col">{{ tr('ref_active') }}</th><th scope="col">{{ tr('ref_paid') }}</th><th scope="col">{{ tr('adm_ref_credit_total') }}</th></tr></thead>
+      <thead><tr><th scope="col">{{ tr('ref_col_who') }}</th><th scope="col">Code</th><th scope="col">{{ tr('ref_invited') }}</th><th scope="col">{{ tr('ref_paid') }}</th></tr></thead>
       <tbody>{% for r in top %}<tr><td><a href="/app/admin/users/{{ r.id }}">{{ r.name }}</a><div class="sub">{{ r.email }}</div></td><td class="mono">{{ r.ref_code }}</td>
-        <td>{{ r.n }}</td><td>{{ r.active }}</td><td>{{ r.paid }}</td><td>{{ rupiah(r.credit) }}</td></tr>{% endfor %}</tbody>
+        <td>{{ r.n }}</td><td>{{ r.paid }}</td></tr>{% endfor %}</tbody>
     </table></div>{% else %}<p class="empty">{{ tr('ref_empty_h') }}</p>{% endif %}
   </section>
   <section class="card panel side-col">
@@ -27,24 +51,33 @@
     <form method="post" action="/app/admin/referrals" class="panel-body stack">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <label class="check"><input type="checkbox" name="enabled" value="1" {% if conf.enabled %}checked{% endif %}><span><strong>{{ tr('adm_ref_enabled') }}</strong></span></label>
-      <div class="field"><label for="rs1">{{ tr('adm_ref_referee_sites') }}</label><input id="rs1" name="referee_sites" type="number" min="0" max="15" value="{{ conf.referee_sites }}"></div>
-      <div class="field"><label for="rs2">{{ tr('adm_ref_referee_trial') }}</label><input id="rs2" name="referee_trial_days" type="number" min="0" max="90" value="{{ conf.referee_trial_days }}"></div>
-      <div class="field"><label for="rs3">{{ tr('adm_ref_referrer_sites') }}</label><input id="rs3" name="referrer_sites" type="number" min="0" max="15" value="{{ conf.referrer_sites }}"></div>
-      <div class="field"><label for="rs4">{{ tr('adm_ref_cap') }}</label><input id="rs4" name="cap_sites" type="number" min="0" max="15" value="{{ conf.cap_sites }}"></div>
-      <div class="field"><label for="rs5">{{ tr('adm_ref_credit') }}</label><input id="rs5" name="referrer_credit" type="number" min="0" step="1000" value="{{ conf.referrer_credit }}"></div>
+      <div class="field"><label for="s1">{{ tr('adm_share_pct') }}</label><input id="s1" name="share_pct" type="text" inputmode="decimal" value="{{ '%g'|format(conf.share_pct) }}"></div>
+      <div class="field"><label for="s2">{{ tr('adm_share_months') }}</label><input id="s2" name="share_months" type="number" min="0" max="120" value="{{ conf.share_months }}"><span class="hint">{{ tr('adm_share_months_hint') }}</span></div>
+      <div class="field"><label for="s3">{{ tr('adm_share_hold') }}</label><input id="s3" name="hold_days" type="number" min="0" max="120" value="{{ conf.hold_days }}"></div>
+      <div class="field"><label for="s4">{{ tr('adm_share_min') }}</label><input id="s4" name="min_payout" type="number" min="10000" step="10000" value="{{ conf.min_payout }}"></div>
+      <div class="field"><label for="s5">{{ tr('adm_share_tax') }}</label><input id="s5" name="tax_pct" type="text" inputmode="decimal" value="{{ '%g'|format(conf.tax_pct) }}"><span class="hint">{{ tr('adm_share_tax_hint') }}</span></div>
       <button class="btn" type="submit">{{ tr('save') }}</button>
     </form>
   </section>
 </div>
 
+{% if history %}
+<section class="card panel">
+  <div class="panel-head"><h2>{{ tr('adm_payout_hist') }}</h2></div>
+  <div class="scroll"><table class="data">
+    <thead><tr><th>{{ tr('col_when') }}</th><th>{{ tr('ref_col_who') }}</th><th class="r">{{ tr('ref_col_amount') }}</th><th>{{ tr('ref_col_status') }}</th><th>{{ tr('adm_payout_ref') }}</th></tr></thead>
+    <tbody>{% for p in history %}<tr><td>{{ p.when }}</td><td>{{ p.user_name }}<span class="sub">{{ p.user_email }}</span></td><td class="r">{{ p.net_fmt }}</td>
+      <td><span class="pill {{ 'up' if p.status == 'paid' else 'down' }}">{{ tr('ref_ps_' ~ p.status) }}</span><span class="sub">{{ p.decided }} · {{ p.decided_by }}</span></td><td>{{ p.reference or p.note or '–' }}</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endif %}
+
 <section class="card panel">
   <div class="panel-head"><h2>{{ tr('adm_ref_recent') }}</h2></div>
   {% if recent %}<div class="scroll"><table class="data">
-    <thead><tr><th scope="col">{{ tr('col_when') }}</th><th scope="col">{{ tr('ref_col_who') }}</th><th scope="col">→</th><th scope="col">{{ tr('ref_col_status') }}</th><th scope="col">{{ tr('ref_col_reward') }}</th></tr></thead>
+    <thead><tr><th scope="col">{{ tr('col_when') }}</th><th scope="col">{{ tr('ref_col_who') }}</th><th scope="col">→</th><th scope="col">{{ tr('ref_col_status') }}</th></tr></thead>
     <tbody>{% for r in recent %}<tr><td class="muted">{{ r.when }}</td><td>{{ r.referrer_name }}<div class="sub">{{ r.referrer_email }}</div></td>
       <td>{{ r.referee_name }}<div class="sub">{{ r.referee_email }}</div></td>
-      <td><span class="pill {{ {'paid': 'up', 'active': 'up', 'joined': 'paused'}[r.status] }}">{{ r.status_label }}</span></td>
-      <td>{% if r.sites_awarded %}+{{ r.sites_awarded }} {% endif %}{% if r.credit_awarded %}{{ rupiah(r.credit_awarded) }}{% endif %}{% if not r.sites_awarded and not r.credit_awarded %}–{% endif %}</td></tr>{% endfor %}</tbody>
+      <td><span class="pill {{ {'paid': 'up', 'active': 'up', 'joined': 'paused'}[r.status] }}">{{ r.status_label }}</span></td></tr>{% endfor %}</tbody>
   </table></div>{% else %}<p class="empty">{{ tr('ref_empty_h') }}</p>{% endif %}
 </section>
 {% endblock %}

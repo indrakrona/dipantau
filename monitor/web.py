@@ -314,7 +314,7 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
             return None
         c = rf.conf(store)
         return {"who": (u["name"] or "").split(" ")[0], "sites": c["referee_sites"], "trial": c["referee_trial_days"],
-                "free_sites": bl.PLANS["free"]["sites"] + c["referee_sites"]}
+                "free_sites": bl.PLANS["free"]["sites"] + c["referee_sites"], "bonus": bool(c["referee_sites"] or c["referee_trial_days"])}
 
     async def referral_link(request):
         """/r/CODE: remember the inviter for 60 days and open the sign-up page."""
@@ -406,8 +406,49 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
         user = request["user"]
         lang = user["lang"]
         v = rf.view(store, user, lang)
-        return render(request, "referral.html", page="referral", ref=v,
-                      free_sites=bl.PLANS["free"]["sites"], cap=v["conf"]["cap_sites"])
+        err = request.query.get("err")
+        return render(request, "referral.html", page="referral", ref=v, fmt_date=lambda ts: fmt_date(ts, lang),
+                      error=t(lang, err) if err in ("ref_err_bank", "ref_err_holder", "ref_err_account", "ref_err_min",
+                                                    "ref_err_details") else None)
+
+    async def referral_details(request):
+        """Save the bank account that payouts go to."""
+        user = request["user"]
+        data = await form(request)
+        check_csrf(request, data)
+        bank = (data.get("bank") or "").strip()[:60]
+        holder = re.sub(r"\s+", " ", (data.get("holder") or "").strip())[:100]
+        account = re.sub(r"[\s\-.]", "", data.get("account") or "")[:30]
+        if len(bank) < 2:
+            redirect("/app/referral#payout", err="ref_err_bank")
+        if len(holder) < 3:
+            redirect("/app/referral#payout", err="ref_err_holder")
+        if not re.fullmatch(r"\d{6,20}", account):
+            redirect("/app/referral#payout", err="ref_err_account")
+        store.set_payout_details(user["id"], {"bank": bank, "holder": holder, "account": account})
+        store.log_admin(user["id"], "payout_details", None, f"{bank} {rf.mask_account(account)}")
+        redirect("/app/referral#payout", msg="saved", ok="1")
+
+    async def referral_payout(request):
+        """Ask for the available balance to be transferred."""
+        user = request["user"]
+        data = await form(request)
+        check_csrf(request, data)
+        c = rf.conf(store)
+        details = rf.payout_details(store.user(user["id"]))
+        if not all(details.values()):
+            redirect("/app/referral#payout", err="ref_err_details")
+        if store.earning_totals(user["id"])["available"] < c["min_payout"]:
+            redirect("/app/referral#payout", err="ref_err_min")
+        pid = store.request_payout(user["id"], details, c["tax_pct"])
+        if not pid:
+            redirect("/app/referral#payout", err="ref_err_min")
+        p = store.payout(pid)
+        for adm in store.admins():
+            store.add_notification(adm["id"], None, "referral",
+                                   t(adm["lang"], "ref_nt_admin_payout", who=user["name"] or user["email"], amount=bl.rupiah(p["net"])))
+        log.info("Payout %s requested by user %s: %s", pid, user["id"], p["net"])
+        redirect("/app/referral#payout", msg="ref_payout_requested", ok="1")
 
     async def logout(request):
         data = await form(request)
@@ -1528,6 +1569,8 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
         web.get(r"/e/{id:\d+}", email_click),
         web.get("/email/unsubscribe", unsubscribe), web.post("/email/unsubscribe", unsubscribe),
         web.get("/app/referral", referral_page),
+        web.post("/app/referral/details", referral_details),
+        web.post("/app/referral/payout", referral_payout),
         web.static("/static", HERE / "static"),
     ])
     app.add_routes(admin_mod.routes(ctx))
@@ -1548,5 +1591,5 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
 
 _MSG_KEYS = {"site_added", "saved", "pw_changed", "msg_invoice_made", "msg_switch_set", "msg_cancelled",
              "msg_proof_sent", "adm_approved", "adm_rejected", "adm_saved", "adm_deleted", "adm_deleted_article", "media_uploaded", "media_deleted",
-             "promo_created", "promo_applied", "promo_applied_inv", "kyc_saved", "inc_note_saved", "inc_ack_done",
+             "promo_created", "promo_applied", "ref_payout_requested", "promo_applied_inv", "kyc_saved", "inc_note_saved", "inc_ack_done",
              "msg_trial_started", "lc_test_sent", "lc_test_failed"}

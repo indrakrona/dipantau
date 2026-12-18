@@ -171,6 +171,7 @@ def apply_payment(store, invoice, now=None, reviewer=None):
     try:
         from . import referral
         referral.on_paid(store, invoice["user_id"], now)
+        referral.on_payment(store, store.invoice(invoice["id"]) or invoice, now)
     except Exception:
         log.exception("Referral reward after payment failed")
     return end

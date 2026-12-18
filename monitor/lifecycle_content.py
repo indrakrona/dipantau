@@ -3,7 +3,7 @@
 Strategy (one goal per e-mail, one main button):
   Activate   1 welcome · 2 first_site · 3 telegram   -> first site + first alert contact
   Educate    4 downtime_cost · 5 defacement          -> why fast alerts and keyword checks matter
-  Spread     6 referral                              -> invite friends, earn sites and credit
+  Spread     6 referral                              -> invite friends, earn a revenue share
   Prove      7 report                                -> their own numbers from the first days
   Convert    8 whatsapp                              -> Free -> Basic (WhatsApp step of the ladder)
   Differ     9 ai_agent                              -> MCP: connect diPantau to AI agents
@@ -282,49 +282,47 @@ C = {
     # 6 ------------------------------------------------------------------ referral
     "referral": {
         "en": {
-            "subject": "Know someone with a website? You both get more",
-            "preheader": "Share your link: they get a bonus, you get extra websites and credit.",
+            "subject": "Earn {ref_pct} of every payment from customers you refer",
+            "preheader": "Share your link. Each time they pay, {ref_pct} goes to your bank account.",
             "eyebrow": "Invite & earn",
-            "title": "Help a friend sleep better. Get rewarded for it.",
+            "title": "Turn your network into a monthly income.",
             "blocks": [
                 ("p", "Hi {first},"),
                 ("p", "Every business owner, web developer and agency you know has a website that can go down at 2 a.m. "
                       "Send them your personal link:"),
                 ("referral",),
-                ("h", "What you both get"),
-                ("list", ["<b>Your friend:</b> +{ref_referee_sites} extra websites on Free, or a {ref_trial_days}-day "
-                          "trial instead of {trial_days} on a paid plan.",
-                          "<b>You:</b> +{ref_referrer_sites} free websites as soon as their first website is being monitored "
-                          "(up to +{ref_cap} in total).",
-                          "<b>You again:</b> {ref_credit} credit when they pay for a plan. It comes off your next invoice "
-                          "automatically."]),
+                ("h", "How you earn"),
+                ("list", ["<b>{ref_pct} of every payment</b> they make, monthly or yearly, for as long as they stay.",
+                          "One customer on Business earns you <b>{ref_example} a month</b>, {ref_example_year} a year.",
+                          "Earnings are released {ref_hold} days after each payment. Withdraw to your bank account "
+                          "from {ref_min}."]),
                 ("box", "tip", "Agencies and web developers",
-                 "Add diPantau to every website you hand over to a client. Your clients see your care, and each one "
-                 "who upgrades earns you credit."),
+                 "Add diPantau to every website you hand over to a client. Your clients get peace of mind, and every "
+                 "client who subscribes adds to your monthly income."),
                 ("cta", "See my referral page", "/app/referral"),
                 ("sign",),
             ],
         },
         "id": {
-            "subject": "Kenal yang punya website? Anda berdua dapat bonus",
-            "preheader": "Bagikan link Anda: teman dapat bonus, Anda dapat tambahan website dan kredit.",
-            "eyebrow": "Ajak teman",
-            "title": "Bantu teman tidur lebih nyenyak. Anda dapat hadiahnya.",
+            "subject": "Dapatkan {ref_pct} dari setiap pembayaran pelanggan yang Anda ajak",
+            "preheader": "Bagikan link Anda. Setiap kali mereka membayar, {ref_pct} masuk ke rekening Anda.",
+            "eyebrow": "Ajak & dapat uang",
+            "title": "Jadikan jaringan Anda penghasilan bulanan.",
             "blocks": [
                 ("p", "Halo {first},"),
                 ("p", "Setiap pemilik usaha, web developer, dan agensi yang Anda kenal punya website yang bisa down jam "
                       "2 pagi. Kirimkan link pribadi Anda:"),
                 ("referral",),
-                ("h", "Yang Anda berdua dapatkan"),
-                ("list", ["<b>Teman Anda:</b> +{ref_referee_sites} website tambahan di paket Free, atau masa coba "
-                          "{ref_trial_days} hari (bukan {trial_days}) di paket berbayar.",
-                          "<b>Anda:</b> +{ref_referrer_sites} website gratis begitu website pertama mereka mulai dipantau "
-                          "(maksimal +{ref_cap}).",
-                          "<b>Anda lagi:</b> kredit {ref_credit} saat mereka membayar paket. Otomatis memotong tagihan "
-                          "Anda berikutnya."]),
+                ("h", "Cara Anda mendapat penghasilan"),
+                ("list", ["<b>{ref_pct} dari setiap pembayaran</b> mereka, bulanan atau tahunan, selama mereka "
+                          "berlangganan.",
+                          "Satu pelanggan paket Business menghasilkan <b>{ref_example} per bulan</b>, "
+                          "{ref_example_year} per tahun.",
+                          "Penghasilan cair {ref_hold} hari setelah tiap pembayaran. Tarik ke rekening bank Anda mulai "
+                          "{ref_min}."]),
                 ("box", "tip", "Untuk agensi dan web developer",
-                 "Pasang diPantau di setiap website yang Anda serahkan ke klien. Klien melihat kepedulian Anda, dan "
-                 "setiap klien yang upgrade menambah kredit Anda."),
+                 "Pasang diPantau di setiap website yang Anda serahkan ke klien. Klien lebih tenang, dan setiap klien "
+                 "yang berlangganan menambah penghasilan bulanan Anda."),
                 ("cta", "Lihat halaman referral saya", "/app/referral"),
                 ("sign",),
             ],

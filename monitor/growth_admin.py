@@ -23,31 +23,61 @@ def routes(c):
         admin = need_admin(request)
         lang = admin["lang"]
         st = store.referral_stats()
+        sh = store.share_stats()
         recent = [{**dict(r), "when": c.fmt_date(r["created"], lang),
                    "status": "paid" if r["paid_at"] else "active" if r["activated_at"] else "joined"}
                   for r in store.recent_referrals()]
         for r in recent:
             r["status_label"] = t(lang, "ref_st_" + r["status"])
+
+        def pview(p):
+            return {**dict(p), "when": c.fmt_date(p["created"], lang), "gross_fmt": bl.rupiah(p["gross"]),
+                    "tax_fmt": bl.rupiah(p["tax"]), "net_fmt": bl.rupiah(p["net"]),
+                    "decided": c.fmt_date(p["decided_at"], lang) if p["decided_at"] else ""}
         return c.render(request, "admin_referrals.html", page="admin_referrals", conf=rf.conf(store), st=st,
-                        credit_total=bl.rupiah(st["credit_awarded"]), top=store.top_referrers(), recent=recent,
-                        rupiah=bl.rupiah)
+                        sh={k: (bl.rupiah(v) if k != "requested" else v) for k, v in sh.items()},
+                        requests=[pview(p) for p in store.payouts("requested")],
+                        history=[pview(p) for p in store.payouts() if p["status"] != "requested"][:50],
+                        top=store.top_referrers(), recent=recent, rupiah=bl.rupiah,
+                        notice=request.query.get("notice"))
 
     async def referrals_save(request):
         admin = need_admin(request)
         data = await c.form(request)
         c.check_csrf(request, data)
 
-        def num(key, lo, hi):
+        def num(key, lo, hi, kind=int):
             try:
-                return max(lo, min(hi, int(str(data.get(key, "0")).replace(".", "") or 0)))
+                return max(lo, min(hi, kind(str(data.get(key, "0")).replace(",", ".").strip() or 0)))
             except ValueError:
                 return rf.DEFAULTS[key]
-        new = {"enabled": data.get("enabled") == "1", "referee_sites": num("referee_sites", 0, 15),
-               "referee_trial_days": num("referee_trial_days", 0, 90), "referrer_sites": num("referrer_sites", 0, 15),
-               "cap_sites": num("cap_sites", 0, bl.FREE_BONUS_CAP), "referrer_credit": num("referrer_credit", 0, 10_000_000)}
+        new = {"enabled": data.get("enabled") == "1", "share_pct": num("share_pct", 0, 50, float),
+               "share_months": num("share_months", 0, 120), "hold_days": num("hold_days", 0, 120),
+               "min_payout": num("min_payout", 10000, 100_000_000), "tax_pct": num("tax_pct", 0, 30, float)}
         rf.save_conf(store, new)
         store.log_admin(admin["id"], "referral_settings", None, ", ".join(f"{k}={v}" for k, v in new.items()))
         c.redirect("/app/admin/referrals", msg="adm_saved", ok="1")
+
+    async def payout_decide(request):
+        admin = need_admin(request)
+        data = await c.form(request)
+        c.check_csrf(request, data)
+        pid = int(data.get("id", "0") or 0)
+        paid = request.match_info["action"] == "paid"
+        ref = (data.get("reference") or "").strip()[:80]
+        note = (data.get("note") or "").strip()[:300]
+        if not paid and not note:
+            c.redirect("/app/admin/referrals#payouts", notice=t(admin["lang"], "adm_payout_need_note"))
+        p = store.decide_payout(pid, paid, admin["email"], reference=ref or None, note=note or None)
+        if not p:
+            raise web.HTTPNotFound()
+        u = store.user(p["user_id"])
+        if u:
+            key = "ref_nt_payout_paid" if paid else "ref_nt_payout_rejected"
+            store.add_notification(u["id"], None, "referral", t(u["lang"], key, amount=bl.rupiah(p["net"]), note=note))
+        store.log_admin(admin["id"], "payout_" + ("paid" if paid else "rejected"), p["user_id"],
+                        f"#{pid} {bl.rupiah(p['net'])} {ref or note}")
+        c.redirect("/app/admin/referrals#payouts", msg="adm_saved", ok="1")
 
     # onboarding e-mails ----------------------------------------------------------
     async def emails(request):
@@ -101,6 +131,7 @@ def routes(c):
     return [
         web.get("/app/admin/referrals", referrals),
         web.post("/app/admin/referrals", referrals_save),
+        web.post("/app/admin/referrals/payout/{action:paid|reject}", payout_decide),
         web.get("/app/admin/emails", emails),
         web.post("/app/admin/emails/{action:toggle|test}", emails_save),
         web.get(r"/app/admin/emails/{key:[a-z_]+}/preview", email_preview),

@@ -116,6 +116,9 @@ def facts_for(store, user, lang, now=None):
         "basic_daily": bl.rupiah(round(basic["monthly"] / 30 / 100) * 100), "basic_sites": basic["sites"],
         "ref_referee_sites": rc["referee_sites"], "ref_trial_days": rc["referee_trial_days"],
         "ref_referrer_sites": rc["referrer_sites"], "ref_cap": rc["cap_sites"], "ref_credit": bl.rupiah(rc["referrer_credit"]),
+        "ref_pct": f"{rc['share_pct']:g}%", "ref_min": bl.rupiah(rc["min_payout"]), "ref_hold": rc["hold_days"],
+        "ref_example": bl.rupiah(round(bl.PLANS["business"]["monthly"] * rc["share_pct"] / 100)),
+        "ref_example_year": bl.rupiah(round(bl.PLANS["business"]["monthly"] * 12 * rc["share_pct"] / 100)),
         "ref_url": referral.link(store, user["id"]), "referral_on": rc["enabled"],
     }
     # e-mail 5: keyword checks are on Business and Managed

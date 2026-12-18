@@ -3,54 +3,123 @@
 {% block title %}{{ tr('ref_nav') }} · {{ app_name }}{% endblock %}
 {% block main %}
 <div class="topbar">
-  <div class="title"><h1>{{ tr('ref_h') }}</h1><span class="small muted">{{ tr('ref_p') }}</span></div>
+  <div class="title"><h1>{{ tr('ref_h2') }}</h1><span class="small muted">{{ tr('ref_p2', pct=ref.pct) }}</span></div>
 </div>
 {% if msg %}<div class="alert ok" role="status">{{ msg }}</div>{% endif %}
+{% if error %}<div class="alert err" role="alert">{{ error }}</div>{% endif %}
 {% if not ref.conf.enabled %}<div class="alert info" role="status">{{ tr('ref_off') }}</div>{% endif %}
 
-<section class="card ref-hero">
-  <div class="ref-hero-main">
-    <span class="eyebrow">{{ tr('ref_your_link') }}</span>
+<section class="earn-hero">
+  <img class="earn-art" src="/static/img/radar-rings.svg" alt="" width="800" height="800">
+  <div class="earn-hero-main">
+    <span class="eyebrow">{{ ic.icon('gift', 16) }}{{ tr('ref_share_eyebrow') }}</span>
+    <h2>{{ tr('ref_share_h', pct=ref.pct) if ref.lifetime else tr('ref_share_h_months', pct=ref.pct, n=ref.months) }}</h2>
+    <p>{{ tr('ref_share_p', month=ref.example_month, year=ref.example_year) }}</p>
     <div class="ref-link">
       <input id="ref-url" class="mono" type="text" value="{{ ref.url }}" readonly aria-label="{{ tr('ref_your_link') }}">
-      <button class="btn" type="button" data-copy="{{ ref.url }}" data-copied="{{ tr('ref_copied') }}">{{ tr('ref_copy') }}</button>
+      <button class="btn mint" type="button" data-copy="{{ ref.url }}" data-copied="{{ tr('ref_copied') }}">{{ ic.icon('copy', 16) }}{{ tr('ref_copy') }}</button>
     </div>
-    <p class="small muted">{{ tr('ref_code_line', code=ref.code) }}</p>
+    <p class="small earn-code">{{ tr('ref_code_line', code=ref.code) }}</p>
     <div class="ref-share">
-      <a class="btn sm" href="https://wa.me/?text={{ ref.share_text|urlencode }}" target="_blank" rel="noopener">{{ ic.icon('message', 16) }}WhatsApp</a>
-      <a class="btn sm ghost" href="https://t.me/share/url?url={{ ref.url|urlencode }}&amp;text={{ ref.share_text|urlencode }}" target="_blank" rel="noopener">{{ ic.icon('send', 16) }}Telegram</a>
-      <a class="btn sm ghost" href="https://www.facebook.com/sharer/sharer.php?u={{ ref.url|urlencode }}" target="_blank" rel="noopener">Facebook</a>
-      <a class="btn sm ghost" href="https://www.linkedin.com/sharing/share-offsite/?url={{ ref.url|urlencode }}" target="_blank" rel="noopener">LinkedIn</a>
-      <a class="btn sm ghost" href="mailto:?subject={{ tr('ref_mail_subject')|urlencode }}&amp;body={{ ref.share_text|urlencode }}">{{ ic.icon('mail', 16) }}E-mail</a>
+      <a class="btn sm ghost on-night" href="https://wa.me/?text={{ ref.share_text|urlencode }}" target="_blank" rel="noopener">{{ ic.icon('message', 16) }}WhatsApp</a>
+      <a class="btn sm ghost on-night" href="https://t.me/share/url?url={{ ref.url|urlencode }}&amp;text={{ ref.share_text|urlencode }}" target="_blank" rel="noopener">{{ ic.icon('send', 16) }}Telegram</a>
+      <a class="btn sm ghost on-night" href="https://www.linkedin.com/sharing/share-offsite/?url={{ ref.url|urlencode }}" target="_blank" rel="noopener">LinkedIn</a>
+      <a class="btn sm ghost on-night" href="https://www.facebook.com/sharer/sharer.php?u={{ ref.url|urlencode }}" target="_blank" rel="noopener">Facebook</a>
+      <a class="btn sm ghost on-night" href="mailto:?subject={{ tr('ref_mail_subject')|urlencode }}&amp;body={{ ref.share_text|urlencode }}">{{ ic.icon('mail', 16) }}E-mail</a>
     </div>
-  </div>
-  <div class="ref-stats">
-    <div><b>{{ ref.invited }}</b><span>{{ tr('ref_invited') }}</span></div>
-    <div><b>{{ ref.active }}</b><span>{{ tr('ref_active') }}</span></div>
-    <div><b>{{ ref.paid }}</b><span>{{ tr('ref_paid') }}</span></div>
-    <div><b>+{{ ref.bonus_sites }}</b><span>{{ tr('ref_bonus_sites') }}</span></div>
-    <div><b>{{ ref.credit }}</b><span>{{ tr('ref_credit_bal') }}</span></div>
   </div>
 </section>
 
+<div class="stats earn-stats">
+  <div class="card stat"><span class="lbl">{{ ic.icon('chart', 16) }}{{ tr('ref_t_total') }}</span><span class="v">{{ ref.tot.total }}</span><span class="small muted">{{ tr('ref_t_paying', n=ref.paid, m=ref.invited) }}</span></div>
+  <div class="card stat"><span class="lbl">{{ ic.icon('check-circle', 16) }}{{ tr('ref_t_available') }}</span><span class="v">{{ ref.tot.available }}</span><span class="small muted">{{ tr('ref_t_available_p') }}</span></div>
+  <div class="card stat"><span class="lbl">{{ ic.icon('clock', 16) }}{{ tr('ref_t_hold') }}</span><span class="v">{{ ref.tot.hold }}</span><span class="small muted">{{ tr('ref_t_hold_p', n=ref.hold_days) }}</span></div>
+  <div class="card stat"><span class="lbl">{{ ic.icon('send', 16) }}{{ tr('ref_t_paid') }}</span><span class="v">{{ ref.tot.paid }}</span>{% if ref.tot_raw.requested %}<span class="small muted">{{ tr('ref_t_requested', v=ref.tot.requested) }}</span>{% endif %}</div>
+</div>
+
 <section class="grid3 ref-how">
-  <div class="card panel"><span class="ref-step">1</span><h3>{{ tr('ref_s1_h') }}</h3><p class="small muted">{{ tr('ref_s1_p', sites=ref.conf.referee_sites, trial=ref.conf.referee_trial_days) }}</p></div>
-  <div class="card panel"><span class="ref-step">2</span><h3>{{ tr('ref_s2_h', n=ref.conf.referrer_sites) }}</h3><p class="small muted">{{ tr('ref_s2_p', n=ref.conf.referrer_sites, cap=cap, free=free_sites) }}</p></div>
-  <div class="card panel"><span class="ref-step">3</span><h3>{{ tr('ref_s3_h', credit=ref.credit_each) }}</h3><p class="small muted">{{ tr('ref_s3_p', credit=ref.credit_each) }}</p></div>
+  <div class="card panel"><span class="ref-step">1</span><h3>{{ tr('ref_h1_h') }}</h3><p class="small muted">{{ tr('ref_h1_p') }}</p></div>
+  <div class="card panel"><span class="ref-step">2</span><h3>{{ tr('ref_h2_h', pct=ref.pct) }}</h3><p class="small muted">{{ tr('ref_h2_p' if ref.lifetime else 'ref_h2_p_months', pct=ref.pct, n=ref.months, days=ref.hold_days) }}</p></div>
+  <div class="card panel"><span class="ref-step">3</span><h3>{{ tr('ref_h3_h') }}</h3><p class="small muted">{{ tr('ref_h3_p', min=ref.min_payout) }}</p></div>
 </section>
+
+<section class="card panel" id="payout">
+  <div class="panel-head"><div><h2>{{ tr('ref_payout_h') }}</h2><p class="small muted">{{ tr('ref_payout_p', min=ref.min_payout) }}</p></div></div>
+  <div class="panel-body payout-grid">
+    <div class="payout-box">
+      <span class="small muted">{{ tr('ref_t_available') }}</span>
+      <strong class="payout-amount">{{ ref.tot.available }}</strong>
+      {% if ref.can_request %}
+      <form method="post" action="/app/referral/payout">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="btn" type="submit">{{ ic.icon('send', 16) }}{{ tr('ref_request') }}</button>
+      </form>
+      <p class="small muted">{{ tr('ref_request_p', bank=ref.details.bank, acc=ref.account_masked) }}{% if ref.conf.tax_pct %} {{ tr('ref_tax_note', pct=ref.tax_pct) }}{% endif %}</p>
+      {% elif not ref.details.account %}
+      <p class="small muted">{{ tr('ref_need_details') }}</p>
+      {% else %}
+      <div class="quota"><progress max="{{ ref.conf.min_payout }}" value="{{ ref.tot_raw.available }}" aria-label="{{ tr('ref_short', v=ref.short_fmt) }}"></progress></div>
+      <p class="small muted">{{ tr('ref_short', v=ref.short_fmt) }}</p>
+      {% endif %}
+    </div>
+    <form method="post" action="/app/referral/details" class="stack payout-form">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <h3>{{ tr('ref_bank_h') }}</h3>
+      <div class="field"><label for="pb">{{ tr('ref_bank') }}</label>
+        <input id="pb" name="bank" type="text" list="banks" value="{{ ref.details.bank }}" maxlength="60" required autocomplete="off">
+        <datalist id="banks">{% for b in ref.banks %}<option value="{{ b }}">{% endfor %}</datalist></div>
+      <div class="field"><label for="ph">{{ tr('ref_holder') }}</label><input id="ph" name="holder" type="text" value="{{ ref.details.holder }}" maxlength="100" required autocomplete="name"><span class="hint">{{ tr('ref_holder_hint') }}</span></div>
+      <div class="field"><label for="pa">{{ tr('ref_account') }}</label><input id="pa" name="account" type="text" inputmode="numeric" value="{{ ref.details.account }}" maxlength="30" required autocomplete="off"></div>
+      <div><button class="btn ghost" type="submit">{{ tr('save') }}</button></div>
+    </form>
+  </div>
+</section>
+
+<section class="card panel">
+  <div class="panel-head"><h2>{{ tr('ref_earn_h') }}</h2></div>
+  {% if ref.earnings %}
+  <div class="scroll"><table class="data">
+    <thead><tr><th>{{ tr('col_when') }}</th><th>{{ tr('ref_col_who') }}</th><th class="r">{{ tr('ref_col_paid') }}</th><th class="r">{{ tr('ref_col_share') }}</th><th>{{ tr('ref_col_status') }}</th></tr></thead>
+    <tbody>{% for e in ref.earnings %}<tr>
+      <td>{{ fmt_date(e.when) }}</td>
+      <td><strong>{{ e.who }}</strong><span class="sub">{{ e.email }} · {{ e.plan }}</span></td>
+      <td class="r mono">{{ e.base }}</td>
+      <td class="r"><strong>{{ e.amount }}</strong><span class="sub">{{ e.pct }}</span></td>
+      <td><span class="pill {{ {'hold': 'paused', 'available': 'up', 'requested': 'warn', 'paid': 'up', 'void': 'down'}[e.status] }}">{{ tr('ref_es_' ~ e.status) }}</span>{% if e.status == 'hold' %}<span class="sub">{{ tr('ref_until', date=fmt_date(e.available_at)) }}</span>{% endif %}</td>
+    </tr>{% endfor %}</tbody></table></div>
+  {% else %}
+  <div class="empty"><img src="/static/img/uptime-bars.svg" alt="" width="200" height="50"><strong>{{ tr('ref_earn_empty_h') }}</strong><span>{{ tr('ref_earn_empty', pct=ref.pct) }}</span></div>
+  {% endif %}
+</section>
+
+{% if ref.payouts %}
+<section class="card panel">
+  <div class="panel-head"><h2>{{ tr('ref_payouts_h') }}</h2></div>
+  <div class="scroll"><table class="data">
+    <thead><tr><th>{{ tr('col_when') }}</th><th class="r">{{ tr('ref_col_amount') }}</th><th>{{ tr('ref_bank') }}</th><th>{{ tr('ref_col_status') }}</th></tr></thead>
+    <tbody>{% for p in ref.payouts %}<tr>
+      <td>{{ fmt_date(p.created) }}</td>
+      <td class="r"><strong>{{ p.net_fmt }}</strong>{% if p.tax %}<span class="sub">{{ p.gross_fmt }} − {{ tr('ref_tax') }} {{ p.tax_fmt }}</span>{% endif %}</td>
+      <td>{{ p.bank }}<span class="sub mono">{{ p.account_masked }}</span></td>
+      <td><span class="pill {{ {'requested': 'warn', 'paid': 'up', 'rejected': 'down'}[p.status] }}">{{ tr('ref_ps_' ~ p.status) }}</span>
+        {% if p.status == 'paid' and p.decided_at %}<span class="sub">{{ fmt_date(p.decided_at) }}{% if p.reference %} · {{ p.reference }}{% endif %}</span>{% endif %}
+        {% if p.status == 'rejected' and p.note %}<span class="sub">{{ p.note }}</span>{% endif %}</td>
+    </tr>{% endfor %}</tbody></table></div>
+</section>
+{% endif %}
 
 <section class="card panel">
   <div class="panel-head"><h2>{{ tr('ref_list_h') }}</h2></div>
   {% if ref.rows %}
-  <div class="table-wrap"><table class="table">
-    <thead><tr><th>{{ tr('ref_col_who') }}</th><th>{{ tr('ref_col_plan') }}</th><th>{{ tr('ref_col_status') }}</th><th>{{ tr('ref_col_reward') }}</th></tr></thead>
+  <div class="scroll"><table class="data">
+    <thead><tr><th>{{ tr('ref_col_who') }}</th><th>{{ tr('ref_col_plan') }}</th><th>{{ tr('ref_col_status') }}</th><th class="r">{{ tr('ref_col_earned') }}</th></tr></thead>
     <tbody>{% for r in ref.rows %}
-      <tr><td><strong>{{ r.who }}</strong><br><span class="small muted mono">{{ r.email }}</span></td><td>{{ r.plan }}</td>
-        <td><span class="pill {{ {'paid': 'up', 'active': 'up', 'joined': 'paused'}[r.status] }}">{{ r.status_label }}</span></td><td>{{ r.reward }}</td></tr>
+      <tr><td><strong>{{ r.who }}</strong><span class="sub mono">{{ r.email }}</span></td><td>{{ r.plan }}</td>
+        <td><span class="pill {{ {'paid': 'up', 'active': 'up', 'joined': 'paused'}[r.status] }}">{{ r.status_label }}</span></td><td class="r">{{ r.reward }}</td></tr>
     {% endfor %}</tbody></table></div>
   {% else %}
   <div class="empty"><img src="/static/img/radar-rings.svg" alt="" width="140" height="140"><strong>{{ tr('ref_empty_h') }}</strong><span>{{ tr('ref_empty') }}</span></div>
   {% endif %}
-  <p class="small muted panel-foot">{{ tr('ref_rules') }}</p>
+  <p class="small muted panel-foot">{{ tr('ref_rules2', days=ref.hold_days, min=ref.min_payout) }}</p>
 </section>
 {% endblock %}

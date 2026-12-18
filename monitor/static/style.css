@@ -1431,3 +1431,23 @@ th.sortable.sorted .sort-ic { color: var(--pulse-strong); opacity: 1; }
   .mega-label { display: none; }
   .mega-side { display: none; }
 }
+
+/* Revenue share (Invite & earn) */
+.earn-hero { position: relative; overflow: hidden; isolation: isolate; border-radius: var(--radius-xl); background: var(--night); color: var(--ink-on-night); padding: var(--space-6); }
+.earn-art { position: absolute; width: 560px; right: -170px; top: -200px; opacity: .45; z-index: -1; pointer-events: none; }
+.earn-hero-main { display: flex; flex-direction: column; gap: 12px; max-width: 760px; }
+.earn-hero .eyebrow { display: inline-flex; align-items: center; gap: 6px; font: 600 12px/16px var(--font-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--pulse); }
+.earn-hero h2 { margin: 0; font: 700 30px/36px var(--font-display); color: #fff; letter-spacing: -.01em; }
+.earn-hero p { margin: 0; color: var(--ink-on-night-muted); }
+.earn-hero .ref-link input { background: rgba(255, 255, 255, .06); color: #fff; border-color: rgba(169, 182, 200, .3); }
+.earn-code { color: var(--ink-on-night-muted); }
+.earn-stats { margin-top: var(--space-5); }
+.payout-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: var(--space-6); align-items: start; }
+@media (max-width: 900px) { .payout-grid { grid-template-columns: 1fr; } .earn-hero h2 { font-size: 24px; line-height: 30px; } }
+.payout-box { display: flex; flex-direction: column; gap: 10px; padding: var(--space-5); border-radius: var(--radius-lg); background: var(--pulse-soft); }
+.payout-amount { font: 700 34px/40px var(--font-display); color: var(--pulse-strong); }
+.payout-box form { margin: 0; }
+.payout-form h3 { margin: 0; font-size: 16px; }
+.payout-actions { display: flex; flex-direction: column; gap: 6px; min-width: 260px; }
+.inline-form { display: flex; gap: 6px; margin: 0; }
+.inline-form input { flex: 1; min-width: 0; padding: 6px 10px; font-size: 13px; }
