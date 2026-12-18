@@ -11,6 +11,7 @@ import time
 
 from aiohttp import web
 
+from . import backup as bk
 from . import billing as bl
 from . import escalation as esc
 from . import pricing as pr
@@ -234,6 +235,29 @@ def routes(c):
             f"promo uses {before['redemptions']}, to Free {len(to_free)}")
         c.redirect("/app/admin/settings#reset", msg="rst_done", ok="1")
 
+    # database backups ------------------------------------------------------------
+    async def backup_now(request):
+        need_admin(request)
+        data = await c.form(request)
+        c.check_csrf(request, data)
+        try:
+            path = await bk.run_now()
+            log(request, "backup_now", path.name)
+            c.redirect("/app/admin/settings#backups", msg="bk_done", ok="1")
+        except web.HTTPException:
+            raise
+        except Exception:
+            c.redirect("/app/admin/settings#backups", notice=t(request["user"]["lang"], "bk_err"))
+
+    async def backup_download(request):
+        need_admin(request)
+        p = bk.path_of(request.match_info["name"])
+        if not p:
+            raise web.HTTPNotFound()
+        log(request, "backup_download", p.name)
+        return web.FileResponse(p, headers={"Content-Disposition": f'attachment; filename="{p.name}"',
+                                            "Content-Type": "application/gzip", "Cache-Control": "no-store"})
+
     # settings ----------------------------------------------------------------
     async def settings_page(request):
         need_admin(request)
@@ -246,7 +270,7 @@ def routes(c):
             channels={ch: c.notifier.enabled(ch) for ch in ("whatsapp", "telegram", "email")},
             wa_number=cfg.WHATSAPP_NUMBER, tg_bot=cfg.TELEGRAM_BOT_USERNAME, smtp_from=cfg.SMTP_FROM,
             rev=cfg.DEPLOY_REV if hasattr(cfg, "DEPLOY_REV") else "", base_url=cfg.BASE_URL,
-            notice=request.query.get("notice"), reset=store.billing_reset_counts(),
+            notice=request.query.get("notice"), reset=store.billing_reset_counts(), backups=[b | {'when': c.fmt_time(b['mtime']), 'kb': max(1, b['size'] // 1024)} for b in bk.listing()[:14]], backup_keep=bk.KEEP, backup_hour=bk.HOUR,
         )
 
     async def settings_save(request):
@@ -461,6 +485,8 @@ def routes(c):
         web.post(r"/app/admin/invoices/{id:\d+}/void", invoice_void),
         web.get("/app/admin/settings", settings_page),
         web.post("/app/admin/billing/reset", billing_reset),
+        web.post("/app/admin/backups/now", backup_now),
+        web.get("/app/admin/backups/{name}", backup_download),
         web.post("/app/admin/settings/{which:billing|platform|escalation}", settings_save),
         web.get("/app/admin/log", activity),
         web.get("/app/admin/pricing", pricing_page),

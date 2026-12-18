@@ -12,6 +12,7 @@ import aiohttp
 from aiohttp import web
 
 from . import settings as cfg
+from . import backup
 from .billing import Billing
 from .lifecycle import Lifecycle
 from .db import Store
@@ -51,7 +52,7 @@ async def serve():
         log.info("Billing: bank transfer to %d account(s) · admins: %s", len(cfg.BANK_ACCOUNTS),
                  ", ".join(cfg.ADMIN_EMAILS) or "NONE (set ADMIN_EMAILS)")
         tasks = [asyncio.create_task(c) for c in (
-            engine.scheduler(), engine.ssl_loop(), engine.prune_loop(), engine.telegram_listener(), billing.loop(), lifecycle.loop())]
+            engine.scheduler(), engine.ssl_loop(), engine.prune_loop(), engine.telegram_listener(), billing.loop(), lifecycle.loop(), backup.loop())]
         stop = asyncio.Event()
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGINT, signal.SIGTERM):

@@ -1788,6 +1788,14 @@ S = {
     'rst_empty': ('Nothing to reset: there is no billing history.', 'Tidak ada yang perlu direset: riwayat tagihan kosong.'),
     'rst_err': ('Type RESET in capitals to confirm. Nothing was deleted.', 'Ketik RESET dengan huruf besar untuk konfirmasi. Tidak ada yang dihapus.'),
     'rst_done': ('Billing history deleted. Invoice numbers start again from 0001.', 'Riwayat tagihan dihapus. Nomor invoice mulai lagi dari 0001.'),
+    # database backups
+    'bk_h': ('Database backups', 'Backup database'),
+    'bk_p': ('A copy of the database is made every night after {h}:00 WIB and kept for {n} days on the server. Hostinger also backs up the whole server every week to a separate location. Download a copy now and then to keep one off the server.', 'Salinan database dibuat setiap malam setelah pukul {h}.00 WIB dan disimpan {n} hari di server. Hostinger juga mem-backup seluruh server setiap minggu ke lokasi terpisah. Unduh salinan sesekali agar ada cadangan di luar server.'),
+    'bk_now': ('Back up now', 'Backup sekarang'),
+    'bk_none': ('No backup yet. The first one runs tonight, or press Back up now.', 'Belum ada backup. Yang pertama berjalan malam ini, atau tekan Backup sekarang.'),
+    'bk_download': ('Download', 'Unduh'),
+    'bk_done': ('Backup made.', 'Backup berhasil dibuat.'),
+    'bk_err': ('The backup failed. Check the server log.', 'Backup gagal. Periksa log server.'),
 }
 
 

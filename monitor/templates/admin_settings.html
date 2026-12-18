@@ -103,6 +103,19 @@
     </div>
   </section>
 </div>
+<section class="card panel" id="backups">
+  <div class="panel-head"><div><h2>{{ tr('bk_h') }}</h2><p class="small muted">{{ tr('bk_p', h=backup_hour, n=backup_keep) }}</p></div>
+    <form method="post" action="/app/admin/backups/now"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn ghost sm" type="submit">{{ ic.icon('refresh', 16) }}{{ tr('bk_now') }}</button></form></div>
+  <div class="panel-body">
+    {% if backups %}
+    <ul class="bk-list">
+      {% for b in backups %}
+      <li><span class="mono">{{ b.when }}</span><span class="small muted">{{ b.kb }} KB</span><a class="btn ghost sm" href="/app/admin/backups/{{ b.name }}" download>{{ ic.icon('external', 16) }}{{ tr('bk_download') }}</a></li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="small muted">{{ tr('bk_none') }}</p>{% endif %}
+  </div>
+</section>
 <section class="card panel danger-zone" id="reset">
   <div class="panel-head"><div><h2>{{ ic.icon('trash', 20) }} {{ tr('rst_h') }}</h2><p class="small muted">{{ tr('rst_p') }}</p></div></div>
   <div class="panel-body stack">
