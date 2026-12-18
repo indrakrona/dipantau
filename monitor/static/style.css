@@ -1390,3 +1390,44 @@ th.sortable.sorted .sort-ic { color: var(--pulse-strong); opacity: 1; }
 #pricing .plans-grid { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
 #pricing .plans-grid .price { font-size: 30px; line-height: 38px; white-space: nowrap; }
 #pricing .plans-grid .price small { font-size: 14px; }
+
+/* ---------- Use cases megamenu ---------- */
+.mega { position: static; }
+.mega > summary { list-style: none; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; color: var(--ink-muted); font-weight: 500; user-select: none; }
+.mega > summary::-webkit-details-marker { display: none; }
+.mega > summary:hover, .mega[open] > summary { color: var(--ink); }
+.mega > summary[aria-current="page"] { color: var(--pulse-strong); font-weight: 600; }
+.mega > summary:focus-visible { outline: var(--border-focus) solid var(--focus); outline-offset: 4px; border-radius: 4px; }
+.mega-chev { transition: transform .2s ease; }
+.mega[open] .mega-chev { transform: rotate(180deg); }
+.mega-panel { position: absolute; left: 0; right: 0; top: 100%; background: var(--surface-raised); border-top: var(--border-hairline) solid var(--line); border-bottom: var(--border-hairline) solid var(--line); box-shadow: 0 24px 48px -12px rgba(14, 23, 38, .18); animation: mega-in .18s ease-out; }
+@keyframes mega-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.mega-in { max-width: 1200px; margin: 0 auto; padding: var(--space-6) var(--space-5); display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr); gap: var(--space-6); }
+.mega-label { margin: 0 0 var(--space-3); font: 600 12px/16px var(--font-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-muted); }
+.mega-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px var(--space-4); }
+.site-head .links .mega-item { display: flex; gap: 14px; align-items: flex-start; padding: 12px; border-radius: var(--radius-md); color: var(--ink); text-decoration: none; transition: background .15s; }
+.site-head .links .mega-item:hover, .site-head .links .mega-item:focus-visible { background: var(--surface-sunken); color: var(--ink); }
+.mega-ic { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 11px; background: var(--night); color: var(--pulse); transition: transform .15s; }
+.mega-item:hover .mega-ic { transform: scale(1.06); }
+.mega-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mega-txt strong { font: 600 15px/20px var(--font-sans); color: var(--ink); }
+.mega-txt span { font-size: 13px; line-height: 18px; color: var(--ink-muted); font-weight: 400; }
+.mega-all .mega-ic { background: var(--pulse-soft); color: var(--pulse-strong); }
+.mega-side { position: relative; overflow: hidden; isolation: isolate; border-radius: var(--radius-lg); background: var(--night); padding: var(--space-5); display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.mega-art { position: absolute; width: 300px; right: -110px; bottom: -120px; opacity: .55; z-index: -1; pointer-events: none; }
+.mega-side .mega-label { color: var(--pulse); margin: 0; }
+.mega-side-h { margin: 0; font: 700 20px/26px var(--font-display); color: #fff; }
+.mega-side-p { margin: 0 0 6px; font-size: 14px; line-height: 21px; color: var(--ink-on-night-muted); }
+.site-head .links .mega-side .btn { color: var(--on-pulse); }
+.site-head .links .mega-side-link { font-size: 13px; color: var(--ink-on-night-muted); text-decoration: underline; }
+.site-head .links .mega-side-link:hover { color: #fff; }
+@media (prefers-reduced-motion: reduce) { .mega-panel { animation: none; } .mega-chev, .mega-ic { transition: none; } }
+@media (max-width: 900px) {
+  .mega > summary { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: var(--border-hairline) solid var(--line); }
+  .mega-panel { position: static; box-shadow: none; border: 0; animation: none; background: transparent; }
+  .mega-in { padding: var(--space-2) 0 var(--space-3); grid-template-columns: 1fr; gap: var(--space-3); }
+  .mega-list { grid-template-columns: 1fr; }
+  .site-head .links .mega-item { padding: 10px 4px; border-bottom: 0; }
+  .mega-label { display: none; }
+  .mega-side { display: none; }
+}

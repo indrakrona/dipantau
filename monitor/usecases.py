@@ -15,6 +15,7 @@ PAGES = {
         "icon": "server", "plan": "business", "alt_plan": "managed",
         "en": {
             "name": "Software houses",
+            "tag": 'Every client app and API, checked every minute',
             "eyebrow": "For software houses",
             "h1": "Know your client's app is down before your client does",
             "lead": "You build and maintain apps for many clients, each with its own servers, domains and deadlines. diPantau checks every one of them every minute and tells the right developer on WhatsApp or Telegram the moment something breaks.",
@@ -53,6 +54,7 @@ PAGES = {
         },
         "id": {
             "name": "Software house",
+            "tag": 'Semua aplikasi & API klien, dicek tiap menit',
             "eyebrow": "Untuk software house",
             "h1": "Tahu aplikasi klien down sebelum klien Anda tahu",
             "lead": "Anda membangun dan merawat aplikasi untuk banyak klien, masing-masing dengan server, domain, dan tenggat sendiri. diPantau mengecek semuanya setiap menit dan langsung mengabari developer yang tepat lewat WhatsApp atau Telegram begitu ada yang rusak.",
@@ -94,6 +96,7 @@ PAGES = {
         "icon": "users", "plan": "business", "alt_plan": "managed",
         "en": {
             "name": "Digital agencies",
+            "tag": 'Keep campaign landing pages live while ads run',
             "eyebrow": "For digital agencies",
             "h1": "Stop paying for ads that send people to a broken page",
             "lead": "Your campaigns, landing pages and client websites all have to be live when the media budget is running. diPantau watches them every minute and alerts your team on WhatsApp the moment a page goes down, so you can pause the ads and fix it.",
@@ -132,6 +135,7 @@ PAGES = {
         },
         "id": {
             "name": "Agensi digital",
+            "tag": 'Landing page kampanye tetap hidup selama iklan jalan',
             "eyebrow": "Untuk agensi digital",
             "h1": "Berhenti membayar iklan yang mengarah ke halaman rusak",
             "lead": "Kampanye, landing page, dan website klien harus hidup selama budget media berjalan. diPantau memantau semuanya setiap menit dan mengabari tim Anda lewat WhatsApp begitu halaman down, jadi iklan bisa dijeda dan halaman diperbaiki.",
@@ -173,6 +177,7 @@ PAGES = {
         "icon": "globe", "plan": "business", "alt_plan": "basic",
         "en": {
             "name": "Web studios",
+            "tag": 'Look after every site you built, SSL included',
             "eyebrow": "For web studios",
             "h1": "Look after every website you built, without checking each one by hand",
             "lead": "You build company profiles, shops and WordPress sites for small businesses, and they still call you when something goes wrong. diPantau watches them all every minute, catches expired certificates and changed pages, and tells you first.",
@@ -211,6 +216,7 @@ PAGES = {
         },
         "id": {
             "name": "Studio web",
+            "tag": 'Jaga semua website buatan Anda, termasuk SSL',
             "eyebrow": "Untuk studio web",
             "h1": "Jaga semua website buatan Anda, tanpa mengecek satu per satu",
             "lead": "Anda membuat company profile, toko online, dan website WordPress untuk UMKM, dan mereka tetap menelepon Anda saat ada masalah. diPantau memantau semuanya setiap menit, menangkap sertifikat yang habis dan halaman yang berubah, lalu mengabari Anda lebih dulu.",
@@ -252,6 +258,7 @@ PAGES = {
         "icon": "chart", "plan": "basic", "alt_plan": "business",
         "en": {
             "name": "Digital startups",
+            "tag": 'On-call alerts without an ops team',
             "eyebrow": "For digital startups",
             "h1": "On-call monitoring without hiring an ops team",
             "lead": "Your product is your website, your app's API and your payment flow, and a small team looks after all of it. diPantau checks them every minute, alerts the founder or engineer on duty, and plugs into the AI agents you already use.",
@@ -290,6 +297,7 @@ PAGES = {
         },
         "id": {
             "name": "Startup digital",
+            "tag": 'Notifikasi 24 jam tanpa tim ops',
             "eyebrow": "Untuk startup digital",
             "h1": "Pemantauan 24 jam tanpa merekrut tim ops",
             "lead": "Produk Anda adalah website, API aplikasi, dan alur pembayaran, dan tim kecil yang merawat semuanya. diPantau mengeceknya setiap menit, mengabari founder atau engineer yang piket, dan tersambung ke agen AI yang sudah Anda pakai.",
@@ -331,6 +339,7 @@ PAGES = {
         "icon": "shield-check", "plan": "managed", "alt_plan": "business",
         "en": {
             "name": "Corporate IT",
+            "tag": 'Portals, escalation and reports for management',
             "eyebrow": "For corporate IT teams",
             "h1": "One view of every public-facing system, and a clear record when one fails",
             "lead": "Corporate websites, customer portals, e-procurement and HR systems are all expected to be up. diPantau checks them from Jakarta every minute, escalates to the right people, and gives you incident reports management can read.",
@@ -369,6 +378,7 @@ PAGES = {
         },
         "id": {
             "name": "IT korporat",
+            "tag": 'Portal, eskalasi, dan laporan untuk manajemen',
             "eyebrow": "Untuk tim IT korporat",
             "h1": "Satu tampilan untuk semua sistem publik, dan catatan jelas saat ada yang gagal",
             "lead": "Website korporat, portal pelanggan, e-procurement, dan sistem HR semuanya diharapkan selalu hidup. diPantau mengeceknya dari Jakarta setiap menit, menaikkan notifikasi ke orang yang tepat, dan memberi laporan insiden yang mudah dibaca manajemen.",
@@ -414,5 +424,12 @@ def get(slug):
 
 
 def cards(lang):
-    return [{"slug": s, "icon": PAGES[s]["icon"], **{k: PAGES[s][lang][k] for k in ("name", "h1", "lead", "eyebrow")}}
+    return [{"slug": s, "icon": PAGES[s]["icon"], **{k: PAGES[s][lang][k] for k in ("name", "h1", "lead", "eyebrow", "tag")}}
+            for s in ORDER]
+
+
+def menu(lang):
+    """Items for the Use cases megamenu."""
+    q = "?lang=en" if lang == "en" else ""
+    return [{"url": f"/use-cases/{s}{q}", "icon": PAGES[s]["icon"], "name": PAGES[s][lang]["name"], "tag": PAGES[s][lang]["tag"]}
             for s in ORDER]

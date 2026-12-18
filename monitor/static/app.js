@@ -400,3 +400,21 @@ document.querySelectorAll('[data-count]').forEach(function (el) {
   var meta = document.querySelector('meta[http-equiv=refresh]');
   q.addEventListener('focus', function () { if (meta) { meta.remove(); meta = null; setTimeout(function () { location.reload(); }, 60000); } });
 })();
+
+// Use cases megamenu: hover opens on desktop, click/keyboard everywhere, Escape and outside click close.
+(function () {
+  var menus = document.querySelectorAll('[data-mega]');
+  if (!menus.length) return;
+  var desktop = window.matchMedia('(min-width: 901px) and (hover: hover)');
+  menus.forEach(function (d) {
+    var sum = d.querySelector('summary'), timer;
+    var sync = function () { sum.setAttribute('aria-expanded', d.open ? 'true' : 'false'); };
+    sync();
+    d.addEventListener('toggle', sync);
+    d.addEventListener('mouseenter', function () { if (!desktop.matches) return; clearTimeout(timer); d.open = true; });
+    d.addEventListener('mouseleave', function () { if (!desktop.matches) return; timer = setTimeout(function () { d.open = false; }, 180); });
+    d.addEventListener('keydown', function (e) { if (e.key === 'Escape' && d.open) { d.open = false; sum.focus(); } });
+    document.addEventListener('click', function (e) { if (d.open && !d.contains(e.target)) d.open = false; });
+    d.addEventListener('focusout', function (e) { if (desktop.matches && d.open && !d.contains(e.relatedTarget)) d.open = false; });
+  });
+})();

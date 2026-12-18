@@ -21,6 +21,7 @@ from . import content_admin, mcp, public
 from . import escalation as esc
 from . import pricing as pr
 from . import report
+from . import usecases
 from . import geo, legal, site
 from . import billing as bl
 from . import lifecycle as lc
@@ -179,6 +180,7 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
             msg_badge=store.count_new_messages() if user and user["is_admin"] else 0,
             notif_badge=store.unread_notifications(user["id"]) if user and request.path.startswith("/app") else 0,
             profile=site.profile(store), wa_digits=site.wa_digits,
+            uc_menu=usecases.menu(lang) if not request.path.startswith("/app") else None,
         )
         lg = legal.get(store)
         ctx.update(

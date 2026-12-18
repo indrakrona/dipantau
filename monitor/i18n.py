@@ -1563,6 +1563,13 @@ S = {
     "lc_test_sent": ("Test e-mail sent to your address.", "E-mail tes terkirim ke alamat Anda."),
     "lc_test_failed": ("The test e-mail could not be sent. Check the SMTP settings and the server log.", "E-mail tes gagal dikirim. Periksa pengaturan SMTP dan log server."),
     "adm_lc_unsub": ("Unsubscribed", "Berhenti berlangganan"),
+    # megamenu
+    'mega_label': ("Who it's for", 'Untuk siapa'),
+    'mega_all': ('All use cases', 'Semua solusi'),
+    'mega_all_p': ('Compare how each team uses diPantau', 'Bandingkan cara tiap tim memakai diPantau'),
+    'mega_side_label': ('Not sure where you fit?', 'Belum yakin yang mana?'),
+    'mega_side_h': ("We'll set it up with you", 'Kami bantu menyiapkannya'),
+    'mega_side_p': ("Tell us what you run and we'll suggest the checks, alerts and plan that fit.", 'Ceritakan apa yang Anda kelola, kami sarankan pengecekan, notifikasi, dan paket yang pas.'),
 }
 
 

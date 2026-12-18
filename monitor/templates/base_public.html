@@ -12,7 +12,30 @@
       <div class="links">
         <a href="/#features">{{ tr('nav_features') }}</a>
         <a href="/#pricing">{{ tr('nav_pricing') }}</a>
-        <a href="/use-cases" {% if active == 'usecases' %}aria-current="page"{% endif %}>{{ tr('nav_usecases') }}</a>
+        <details class="mega" data-mega>
+          <summary {% if active == 'usecases' %}aria-current="page"{% endif %}>{{ tr('nav_usecases') }}{{ ic.icon('chevron-down', 16, 'mega-chev') }}</summary>
+          <div class="mega-panel">
+            <div class="mega-in">
+              <div class="mega-main">
+                <p class="mega-label">{{ tr('mega_label') }}</p>
+                <ul class="mega-list">
+                  {% for m in uc_menu or [] %}
+                  <li><a class="mega-item" href="{{ m.url }}"><span class="mega-ic">{{ ic.icon(m.icon, 20) }}</span><span class="mega-txt"><strong>{{ m.name }}</strong><span>{{ m.tag }}</span></span></a></li>
+                  {% endfor %}
+                  <li><a class="mega-item mega-all" href="/use-cases{{ '?lang=en' if lang == 'en' }}"><span class="mega-ic">{{ ic.icon('arrow-right', 20) }}</span><span class="mega-txt"><strong>{{ tr('mega_all') }}</strong><span>{{ tr('mega_all_p') }}</span></span></a></li>
+                </ul>
+              </div>
+              <aside class="mega-side on-night">
+                <img class="mega-art" src="/static/img/radar-rings.svg" alt="" width="400" height="400" loading="lazy">
+                <p class="mega-label">{{ tr('mega_side_label') }}</p>
+                <p class="mega-side-h">{{ tr('mega_side_h') }}</p>
+                <p class="mega-side-p">{{ tr('mega_side_p') }}</p>
+                <a class="btn sm mint" href="/kontak?topic=demo">{{ tr('uc_demo') }}{{ ic.icon('arrow-right', 14) }}</a>
+                <a class="mega-side-link" href="/#pricing">{{ tr('uc_compare') }}</a>
+              </aside>
+            </div>
+          </div>
+        </details>
         <a href="/mcp-server" {% if active == 'mcp' %}aria-current="page"{% endif %}>{{ tr('nav_mcp') }}</a>
         <a href="/insight" {% if active == 'insight' %}aria-current="page"{% endif %}>{{ tr('nav_insight') }}</a>
         <a href="/kontak" {% if active == 'contact' %}aria-current="page"{% endif %}>{{ tr('nav_contact') }}</a>
