@@ -1,0 +1,97 @@
+{% extends "base_public.html" %}
+{% import "_ui.html" as ui %}
+{% import "_icons.html" as ic %}
+{% set active = 'usecases' %}
+{% block content %}
+<section class="page-hero on-night uc-hero uc-detail-hero">
+  <img class="uc-hero-art" src="/static/img/radar-rings.svg" alt="" width="800" height="800">
+  <div class="wrap page-hero-in">
+    <nav class="uc-crumbs" aria-label="Breadcrumb"><a href="/use-cases{{ '?lang=en' if lang == 'en' }}">{{ tr('nav_usecases') }}</a><span aria-hidden="true">/</span><span>{{ p.name }}</span></nav>
+    <p class="eyebrow">{{ ic.icon(uc.icon, 16) }}{{ p.eyebrow }}</p>
+    <h1>{{ p.h1 }}</h1>
+    <p class="lead">{{ p.lead }}</p>
+    <div class="uc-actions">
+      {% if allow_signup %}<a class="btn lg mint" href="/signup?plan={{ plan.key if plan.key in ('basic', 'business') else 'business' }}">{{ tr('start') }}{{ ic.icon('arrow-right', 18) }}</a>{% endif %}
+      <a class="btn lg ghost on-night" href="/kontak?topic={{ 'managed' if plan.key == 'managed' else 'demo' }}">{{ tr('uc_demo') }}</a>
+    </div>
+    <ul class="uc-facts">
+      <li>{{ ic.icon('clock', 16) }}{{ tr('uc_fact_1') }}</li>
+      <li>{{ ic.icon('message', 16) }}{{ tr('uc_fact_2') }}</li>
+      <li>{{ ic.icon('globe', 16) }}{{ tr('uc_fact_3') }}</li>
+    </ul>
+  </div>
+  <div class="uc-ecg">{% include "_ecg.html" %}</div>
+</section>
+
+<section class="wrap section">
+  <div class="section-head"><p class="eyebrow dark">{{ tr('uc_pains_eyebrow') }}</p><h2>{{ tr('uc_pains_h') }}</h2></div>
+  <div class="uc-pains">
+    {% for title, text in p.pains %}
+    <div class="uc-pain"><span class="uc-pain-n">{{ '%02d'|format(loop.index) }}</span><h3>{{ title }}</h3><p>{{ text }}</p></div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap section">
+    <div class="section-head"><p class="eyebrow dark">{{ tr('uc_helps_eyebrow') }}</p><h2>{{ tr('uc_helps_h', who=who) }}</h2></div>
+    <div class="grid3">
+      {% for icon, title, text in p.helps %}
+      <div class="card feature"><span class="num">{{ ic.icon(icon, 22) }}</span><h3>{{ title }}</h3><p>{{ text }}</p></div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="wrap section">
+  <div class="uc-story card on-night">
+    <img class="uc-story-art" src="/static/img/dot-grid.svg" alt="" width="600" height="600">
+    <div class="uc-story-head"><p class="eyebrow">{{ tr('uc_story_eyebrow') }}</p><h2>{{ p.story_h }}</h2><p class="small">{{ tr('uc_story_note') }}</p></div>
+    <ol class="uc-tl">
+      {% for time, text in p.story %}
+      <li class="{{ 'down' if loop.index <= 2 else ('up' if loop.index == 4 else 'mid') }}"><span class="uc-tl-time">{{ time }}</span><span class="uc-tl-dot"></span><p>{{ text }}</p></li>
+      {% endfor %}
+    </ol>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap section uc-setup">
+    <div class="uc-checks">
+      <p class="eyebrow dark">{{ tr('uc_checks_eyebrow') }}</p>
+      <h2>{{ tr('uc_checks_h') }}</h2>
+      <ul>{% for item in p.checks %}<li>{{ ic.icon('check-circle', 18) }}<span>{{ item }}</span></li>{% endfor %}</ul>
+    </div>
+    <aside class="card uc-plan">
+      <span class="uc-plan-tag">{{ tr('uc_plan_tag') }}</span>
+      <h3>{{ plan.name }}</h3>
+      {% if plan.price %}<p class="uc-plan-price">{{ plan.price }}<small> {{ tr('per_month') }}</small></p>{% if vat_on %}<p class="small muted">{{ tr('excl_vat') }}</p>{% endif %}
+      {% else %}<p class="uc-plan-price">{{ tr('custom_price') }}</p>{% endif %}
+      <ul class="uc-plan-facts">
+        <li>{{ ic.icon('globe', 16) }}{{ tr('uc_plan_sites', n=plan.sites) }}</li>
+        <li>{{ ic.icon('users', 16) }}{{ tr('uc_plan_contacts', n=plan.contacts) }}</li>
+        <li>{{ ic.icon('clock', 16) }}{{ tr('uc_plan_every') }}</li>
+      </ul>
+      <p class="small">{{ plan.why }}</p>
+      {% if plan.key == 'managed' %}<a class="btn" href="/kontak?topic=managed">{{ tr('contact_team') }}</a>
+      {% elif allow_signup %}<a class="btn" href="/signup?plan={{ plan.key }}">{{ tr('uc_try_plan', plan=plan.name) }}</a>{% endif %}
+      <a class="small" href="/#pricing">{{ tr('uc_compare') }}</a>
+    </aside>
+  </div>
+</section>
+
+<section class="wrap section faq-sec">
+  <div class="section-head center"><h2>{{ tr('faq_h') }}</h2></div>
+  <div class="faq">
+    {% for q, a in p.faq %}<details class="faq-item"{% if loop.first %} open{% endif %}><summary><h3>{{ q }}</h3>{{ ic.icon('chevron-down', 20, 'chev') }}</summary><p>{{ a }}</p></details>{% endfor %}
+  </div>
+</section>
+
+<section class="wrap section uc-others">
+  <h2>{{ tr('uc_others_h') }}</h2>
+  <div class="uc-others-row">
+    {% for x in others %}<a class="uc-chip" href="/use-cases/{{ x.slug }}{{ '?lang=en' if lang == 'en' }}">{{ ic.icon(x.icon, 18) }}{{ x.name }}</a>{% endfor %}
+  </div>
+</section>
+{% include "_uc_cta.html" %}
+{% endblock %}

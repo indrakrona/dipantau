@@ -1,0 +1,37 @@
+{% extends "base_public.html" %}
+{% import "_ui.html" as ui %}
+{% import "_icons.html" as ic %}
+{% set active = 'usecases' %}
+{% block content %}
+<section class="page-hero on-night uc-hero">
+  <img class="uc-hero-art" src="/static/img/radar-rings.svg" alt="" width="800" height="800">
+  <div class="wrap page-hero-in">
+    <p class="eyebrow">{{ tr('uc_eyebrow') }}</p>
+    <h1>{{ tr('uc_index_h1') }}</h1>
+    <p class="lead">{{ tr('uc_index_lead') }}</p>
+  </div>
+  <img class="uc-hero-band" src="/static/img/pulse-band.svg" alt="" width="1600" height="240">
+</section>
+
+<section class="wrap section">
+  <div class="uc-grid">
+    {% for x in items %}
+    <a class="card uc-card" href="/use-cases/{{ x.slug }}{{ '?lang=en' if lang == 'en' }}">
+      <span class="uc-ic">{{ ic.icon(x.icon, 24) }}</span>
+      <span class="uc-name">{{ x.name }}</span>
+      <h2>{{ x.h1 }}</h2>
+      <p>{{ x.lead }}</p>
+      <span class="uc-more">{{ tr('uc_read') }}{{ ic.icon('arrow-right', 16) }}</span>
+    </a>
+    {% endfor %}
+    <div class="card uc-card uc-card-cta on-night">
+      <span class="uc-ic">{{ ic.icon('message', 24) }}</span>
+      <span class="uc-name">{{ tr('uc_other_name') }}</span>
+      <h2>{{ tr('uc_other_h') }}</h2>
+      <p>{{ tr('uc_other_p') }}</p>
+      <a class="btn mint" href="/kontak?topic=demo">{{ tr('contact_team') }}{{ ic.icon('arrow-right', 16) }}</a>
+    </div>
+  </div>
+</section>
+{% include "_uc_cta.html" %}
+{% endblock %}

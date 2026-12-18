@@ -19,6 +19,7 @@ import markdown as md_lib
 
 from . import billing as bl
 from . import settings as cfg
+from . import usecases
 
 DEFAULT_PROFILE = {
     "legal_name": "PT Krona Digital Jaya Inti",
@@ -324,7 +325,8 @@ def sitemap_xml(store, base):
     latest = max([a["updated"] or a["created"] for a in arts] or [now])
     items = (both("/", now, "1.0", "weekly") + both("/insight", latest, "0.8", "daily")
              + both("/kontak", now, "0.6", "monthly") + both("/signup", now, "0.7", "monthly")
-             + both("/mcp-server", now, "0.7", "monthly")
+             + both("/mcp-server", now, "0.7", "monthly") + both("/use-cases", now, "0.8", "monthly")
+             + sum((both(f"/use-cases/{s}", now, "0.8", "monthly") for s in usecases.ORDER), [])
              + both("/privasi", now, "0.3", "yearly") + both("/cookie", now, "0.3", "yearly"))
     for a in arts:
         mod, langs = a["updated"] or a["created"], article_langs(a)
@@ -343,7 +345,7 @@ def llms_txt(store, base):
     out += ["## Key facts", f"- Company: {p['legal_name']} ({p['website']})",
             f"- Plans: Basic {bl.rupiah(bl.PLANS['basic']['monthly'])}/month or {bl.rupiah(bl.PLANS['basic']['yearly'])}/year "
             f"({bl.PLANS['basic']['sites']} websites, {bl.PLANS['basic']['contacts']} alert contact, checks every "
-            f"{bl.PLANS['basic']['interval'] // 60} minutes); Business {bl.rupiah(bl.PLANS['business']['monthly'])}/month or "
+            f"{'minute' if bl.PLANS['basic']['interval'] <= 60 else str(bl.PLANS['basic']['interval'] // 60) + ' minutes'}); Business {bl.rupiah(bl.PLANS['business']['monthly'])}/month or "
             f"{bl.rupiah(bl.PLANS['business']['yearly'])}/year ({bl.PLANS['business']['sites']} websites, "
             f"{bl.PLANS['business']['contacts']} alert contacts, checks every minute); Managed priced per agency.",
             f"- Free trial: {bl.TRIAL_DAYS} days on the chosen plan.",
@@ -356,6 +358,8 @@ def llms_txt(store, base):
     out += ["", "## Pages", f"- [Home and pricing]({base}/): what diPantau does, plans and FAQ",
             f"- [Insight]({base}/insight): articles on uptime, performance and website security",
             f"- [MCP server for AI agents]({base}/mcp-server?lang=en): connect Claude, ChatGPT, Cursor and other agents; tools and setup",
+            f"- [Use cases]({base}/use-cases?lang=en): how software houses, agencies, web studios, startups and corporate IT use diPantau",
+            *[f"- [{usecases.PAGES[s]['en']['title']}]({base}/use-cases/{s}?lang=en): {usecases.PAGES[s]['en']['desc']}" for s in usecases.ORDER],
             f"- [Contact]({base}/kontak): addresses, phone, WhatsApp and contact form",
             f"- [Sign up]({base}/signup): start a free trial"]
     arts = store.articles(status="published", limit=50)

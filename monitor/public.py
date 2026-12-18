@@ -7,7 +7,8 @@ from pathlib import Path
 from aiohttp import web
 
 from . import settings as cfg
-from . import legal, site
+from . import legal, site, usecases
+from . import billing as bl
 from .i18n import t
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -80,6 +81,57 @@ def routes(c):
                         share_url=base() + art["url"])
 
     # contact -----------------------------------------------------------------
+    # ------------------------------------------------------------------ use cases
+    async def usecases_index(request):
+        lang = c.lang_of(request)
+        b = base()
+        page_url = b + "/use-cases" + ("?lang=en" if lang == "en" else "")
+        m = site.meta(store, request.path, lang, title=t(lang, "uc_index_title"), desc=t(lang, "uc_index_desc"))
+        items = usecases.cards(lang)
+        schema = site.ld({"@context": "https://schema.org", "@graph": [
+            {"@type": "CollectionPage", "@id": page_url + "#page", "url": page_url, "name": m["title"],
+             "description": m["description"], "inLanguage": "id-ID" if lang == "id" else "en",
+             "isPartOf": {"@id": b + "/#website"}},
+            {"@type": "ItemList", "itemListElement": [
+                {"@type": "ListItem", "position": i + 1, "name": x["name"],
+                 "url": f"{b}/use-cases/{x['slug']}" + ("?lang=en" if lang == "en" else "")} for i, x in enumerate(items)]},
+        ]})
+        return c.render(request, "usecases.html", meta=m, schema=schema, items=items)
+
+    async def usecase_page(request):
+        lang = c.lang_of(request)
+        slug = request.match_info["slug"]
+        uc = usecases.get(slug)
+        if not uc:
+            raise web.HTTPNotFound()
+        p = uc[lang]
+        b = base()
+        page_url = f"{b}/use-cases/{slug}" + ("?lang=en" if lang == "en" else "")
+        m = site.meta(store, request.path, lang, title=p["title"], desc=p["desc"])
+        plan = uc["plan"]
+        lim = bl.PLANS[plan]
+        plan_card = {"key": plan, "name": bl.PLAN_NAMES[plan], "sites": lim["sites"], "contacts": lim["contacts"],
+                     "price": bl.rupiah(lim["monthly"]) if plan in bl.PAID else None, "why": p["plan_why"]}
+        others = [x for x in usecases.cards(lang) if x["slug"] != slug]
+        schema = site.ld({"@context": "https://schema.org", "@graph": [
+            {"@type": "WebPage", "@id": page_url + "#page", "url": page_url, "name": m["title"],
+             "description": m["description"], "inLanguage": "id-ID" if lang == "id" else "en",
+             "isPartOf": {"@id": b + "/#website"}, "audience": {"@type": "BusinessAudience", "name": p["name"]},
+             "about": {"@type": "Service", "name": "diPantau website uptime monitoring",
+                       "provider": {"@type": "Organization", "@id": b + "/#org"}, "areaServed": "ID",
+                       "audience": {"@type": "BusinessAudience", "name": p["name"]}}},
+            {"@type": "BreadcrumbList", "itemListElement": [
+                {"@type": "ListItem", "position": 1, "name": "diPantau", "item": b + "/"},
+                {"@type": "ListItem", "position": 2, "name": t(lang, "nav_usecases"), "item": b + "/use-cases"},
+                {"@type": "ListItem", "position": 3, "name": p["name"], "item": page_url}]},
+            {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": q,
+                                                  "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in p["faq"]]},
+        ]})
+        name = p["name"]
+        who = name if name[:2].isupper() else name[0].lower() + name[1:]  # "IT korporat" keeps its capitals
+        return c.render(request, "usecase.html", meta=m, schema=schema, uc=uc, p=p, slug=slug, plan=plan_card, others=others,
+                        who=who)
+
     async def contact_page(request, error=None, values=None, status=200):
         lang = c.lang_of(request)
         return c.render(request, "contact.html", status, meta=site.meta(store, request.path, lang, page="contact"),
@@ -198,6 +250,9 @@ def routes(c):
         return web.Response(text=site.llms_txt(store, base()), content_type="text/plain", charset="utf-8")
 
     return [
+        web.get("/use-cases", usecases_index),
+        web.get(r"/use-cases/{slug:[a-z\-]+}", usecase_page),
+        web.get("/solusi", lambda r: _moved("/use-cases")),
         web.get("/insight", insight_list),
         web.get(r"/insight/{slug:[a-z0-9\-]+}", insight_article),
         web.get("/kontak", contact_page), web.post("/kontak", contact_post),

@@ -1,0 +1,11 @@
+<section class="uc-final on-night">
+  <img class="uc-final-art" src="/static/img/uptime-bars.svg" alt="" width="1600" height="400">
+  <div class="wrap uc-final-in">
+    <h2>{{ tr('uc_final_h') }}</h2>
+    <p class="lead">{{ tr('uc_final_p', n=trial_days) }}</p>
+    <div class="uc-actions">
+      {% if allow_signup %}<a class="btn lg mint" href="/signup">{{ tr('start') }}{{ ic.icon('arrow-right', 18) }}</a>{% endif %}
+      <a class="btn lg ghost on-night" href="/kontak?topic=demo">{{ tr('uc_demo') }}</a>
+    </div>
+  </div>
+</section>

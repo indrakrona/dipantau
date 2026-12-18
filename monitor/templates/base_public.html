@@ -12,6 +12,7 @@
       <div class="links">
         <a href="/#features">{{ tr('nav_features') }}</a>
         <a href="/#pricing">{{ tr('nav_pricing') }}</a>
+        <a href="/use-cases" {% if active == 'usecases' %}aria-current="page"{% endif %}>{{ tr('nav_usecases') }}</a>
         <a href="/mcp-server" {% if active == 'mcp' %}aria-current="page"{% endif %}>{{ tr('nav_mcp') }}</a>
         <a href="/insight" {% if active == 'insight' %}aria-current="page"{% endif %}>{{ tr('nav_insight') }}</a>
         <a href="/kontak" {% if active == 'contact' %}aria-current="page"{% endif %}>{{ tr('nav_contact') }}</a>
@@ -45,6 +46,10 @@
       <h2>{{ tr('nav_product') }}</h2>
       <a href="/#features">{{ tr('nav_features') }}</a><a href="/#how">{{ tr('nav_how') }}</a><a href="/#pricing">{{ tr('nav_pricing') }}</a>
       <a href="/mcp-server">{{ tr('nav_mcp') }}</a><a href="/#faq">FAQ</a>{% if allow_signup %}<a href="/signup">{{ tr('start') }}</a>{% endif %}<a href="/login">{{ tr('login') }}</a>
+    </nav>
+    <nav class="foot-col" aria-label="{{ tr('nav_usecases') }}">
+      <h2>{{ tr('nav_usecases') }}</h2>
+      {% for slug, en, id in [('software-house', 'Software houses', 'Software house'), ('digital-agency', 'Digital agencies', 'Agensi digital'), ('web-studio', 'Web studios', 'Studio web'), ('startup', 'Digital startups', 'Startup digital'), ('corporate-it', 'Corporate IT', 'IT korporat')] %}<a href="/use-cases/{{ slug }}{{ '?lang=en' if lang == 'en' }}">{{ en if lang == 'en' else id }}</a>{% endfor %}
     </nav>
     <nav class="foot-col" aria-label="{{ tr('nav_company') }}">
       <h2>{{ tr('nav_company') }}</h2>
