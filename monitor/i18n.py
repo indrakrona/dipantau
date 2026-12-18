@@ -1763,6 +1763,9 @@ S = {
     'pf_note_managed': ('Priced for your websites and team.', 'Harga sesuai website dan tim Anda.'),
     'pf_note_trial': ('14-day free trial', 'Coba gratis 14 hari'),
     'pf_excl_vat': ('excl.\u00a0VAT', 'belum\u00a0PPN'),
+    # top bar
+    'nt_see_all': ('See all notifications', 'Lihat semua notifikasi'),
+    'account_menu': ('Account menu', 'Menu akun'),
 }
 
 

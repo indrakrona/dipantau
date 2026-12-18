@@ -349,12 +349,13 @@ document.querySelectorAll('[data-count]').forEach(function (el) {
   applyTracking();
 })();
 
-// Profile menu in the sidebar: close on outside click or Escape.
+// Top-right pop-overs (notifications, profile): one open at a time; close on outside click or Escape.
 (function () {
-  var menu = document.querySelector('.who-menu');
-  if (!menu) return;
-  document.addEventListener('click', function (e) { if (menu.open && !menu.contains(e.target)) menu.open = false; });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && menu.open) { menu.open = false; menu.querySelector('summary').focus(); } });
+  var pops = [].slice.call(document.querySelectorAll('details[data-pop]'));
+  if (!pops.length) return;
+  pops.forEach(function (p) { p.addEventListener('toggle', function () { if (p.open) pops.forEach(function (o) { if (o !== p) o.open = false; }); }); });
+  document.addEventListener('click', function (e) { pops.forEach(function (p) { if (p.open && !p.contains(e.target)) p.open = false; }); });
+  document.addEventListener('keydown', function (e) { if (e.key !== 'Escape') return; pops.forEach(function (p) { if (p.open) { p.open = false; p.querySelector('summary').focus(); } }); });
 })();
 
 // Websites table: instant search and status filter (the URL keeps them, so the 60s refresh and sort links do too).

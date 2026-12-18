@@ -179,6 +179,8 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
             admin_badge=store.metrics_review() if user and user["is_admin"] else 0,
             msg_badge=store.count_new_messages() if user and user["is_admin"] else 0,
             notif_badge=store.unread_notifications(user["id"]) if user and request.path.startswith("/app") else 0,
+            notif_recent=[dict(n) | {"when": fmt_time(n["created"]), "ago": ago(n["created"], lang), "unread": n["read"] is None}
+                          for n in store.notifications_for(user["id"], 6)] if user and request.path.startswith("/app") else [],
             profile=site.profile(store), wa_digits=site.wa_digits,
             uc_menu=usecases.menu(lang) if not request.path.startswith("/app") else None,
             ref_partner=rf.is_active_partner(store, user["id"]) if user and request.path.startswith("/app") else False,

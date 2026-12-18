@@ -50,7 +50,6 @@
   <aside class="side">
     <div class="side-top">
       {{ ui.brand(app_name, true) }}
-      <a class="side-bell{{ ' on' if page == 'notifications' }}" href="/app/notifications" aria-label="{{ tr('nt_nav') }}{% if notif_badge %}, {{ tr('nt_unread', n=notif_badge) }}{% endif %}" title="{{ tr('nt_nav') }}">{{ ic.icon('bell', 20) }}{% if notif_badge %}<span class="bell-dot">{{ notif_badge if notif_badge < 100 else '99+' }}</span>{% endif %}</a>
     </div>
     {{ panel_switch(panel) }}
     {% if panel == 'admin' %}
@@ -64,19 +63,6 @@
 {{ user_links() }}
     </nav>
     {% endif %}
-    <div class="side-foot">
-      <details class="who-menu">
-        <summary class="who{{ ' on' if page in ('settings', 'mcp', 'notifications') }}">
-          <span class="avatar" aria-hidden="true">{{ (user.name or user.email)[:1]|upper }}</span>
-          <span class="who-txt"><strong>{{ user.name }}</strong><span>{{ user.company or user.email }}</span></span>
-          {{ ic.icon('chevron-down', 16, 'chev') }}
-        </summary>
-        <div class="who-pop" role="menu">
-{{ account_links() }}
-        </div>
-      </details>
-      <div class="side-lang">{{ ui.lang_switch(lang, path, tr('language')) }}</div>
-    </div>
   </aside>
 
   {# ---------- mobile: top bar, bottom tabs, "More" sheet ---------- #}
@@ -116,6 +102,45 @@
     </details>
   </nav>
   <main class="main">
+    <header class="apptop">
+      <details class="top-pop bell-menu" data-pop>
+        <summary class="top-bell{{ ' on' if page == 'notifications' }}" aria-label="{{ tr('nt_nav') }}{% if notif_badge %}, {{ tr('nt_unread', n=notif_badge) }}{% endif %}" title="{{ tr('nt_nav') }}">{{ ic.icon('bell', 20) }}{% if notif_badge %}<span class="bell-dot">{{ notif_badge if notif_badge < 100 else '99+' }}</span>{% endif %}</summary>
+        <div class="pop pop-bell" role="dialog" aria-label="{{ tr('nt_nav') }}">
+          <div class="pop-head"><strong>{{ tr('nt_nav') }}</strong>{% if notif_badge %}<span class="pop-count">{{ tr('nt_unread', n=notif_badge) }}</span>{% endif %}</div>
+          {% if notif_recent %}
+          <ul class="pop-notifs">
+            {% for n in notif_recent %}
+            <li class="{{ n.kind }}{{ ' unread' if n.unread }}">
+              <span class="pn-ic">{{ ic.icon({'down': 'alert-triangle', 'still_down': 'clock', 'up': 'check-circle', 'ssl': 'lock'}.get(n.kind, 'bell'), 16) }}</span>
+              <span class="pn-txt"><span>{{ n.text }}</span><time datetime="{{ n.when }}" title="{{ n.when }}">{{ n.ago }}</time></span>
+            </li>
+            {% endfor %}
+          </ul>
+          {% else %}
+          <p class="pop-empty">{{ ic.icon('check-circle', 18) }}<span><strong>{{ tr('nt_empty_h') }}</strong>{{ tr('nt_empty') }}</span></p>
+          {% endif %}
+          <a class="pop-all" href="/app/notifications">{{ tr('nt_see_all') }}{{ ic.icon('arrow-right', 16) }}</a>
+        </div>
+      </details>
+      <details class="top-pop who-menu" data-pop>
+        <summary class="top-who{{ ' on' if page in ('settings', 'mcp') }}" aria-label="{{ tr('account_menu') }}">
+          <span class="avatar" aria-hidden="true">{{ (user.name or user.email)[:1]|upper }}</span>
+          <span class="who-txt"><strong>{{ user.name }}</strong><span>{{ user.company or user.email }}</span></span>
+          {{ ic.icon('chevron-down', 16, 'chev') }}
+        </summary>
+        <div class="pop pop-who" role="menu">
+          <div class="pop-id"><strong>{{ user.name }}</strong><span>{{ user.email }}</span></div>
+          <a role="menuitem" href="/app/settings" {% if page == 'settings' %}aria-current="page"{% endif %}>{{ ic.icon('settings', 18) }}{{ tr('settings') }}</a>
+          <a role="menuitem" href="/app/mcp" {% if page == 'mcp' %}aria-current="page"{% endif %}>{{ ic.icon('link', 18) }}{{ tr('mcp_nav') }}</a>
+          {% if not ref_partner and ref_open %}<a role="menuitem" href="/app/referral" {% if page == 'referral' %}aria-current="page"{% endif %}>{{ ic.icon('gift', 18) }}{{ tr('rj_menu') }}</a>{% endif %}
+          <div class="pop-lang"><span>{{ tr('language') }}</span>{{ ui.lang_switch(lang, path, tr('language')) }}</div>
+          <form method="post" action="/logout">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <button role="menuitem" type="submit">{{ ic.icon('logout', 18) }}{{ tr('logout') }}</button>
+          </form>
+        </div>
+      </details>
+    </header>
     {% if bill and panel == 'user' %}<div class="bill-banner {{ bill.tone }}" role="{{ 'alert' if bill.tone == 'err' else 'status' }}">
       <span class="bb-ic">{{ ic.icon('alert-triangle' if bill.tone != 'info' else 'info', 22) }}</span>
       <span class="bb-txt">{% if bill.title %}<strong>{{ bill.title }}</strong>{% endif %}{{ bill.text }}</span>
