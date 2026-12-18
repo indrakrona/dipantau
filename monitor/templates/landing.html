@@ -75,37 +75,62 @@
     <div class="cycle-switch">
       <input type="radio" name="cyc" id="cyc-m" checked><label for="cyc-m">{{ tr('billed_monthly') }}</label>
       <input type="radio" name="cyc" id="cyc-y"><label for="cyc-y">{{ tr('billed_yearly') }} <em>{{ tr('two_months_free') }}</em></label>
-      <div class="grid3 plans-grid">
-        <div class="card plan plan-free">
-          <div class="plan-top"><h3>Free</h3><span class="badge soft">{{ tr('forever') }}</span></div>
-          <p class="muted">{{ tr('p_free_d') }}</p>
-          <p class="price">Rp 0<small> {{ tr('per_month') }}</small></p>
-          <ul class="ticks">{% for item in tr('p_free_i', sites_label=sites_label(pricing.free.sites)) %}<li>{{ tick }}{{ item }}</li>{% endfor %}</ul>
-          {% if allow_signup %}<a class="btn ghost" href="/signup?plan=free">{{ tr('start_free') }}</a>{% endif %}
-        </div>
-        {% for p in [('Basic', 'basic', false), ('Business', 'business', true)] %}{% set pr = pricing[p[1]] %}
-        <div class="card plan{{ ' hi' if p[2] }}">
-          <div class="plan-top"><h3>{{ p[0] }}</h3>{% if p[2] %}<span class="badge">{{ tr('popular') }}</span>{% endif %}</div>
-          <p class="muted">{{ tr('p_' ~ p[1] ~ '_d') }}</p>
-          {% if pr.sale_pct %}<p class="sale-line"><span class="sale-tag">{{ pr.sale_label or tr('sale_off', n=pr.sale_pct) }}</span></p>{% endif %}
-          <div class="price-m"><p class="price">{% if pr.monthly_was %}<span class="price-was">{{ pr.monthly_was }}</span>{% endif %}{{ pr.monthly }}<small> {{ tr('per_month') }}</small></p></div>
-          <div class="price-y"><p class="price">{% if pr.yearly_was %}<span class="price-was">{{ pr.yearly_was }}</span>{% endif %}{{ pr.yearly }}<small> {{ tr('per_year') }}</small></p>
-            <p class="small save-line">{{ tr('approx_month', v=pr.per_month_yearly) }} · <strong>{{ tr('save_pct', n=pr.save) }}</strong></p></div>
-          {% if vat_on %}<p class="small muted vat-note">{{ tr('excl_vat') }}</p>{% endif %}
-          <ul class="ticks">{% for item in tr('p_' ~ p[1] ~ '_i') %}<li>{{ tick }}{{ item }}</li>{% endfor %}</ul>
-          {% if allow_signup %}
-          <a class="btn{{ '' if p[2] else ' ghost' }} price-m" href="/signup?plan={{ p[1] }}&amp;cycle=monthly">{{ tr('start_trial_plan') }}</a>
-          <a class="btn{{ '' if p[2] else ' ghost' }} price-y" href="/signup?plan={{ p[1] }}&amp;cycle=yearly">{{ tr('start_trial_plan') }}</a>
-          {% else %}<a class="btn ghost" href="/kontak">{{ tr('contact_us') }}</a>{% endif %}
-        </div>
+      {% set plans = [
+        {'key': 'free', 'name': 'Free', 'desc': tr('p_free_d'), 'pr': pricing.free},
+        {'key': 'basic', 'name': 'Basic', 'desc': tr('p_basic_d'), 'pr': pricing.basic},
+        {'key': 'business', 'name': 'Business', 'desc': tr('p_business_d'), 'pr': pricing.business, 'hi': true},
+        {'key': 'managed', 'name': 'Managed', 'desc': tr('p_managed_d')},
+      ] %}
+      {% set rows = [
+        ('globe', tr('pf_sites'), {'free': sites_label(pricing.free.sites), 'basic': tr('pf_upto', n=pricing.basic.sites), 'business': tr('pf_upto', n=pricing.business.sites), 'managed': tr('pf_sites_custom')}),
+        ('clock', tr('pf_checks'), {'free': tr('pf_every5'), 'basic': tr('pf_every1'), 'business': tr('pf_every1'), 'managed': tr('pf_every1')}),
+        ('message', tr('pf_channels'), {'free': tr('pf_ch_free'), 'basic': tr('pf_ch_all'), 'business': tr('pf_ch_all'), 'managed': tr('pf_ch_call')}),
+        ('users', tr('pf_contacts'), {'free': tr('pf_people', n=pricing.free.contacts), 'basic': tr('pf_people', n=pricing.basic.contacts), 'business': tr('pf_people_upto', n=pricing.business.contacts), 'managed': tr('pf_people_routed')}),
+        ('bell', tr('pf_control'), {'free': tr('pf_ctl_free'), 'basic': tr('pf_ctl_basic'), 'business': tr('pf_ctl_business'), 'managed': tr('pf_ctl_managed')}),
+        ('search', tr('pf_keyword'), {'free': none, 'basic': none, 'business': tr('pf_included'), 'managed': tr('pf_kw_managed')}),
+      ] %}
+      <div class="plans-grid" role="list">
+        {% for p in plans %}{% set pr = p.pr %}
+        <article class="plan plan-{{ p.key }}{{ ' hi' if p.hi }}" role="listitem" aria-labelledby="plan-{{ p.key }}">
+          <header class="plan-head">
+            {% if p.hi %}<span class="plan-flag">{{ tr('popular') }}</span>{% endif %}
+            <h3 id="plan-{{ p.key }}">{{ p.name }}</h3>
+          </header>
+          <p class="plan-desc">{{ p.desc }}</p>
+          <div class="plan-price">
+            {% if p.key == 'free' %}<p class="price">Rp 0</p>
+            {% elif p.key == 'managed' %}<p class="price price-custom">{{ tr('p_managed_price') }}</p>
+            {% else %}
+              {% if pr.sale_pct %}<span class="sale-tag">{{ pr.sale_label or tr('sale_off', n=pr.sale_pct) }}</span>{% endif %}
+              <p class="price price-m">{% if pr.monthly_was %}<s class="price-was">{{ pr.monthly_was }}</s>{% endif %}{{ pr.monthly }}<small>{{ tr('per_month') }}</small></p>
+              <p class="price price-y">{% if pr.yearly_was %}<s class="price-was">{{ pr.yearly_was }}</s>{% endif %}{{ pr.yearly }}<small>{{ tr('per_year') }}</small></p>
+            {% endif %}
+          </div>
+          <div class="plan-note">
+            {% if p.key == 'free' %}<p>{{ tr('pf_note_free') }}</p>
+            {% elif p.key == 'managed' %}<p>{{ tr('pf_note_managed') }}</p>
+            {% else %}
+              <p class="price-m">{{ tr('pf_note_trial') }}{% if vat_on %} · {{ tr('pf_excl_vat') }}{% endif %}</p>
+              <p class="price-y">{{ tr('approx_month', v=pr.per_month_yearly) }} · <strong>{{ tr('save_pct', n=pr.save) }}</strong>{% if vat_on %} · {{ tr('pf_excl_vat') }}{% endif %}</p>
+            {% endif %}
+          </div>
+          <div class="plan-cta">
+            {% if p.key == 'managed' %}<a class="btn ghost" href="/kontak?topic=managed">{{ tr('contact_us') }}</a>
+            {% elif not allow_signup %}<a class="btn ghost" href="/kontak">{{ tr('contact_us') }}</a>
+            {% elif p.key == 'free' %}<a class="btn ghost" href="/signup?plan=free">{{ tr('start_free') }}</a>
+            {% else %}
+              <a class="btn{{ '' if p.hi else ' ghost' }} price-m" href="/signup?plan={{ p.key }}&amp;cycle=monthly">{{ tr('start_trial_plan') }}</a>
+              <a class="btn{{ '' if p.hi else ' ghost' }} price-y" href="/signup?plan={{ p.key }}&amp;cycle=yearly">{{ tr('start_trial_plan') }}</a>
+            {% endif %}
+          </div>
+          {% for icon, label, vals in rows %}{% set v = vals[p.key] %}
+          <div class="pf{{ ' off' if not v }}{{ ' first' if loop.first }}">
+            <span class="pf-ic">{{ ic.icon(icon, 18) if v else '' }}</span>
+            <span class="pf-txt"><span class="pf-label">{{ label }}</span><span class="pf-val">{{ v or tr('pf_not_included') }}</span></span>
+          </div>
+          {% endfor %}
+        </article>
         {% endfor %}
-        <div class="card plan plan-managed">
-          <div class="plan-top"><h3>Managed</h3></div>
-          <p class="muted">{{ tr('p_managed_d') }}</p>
-          <p class="price">{{ tr('p_managed_price') }}</p>
-          <ul class="ticks">{% for item in tr('p_managed_i') %}<li>{{ tick }}{{ item }}</li>{% endfor %}</ul>
-          <a class="btn ghost" href="/kontak?topic=managed">{{ tr('contact_us') }}</a>
-        </div>
       </div>
     </div>
   </div>
