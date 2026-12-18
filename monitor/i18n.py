@@ -1774,6 +1774,20 @@ S = {
     # top bar
     'nt_see_all': ('See all notifications', 'Lihat semua notifikasi'),
     'account_menu': ('Account menu', 'Menu akun'),
+    # billing reset
+    'rst_h': ('Reset billing history', 'Reset riwayat tagihan'),
+    'rst_p': ('For launch: deletes every invoice, payment record and transfer receipt, referral earning and payout, and promo-code use. Accounts on a paid Basic or Business plan go back to Free. Accounts on a trial or on Managed keep their plan. This cannot be undone.', 'Untuk peluncuran: menghapus semua invoice, catatan pembayaran dan bukti transfer, komisi dan pencairan referral, serta pemakaian kode promo. Akun berbayar Basic atau Business kembali ke Free. Akun yang sedang trial atau Managed tetap pada paketnya. Tindakan ini tidak bisa dibatalkan.'),
+    'rst_c_inv': ('Invoices', 'Invoice'),
+    'rst_c_paid': ('Paid', 'Lunas'),
+    'rst_c_earn': ('Referral earnings', 'Komisi referral'),
+    'rst_c_pay': ('Payouts', 'Pencairan'),
+    'rst_c_promo': ('Promo-code uses', 'Pemakaian kode promo'),
+    'rst_c_free': ('Accounts back to Free', 'Akun kembali ke Free'),
+    'rst_type': ('Type RESET to confirm', 'Ketik RESET untuk konfirmasi'),
+    'rst_btn': ('Delete billing history', 'Hapus riwayat tagihan'),
+    'rst_empty': ('Nothing to reset: there is no billing history.', 'Tidak ada yang perlu direset: riwayat tagihan kosong.'),
+    'rst_err': ('Type RESET in capitals to confirm. Nothing was deleted.', 'Ketik RESET dengan huruf besar untuk konfirmasi. Tidak ada yang dihapus.'),
+    'rst_done': ('Billing history deleted. Invoice numbers start again from 0001.', 'Riwayat tagihan dihapus. Nomor invoice mulai lagi dari 0001.'),
 }
 
 

@@ -1739,3 +1739,12 @@ html.sheet-open { overflow: hidden; }
 
 /* Use-case heroes: only the moving heartbeat, no static pulse band behind it */
 .uc-hero::after { content: none; }
+
+/* Admin: launch clean-up (danger zone) */
+.danger-zone { border-color: var(--down); }
+.danger-zone h2 { display: flex; align-items: center; gap: 8px; color: var(--down); }
+.rst-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin: 0; }
+.rst-counts div { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
+.rst-counts dt { font-size: 12px; color: var(--ink-muted); } .rst-counts dd { margin: 0; font: 700 20px/28px var(--font-display); }
+.rst-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.rst-form .field { flex: 0 1 260px; }

@@ -2,6 +2,7 @@
 
 Every handler requires an admin session (404 otherwise) and every change is written to admin_log.
 """
+from pathlib import Path
 
 import datetime as dt
 import re
@@ -209,6 +210,30 @@ def routes(c):
         log(request, "invoice_void", inv["number"])
         c.redirect(c.safe_next(data.get("back"), "/app/admin/billing"), msg="adm_saved", ok="1")
 
+    # launch clean-up ------------------------------------------------------------
+    async def billing_reset(request):
+        need_admin(request)
+        data = await c.form(request)
+        c.check_csrf(request, data)
+        if data.get("confirm", "").strip() != "RESET":
+            c.redirect("/app/admin/settings#reset", notice=t(request["user"]["lang"], "rst_err"))
+        before = store.billing_reset_counts()
+        to_free, proofs = store.reset_billing_history()
+        for uid in to_free:
+            bl.downgrade_to_free(store, uid)
+        proof_dir = Path(cfg.DB_PATH).parent / "proofs"
+        for name in proofs:
+            try:
+                p = (proof_dir / name).resolve()
+                if p.parent == proof_dir.resolve():
+                    p.unlink(missing_ok=True)
+            except OSError:
+                pass
+        log(request, "billing_reset", None,
+            f"invoices {before['invoices']} (paid {before['paid']}), earnings {before['earnings']}, payouts {before['payouts']}, "
+            f"promo uses {before['redemptions']}, to Free {len(to_free)}")
+        c.redirect("/app/admin/settings#reset", msg="rst_done", ok="1")
+
     # settings ----------------------------------------------------------------
     async def settings_page(request):
         need_admin(request)
@@ -221,7 +246,7 @@ def routes(c):
             channels={ch: c.notifier.enabled(ch) for ch in ("whatsapp", "telegram", "email")},
             wa_number=cfg.WHATSAPP_NUMBER, tg_bot=cfg.TELEGRAM_BOT_USERNAME, smtp_from=cfg.SMTP_FROM,
             rev=cfg.DEPLOY_REV if hasattr(cfg, "DEPLOY_REV") else "", base_url=cfg.BASE_URL,
-            notice=request.query.get("notice"),
+            notice=request.query.get("notice"), reset=store.billing_reset_counts(),
         )
 
     async def settings_save(request):
@@ -435,6 +460,7 @@ def routes(c):
                  user_action),
         web.post(r"/app/admin/invoices/{id:\d+}/void", invoice_void),
         web.get("/app/admin/settings", settings_page),
+        web.post("/app/admin/billing/reset", billing_reset),
         web.post("/app/admin/settings/{which:billing|platform|escalation}", settings_save),
         web.get("/app/admin/log", activity),
         web.get("/app/admin/pricing", pricing_page),

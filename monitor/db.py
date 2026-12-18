@@ -1161,6 +1161,39 @@ class Store:
         self._run("INSERT INTO admin_log (admin_id, action, target, detail, ts) VALUES (?,?,?,?,?)",
                   (admin_id, action, target, (detail or "")[:500] or None, time.time()))
 
+    # launch clean-up: wipe test billing ------------------------------------------
+    def billing_reset_counts(self):
+        one = lambda q: self._one(q)[0]
+        return {
+            "invoices": one("SELECT COUNT(*) FROM invoices"),
+            "paid": one("SELECT COUNT(*) FROM invoices WHERE status='paid'"),
+            "paid_total": one("SELECT COALESCE(SUM(total),0) FROM invoices WHERE status='paid'"),
+            "earnings": one("SELECT COUNT(*) FROM referral_earnings"),
+            "payouts": one("SELECT COUNT(*) FROM referral_payouts"),
+            "redemptions": one("SELECT COUNT(*) FROM promo_redemptions"),
+            "to_free": one("SELECT COUNT(*) FROM subscriptions WHERE plan IN ('basic','business') AND on_trial=0"),
+        }
+
+    def reset_billing_history(self):
+        """Deletes every invoice, payment proof record, referral earning and payout, and promo-code use.
+        Accounts on a paid plan (not on trial, not Managed) go back to Free. Returns (user ids moved to Free, proof files)."""
+        to_free = [r[0] for r in self._all("SELECT user_id FROM subscriptions WHERE plan IN ('basic','business') AND on_trial=0")]
+        proofs = [r[0] for r in self._all("SELECT proof_file FROM invoices WHERE proof_file IS NOT NULL")]
+        sub_cols = {r["name"] for r in self.db.execute("PRAGMA table_info(subscriptions)")}
+        ref_cols = {r["name"] for r in self.db.execute("PRAGMA table_info(referrals)")}
+        with self.db:
+            self.db.execute("DELETE FROM referral_earnings")
+            self.db.execute("DELETE FROM referral_payouts")
+            self.db.execute("DELETE FROM promo_redemptions")
+            self.db.execute("UPDATE promo_codes SET uses=0")
+            self.db.execute("DELETE FROM invoices")
+            if "paid_at" in ref_cols:
+                self.db.execute("UPDATE referrals SET paid_at=NULL")
+            if "credit" in sub_cols:
+                self.db.execute("UPDATE subscriptions SET credit=0")
+            self.db.execute("DELETE FROM notices WHERE key LIKE 'inv:%' OR key LIKE 'due:%'")
+        return to_free, proofs
+
     def admin_log(self, limit=300):
         return self._all("SELECT l.*, u.name AS admin_name, u.email AS admin_email FROM admin_log l "
                          "LEFT JOIN users u ON u.id = l.admin_id ORDER BY l.ts DESC LIMIT ?", (limit,))
