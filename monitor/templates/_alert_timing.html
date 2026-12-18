@@ -1,0 +1,41 @@
+{% import "_icons.html" as ic %}
+{% set L = ladder %}
+<section class="card panel esc-panel" id="alerts">
+  <div class="panel-head"><div><h2>{{ tr('esc_h') }}</h2><p class="small muted">{{ tr('esc_p') }}</p></div>
+    {% if not L.lim.custom_ladder %}<span class="badge soft">{{ tr('esc_fixed', plan=L.plan) }}</span>{% endif %}</div>
+  <form method="post" action="/app/settings/alerts" class="panel-body">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <ol class="esc-ladder">
+      <li><span class="esc-ch">{{ ic.icon('chart', 18) }}{{ tr('esc_dashboard') }}</span><span class="esc-when">{{ tr('esc_immediately') }}</span></li>
+      {% for ch, icon in [('telegram', 'send'), ('email', 'mail'), ('whatsapp', 'message')] %}
+      <li><span class="esc-ch">{{ ic.icon(icon, 18) }}{{ tr('esc_ch_' ~ ch) }}</span>
+        {% if L.lim.custom_ladder %}
+        <span class="esc-when"><label for="esc-{{ ch }}" class="sr-only">{{ tr('esc_ch_' ~ ch) }}</label>{{ tr('esc_after') }}
+          <input id="esc-{{ ch }}" name="{{ ch }}" type="number" min="0" max="60" step="1" value="{{ L.minutes[ch] }}" required> {{ tr('esc_min') }}</span>
+        {% else %}
+        <span class="esc-when">{{ tr('esc_after_n', n=L.minutes[ch]) if L.minutes[ch] else tr('esc_immediately') }}</span>
+        {% endif %}
+      </li>
+      {% endfor %}
+      <li class="soon"><span class="esc-ch">{{ ic.icon('bell', 18) }}{{ tr('esc_ch_call') }}</span>
+        <span class="esc-when"><span class="badge soft">{{ tr('esc_soon') }}</span>
+        {% if L.lim.call == 'included' %}{{ tr('esc_after_n', n=L.default_minutes.call) }}{% elif L.lim.call == 'addon' %}{{ tr('esc_call_addon') }}{% else %}{{ tr('esc_call_managed') }}{% endif %}</span></li>
+    </ol>
+    {% if L.lim.reminders %}
+    <div class="field esc-rem"><label for="esc-rem">{{ tr('esc_reminder') }}</label>
+      <select id="esc-rem" name="reminder">{% for m in L.reminder_choices %}<option value="{{ m }}" {% if m == L.reminder %}selected{% endif %}>{{ tr('esc_rem_off') if m == 0 else tr('esc_rem_every', n=m) }}</option>{% endfor %}</select>
+      <span class="hint">{{ tr('esc_reminder_p') }}</span></div>
+    {% endif %}
+    <ul class="small muted esc-notes">
+      <li>{{ tr('esc_note_up') }}</li>
+      <li>{{ tr('esc_note_flap') }}</li>
+      {% if L.lim.critical %}<li>{{ tr('esc_note_critical') }}</li>{% endif %}
+    </ul>
+    {% if L.lim.custom_ladder %}
+    <div class="esc-actions"><button class="btn" type="submit">{{ tr('save') }}</button>
+      <button class="btn ghost" type="submit" name="reset" value="1" formnovalidate>{{ tr('esc_reset') }}</button></div>
+    {% else %}
+    <p class="small esc-upsell">{{ tr('esc_upsell') }} <a href="/app/billing">{{ tr('esc_upgrade') }}</a></p>
+    {% endif %}
+  </form>
+</section>

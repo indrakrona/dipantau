@@ -33,44 +33,35 @@
   </section>
 </div>
 
-{% set L = ladder %}
-<section class="card panel esc-panel" id="alerts">
-  <div class="panel-head"><div><h2>{{ tr('esc_h') }}</h2><p class="small muted">{{ tr('esc_p') }}</p></div>
-    {% if not L.lim.custom_ladder %}<span class="badge soft">{{ tr('esc_fixed', plan=L.plan) }}</span>{% endif %}</div>
-  <form method="post" action="/app/settings/alerts" class="panel-body">
+<section class="card panel kyc-panel" id="company">
+  <div class="panel-head"><div><h2>{{ tr('kyc_h') }}</h2><p class="small muted">{{ tr('kyc_p') }}</p></div>
+    <div class="kyc-meter"><progress max="100" value="{{ kyc_pct }}" aria-label="{{ tr('kyc_done', n=kyc_pct) }}">{{ kyc_pct }}%</progress><b>{{ kyc_pct }}%</b></div></div>
+  <form method="post" action="/app/settings/kyc" class="panel-body">
     <input type="hidden" name="csrf" value="{{ csrf }}">
-    <ol class="esc-ladder">
-      <li><span class="esc-ch">{{ ic.icon('chart', 18) }}{{ tr('esc_dashboard') }}</span><span class="esc-when">{{ tr('esc_immediately') }}</span></li>
-      {% for ch, icon in [('telegram', 'send'), ('email', 'mail'), ('whatsapp', 'message')] %}
-      <li><span class="esc-ch">{{ ic.icon(icon, 18) }}{{ tr('esc_ch_' ~ ch) }}</span>
-        {% if L.lim.custom_ladder %}
-        <span class="esc-when"><label for="esc-{{ ch }}" class="sr-only">{{ tr('esc_ch_' ~ ch) }}</label>{{ tr('esc_after') }}
-          <input id="esc-{{ ch }}" name="{{ ch }}" type="number" min="0" max="60" step="1" value="{{ L.minutes[ch] }}" required> {{ tr('esc_min') }}</span>
-        {% else %}
-        <span class="esc-when">{{ tr('esc_after_n', n=L.minutes[ch]) if L.minutes[ch] else tr('esc_immediately') }}</span>
-        {% endif %}
-      </li>
-      {% endfor %}
-      <li class="soon"><span class="esc-ch">{{ ic.icon('bell', 18) }}{{ tr('esc_ch_call') }}</span>
-        <span class="esc-when"><span class="badge soft">{{ tr('esc_soon') }}</span>
-        {% if L.lim.call == 'included' %}{{ tr('esc_after_n', n=L.default_minutes.call) }}{% elif L.lim.call == 'addon' %}{{ tr('esc_call_addon') }}{% else %}{{ tr('esc_call_managed') }}{% endif %}</span></li>
-    </ol>
-    {% if L.lim.reminders %}
-    <div class="field esc-rem"><label for="esc-rem">{{ tr('esc_reminder') }}</label>
-      <select id="esc-rem" name="reminder">{% for m in L.reminder_choices %}<option value="{{ m }}" {% if m == L.reminder %}selected{% endif %}>{{ tr('esc_rem_off') if m == 0 else tr('esc_rem_every', n=m) }}</option>{% endfor %}</select>
-      <span class="hint">{{ tr('esc_reminder_p') }}</span></div>
-    {% endif %}
-    <ul class="small muted esc-notes">
-      <li>{{ tr('esc_note_up') }}</li>
-      <li>{{ tr('esc_note_flap') }}</li>
-      {% if L.lim.critical %}<li>{{ tr('esc_note_critical') }}</li>{% endif %}
-    </ul>
-    {% if L.lim.custom_ladder %}
-    <div class="esc-actions"><button class="btn" type="submit">{{ tr('save') }}</button>
-      <button class="btn ghost" type="submit" name="reset" value="1" formnovalidate>{{ tr('esc_reset') }}</button></div>
-    {% else %}
-    <p class="small esc-upsell">{{ tr('esc_upsell') }} <a href="/app/billing">{{ tr('esc_upgrade') }}</a></p>
-    {% endif %}
+    <fieldset class="kyc-group"><legend>{{ tr('kyc_g_person') }}</legend>
+      <div class="form-grid tight">
+        <div class="field"><label for="k_phone">{{ tr('kyc_phone') }}</label><input id="k_phone" name="phone" type="tel" maxlength="30" autocomplete="tel" value="{{ kyc.phone or '' }}" placeholder="0812 3456 7890"></div>
+        <div class="field"><label for="k_job">{{ tr('kyc_job') }}</label><input id="k_job" name="job_title" type="text" maxlength="80" autocomplete="organization-title" value="{{ kyc.job_title or '' }}"></div>
+      </div></fieldset>
+    <fieldset class="kyc-group"><legend>{{ tr('kyc_g_company') }}</legend>
+      <div class="form-grid tight">
+        <div class="field"><label for="k_legal">{{ tr('kyc_legal') }}</label><input id="k_legal" name="legal_name" type="text" maxlength="120" value="{{ kyc.legal_name or '' }}" placeholder="PT Contoh Digital Indonesia"></div>
+        <div class="field"><label for="k_npwp">{{ tr('kyc_npwp') }}</label><input id="k_npwp" name="npwp" type="text" inputmode="numeric" maxlength="25" value="{{ kyc.npwp or '' }}" placeholder="00.000.000.0-000.000"><span class="hint">{{ tr('kyc_npwp_hint') }}</span></div>
+        <div class="field"><label for="k_ind">{{ tr('kyc_industry') }}</label>
+          <select id="k_ind" name="industry"><option value="">{{ tr('kyc_choose') }}</option>{% for k in kyc_industries %}<option value="{{ k }}" {% if kyc.industry == k %}selected{% endif %}>{{ tr('kyc_ind_' ~ k) }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="k_size">{{ tr('kyc_size') }}</label>
+          <select id="k_size" name="company_size"><option value="">{{ tr('kyc_choose') }}</option>{% for k in ['1-10', '11-50', '51-200', '201-1000', '1000+'] %}<option value="{{ k }}" {% if kyc.company_size == k %}selected{% endif %}>{{ k }} {{ tr('kyc_people') }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="k_web">{{ tr('kyc_website') }}</label><input id="k_web" name="website" type="url" maxlength="200" value="{{ kyc.website or '' }}" placeholder="https://"></div>
+      </div></fieldset>
+    <fieldset class="kyc-group"><legend>{{ tr('kyc_g_address') }}</legend>
+      <div class="field"><label for="k_addr">{{ tr('kyc_address') }}</label><textarea id="k_addr" name="address" rows="2" maxlength="300" autocomplete="street-address">{{ kyc.address or '' }}</textarea></div>
+      <div class="form-grid tight">
+        <div class="field"><label for="k_city">{{ tr('kyc_city') }}</label><input id="k_city" name="city" type="text" maxlength="80" autocomplete="address-level2" value="{{ kyc.city or '' }}"></div>
+        <div class="field"><label for="k_prov">{{ tr('kyc_province') }}</label><input id="k_prov" name="province" type="text" maxlength="80" autocomplete="address-level1" value="{{ kyc.province or '' }}"></div>
+        <div class="field"><label for="k_zip">{{ tr('kyc_postal') }}</label><input id="k_zip" name="postal_code" type="text" inputmode="numeric" maxlength="10" autocomplete="postal-code" value="{{ kyc.postal_code or '' }}"></div>
+      </div></fieldset>
+    <p class="small muted">{{ tr('kyc_privacy') }} <a href="/privasi">{{ tr('privacy_title') }}</a></p>
+    <button class="btn" type="submit">{{ tr('save') }}</button>
   </form>
 </section>
 {% endblock %}

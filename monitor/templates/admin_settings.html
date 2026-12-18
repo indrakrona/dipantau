@@ -4,7 +4,6 @@
 {% block main %}
 <div class="topbar">
   <div class="title"><h1>{{ tr('adm_nav_settings') }}</h1><span class="small muted">{{ tr('adm_settings_p') }}</span></div>
-  {{ ui.lang_switch(lang, path, tr('language')) }}
 </div>
 {% if msg %}<div class="alert {{ 'ok' if msg_ok else 'info' }}" role="status">{{ msg }}</div>{% endif %}
 {% if notice %}<div class="alert err" role="alert">{{ notice }}</div>{% endif %}
@@ -15,14 +14,10 @@
     <form method="post" action="/app/admin/settings/billing" class="panel-body stack">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <div class="form-grid tight two">
-        <div class="field"><label for="price_basic">{{ tr('set_price_basic') }}</label><input id="price_basic" name="price_basic" type="text" inputmode="numeric" value="{{ s.price_basic }}" required></div>
-        <div class="field"><label for="price_business">{{ tr('set_price_business') }}</label><input id="price_business" name="price_business" type="text" inputmode="numeric" value="{{ s.price_business }}" required></div>
-        <div class="field"><label for="price_basic_yearly">{{ tr('set_price_basic_yearly') }}</label><input id="price_basic_yearly" name="price_basic_yearly" type="text" inputmode="numeric" value="{{ s.price_basic_yearly }}" required></div>
-        <div class="field"><label for="price_business_yearly">{{ tr('set_price_business_yearly') }}</label><input id="price_business_yearly" name="price_business_yearly" type="text" inputmode="numeric" value="{{ s.price_business_yearly }}" required></div>
         <div class="field"><label for="trial_days">{{ tr('set_trial_days') }}</label><input id="trial_days" name="trial_days" type="text" inputmode="numeric" value="{{ s.trial_days }}" required></div>
         <div class="field"><label for="grace_days">{{ tr('set_grace_days') }}</label><input id="grace_days" name="grace_days" type="text" inputmode="numeric" value="{{ s.grace_days }}" required></div>
       </div>
-      <p class="small muted">{{ tr('set_yearly_note') }} {{ tr('set_price_note') }}</p>
+      <p class="small muted">{{ tr('set_prices_moved') }} <a href="/app/admin/pricing">{{ tr('adm_nav_pricing') }}</a></p>
       <div><button class="btn" type="submit">{{ tr('save') }}</button></div>
     </form>
   </section>

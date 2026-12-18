@@ -348,3 +348,11 @@ document.querySelectorAll('[data-count]').forEach(function (el) {
   });
   applyTracking();
 })();
+
+// Profile menu in the sidebar: close on outside click or Escape.
+(function () {
+  var menu = document.querySelector('.who-menu');
+  if (!menu) return;
+  document.addEventListener('click', function (e) { if (menu.open && !menu.contains(e.target)) menu.open = false; });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && menu.open) { menu.open = false; menu.querySelector('summary').focus(); } });
+})();

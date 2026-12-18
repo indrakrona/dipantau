@@ -4,7 +4,6 @@
 {% block main %}
 <div class="topbar">
   <div class="title"><h1>{{ tr('alert_contacts') }}</h1><span class="small muted">{{ tr('contacts_p') }}</span></div>
-  {{ ui.lang_switch(lang, path, tr('language')) }}
 </div>
 
 {% if msg %}<div class="alert ok" role="status">{{ msg }}</div>{% endif %}
@@ -80,4 +79,6 @@
   {% endif %}
 </div>
 {% if wa_number %}<p class="small muted">{{ tr('wa_help', number=' (' ~ wa_number ~ ')') }}</p>{% endif %}
+
+{% include "_alert_timing.html" %}
 {% endblock %}

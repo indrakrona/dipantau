@@ -4,15 +4,15 @@
 {% block body %}
 <div class="shell">
   <aside class="side">
-    {{ ui.brand(app_name, true) }}
+    <div class="side-top">
+      {{ ui.brand(app_name, true) }}
+      <a class="side-bell{{ ' on' if page == 'notifications' }}" href="/app/notifications" aria-label="{{ tr('nt_nav') }}{% if notif_badge %}, {{ tr('nt_unread', n=notif_badge) }}{% endif %}" title="{{ tr('nt_nav') }}">{{ ic.icon('bell', 20) }}{% if notif_badge %}<span class="bell-dot">{{ notif_badge if notif_badge < 100 else '99+' }}</span>{% endif %}</a>
+    </div>
     <nav aria-label="Dashboard">
       <a href="/app" {% if page == 'overview' %}aria-current="page"{% endif %}>{{ ic.icon('chart') }}{{ tr('overview') }}</a>
-      <a href="/app/incidents" {% if page == 'incidents' %}aria-current="page"{% endif %}>{{ ic.icon('alert-triangle') }}{{ tr('incidents') }}</a>
-      <a href="/app/notifications" {% if page == 'notifications' %}aria-current="page"{% endif %}>{{ ic.icon('bell') }}{{ tr('nt_nav') }}{% if notif_badge %}<span class="nav-badge" aria-label="{{ tr('nt_unread', n=notif_badge) }}">{{ notif_badge if notif_badge < 100 else '99+' }}</span>{% endif %}</a>
+      <a href="/app/incidents" {% if page in ('incidents', 'incident') %}aria-current="page"{% endif %}>{{ ic.icon('alert-triangle') }}{{ tr('incidents') }}</a>
       <a href="/app/contacts" {% if page == 'contacts' %}aria-current="page"{% endif %}>{{ ic.icon('users') }}{{ tr('alert_contacts') }}</a>
-      <a href="/app/billing" {% if page == 'billing' %}aria-current="page"{% endif %}>{{ ic.icon('calendar') }}{{ tr('billing') }}</a>
-      <a href="/app/settings" {% if page == 'settings' %}aria-current="page"{% endif %}>{{ ic.icon('settings') }}{{ tr('settings') }}</a>
-      <a href="/app/mcp" {% if page == 'mcp' %}aria-current="page"{% endif %}>{{ ic.icon('link') }}{{ tr('mcp_nav') }}</a>
+      <a href="/app/billing" {% if page == 'billing' %}aria-current="page"{% endif %}>{{ ic.icon('calendar') }}{{ tr('billing') }}{% if bill and bill.tone == 'err' %}<span class="nav-badge red" aria-label="{{ tr('bn_unpaid_short') }}">!</span>{% endif %}</a>
     </nav>
     {% if user.is_admin %}
     <nav aria-label="{{ tr('admin') }}" class="admin-nav">
@@ -20,6 +20,7 @@
       <a href="/app/admin" {% if page == 'admin_overview' %}aria-current="page"{% endif %}>{{ ic.icon('uptime') }}{{ tr('adm_nav_overview') }}</a>
       <a href="/app/admin/users" {% if page == 'admin_users' %}aria-current="page"{% endif %}>{{ ic.icon('users') }}{{ tr('adm_nav_users') }}</a>
       <a href="/app/admin/billing" {% if page == 'admin_billing' %}aria-current="page"{% endif %}>{{ ic.icon('check-circle') }}{{ tr('adm_nav_payments') }}{% if admin_badge %}<span class="nav-badge">{{ admin_badge }}</span>{% endif %}</a>
+      <a href="/app/admin/pricing" {% if page == 'admin_pricing' %}aria-current="page"{% endif %}>{{ ic.icon('chart') }}{{ tr('adm_nav_pricing') }}</a>
       <a href="/app/admin/settings" {% if page == 'admin_settings' %}aria-current="page"{% endif %}>{{ ic.icon('settings') }}{{ tr('adm_nav_settings') }}</a>
       <span class="nav-label sub">{{ ic.icon('globe', 14) }}{{ tr('adm_section_site') }}</span>
       <a href="/app/admin/articles" {% if page == 'admin_articles' %}aria-current="page"{% endif %}>{{ ic.icon('chart') }}{{ tr('adm_nav_articles') }}</a>
@@ -31,19 +32,31 @@
       <a href="/app/admin/log" {% if page == 'admin_log' %}aria-current="page"{% endif %}>{{ ic.icon('clock') }}{{ tr('adm_nav_log') }}</a>
     </nav>
     {% endif %}
-    <div class="who">
-      <strong>{{ user.name }}</strong>
-      <span>{{ user.company or user.email }}</span>
-      <form method="post" action="/logout" class="inline">
-        <input type="hidden" name="csrf" value="{{ csrf }}">
-        <button class="linkbtn" type="submit">{{ ic.icon('logout', 16) }}{{ tr('logout') }}</button>
-      </form>
+    <div class="side-foot">
+      <details class="who-menu">
+        <summary class="who{{ ' on' if page in ('settings', 'mcp', 'notifications') }}">
+          <span class="avatar" aria-hidden="true">{{ (user.name or user.email)[:1]|upper }}</span>
+          <span class="who-txt"><strong>{{ user.name }}</strong><span>{{ user.company or user.email }}</span></span>
+          {{ ic.icon('chevron-down', 16, 'chev') }}
+        </summary>
+        <div class="who-pop" role="menu">
+          <a role="menuitem" href="/app/settings" {% if page == 'settings' %}aria-current="page"{% endif %}>{{ ic.icon('settings', 18) }}{{ tr('settings') }}</a>
+          <a role="menuitem" href="/app/mcp" {% if page == 'mcp' %}aria-current="page"{% endif %}>{{ ic.icon('link', 18) }}{{ tr('mcp_nav') }}</a>
+          <a role="menuitem" href="/app/notifications" {% if page == 'notifications' %}aria-current="page"{% endif %}>{{ ic.icon('bell', 18) }}{{ tr('nt_nav') }}{% if notif_badge %}<span class="nav-badge">{{ notif_badge }}</span>{% endif %}</a>
+          <form method="post" action="/logout">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <button role="menuitem" type="submit">{{ ic.icon('logout', 18) }}{{ tr('logout') }}</button>
+          </form>
+        </div>
+      </details>
+      <div class="side-lang">{{ ui.lang_switch(lang, path, tr('language')) }}</div>
     </div>
   </aside>
   <main class="main">
     {% if bill %}<div class="bill-banner {{ bill.tone }}" role="{{ 'alert' if bill.tone == 'err' else 'status' }}">
-      {{ ic.icon('alert-triangle' if bill.tone != 'info' else 'info', 20) }}<span>{{ bill.text }}</span>
-      <a class="btn sm{{ ' dark' if bill.tone != 'info' else '' }}" href="{{ bill.link }}">{{ bill.action }}</a></div>{% endif %}
+      <span class="bb-ic">{{ ic.icon('alert-triangle' if bill.tone != 'info' else 'info', 22) }}</span>
+      <span class="bb-txt">{% if bill.title %}<strong>{{ bill.title }}</strong>{% endif %}{{ bill.text }}</span>
+      <a class="btn sm{{ ' danger-solid' if bill.tone == 'err' else (' dark' if bill.tone == 'warn' else '') }}" href="{{ bill.link }}">{{ bill.action }}</a></div>{% endif %}
     {% block main %}{% endblock %}
   </main>
 </div>

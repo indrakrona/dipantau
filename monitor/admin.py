@@ -12,6 +12,7 @@ from aiohttp import web
 
 from . import billing as bl
 from . import escalation as esc
+from . import pricing as pr
 from . import settings as cfg
 from .i18n import t
 
@@ -229,14 +230,17 @@ def routes(c):
         c.check_csrf(request, data)
         lang = admin["lang"]
         which = request.match_info["which"]
+        back = "/app/admin/pricing" if data.get("back") == "pricing" else "/app/admin/settings"
         if which == "billing":
             vals = {}
             for key, lo, hi in (("price_basic", 1000, 100_000_000), ("price_business", 1000, 100_000_000),
                                 ("price_basic_yearly", 1000, 1_000_000_000), ("price_business_yearly", 1000, 1_000_000_000),
                                 ("trial_days", 0, 90), ("grace_days", 0, 30)):
+                if key not in data:  # the prices live on the pricing page, trial and grace on settings
+                    continue
                 raw = re.sub(r"\D", "", data.get(key, ""))
                 if not raw or not lo <= int(raw) <= hi:
-                    c.redirect("/app/admin/settings", notice=t(lang, "adm_bad_value", field=t(lang, "set_" + key)))
+                    c.redirect(back, notice=t(lang, "adm_bad_value", field=t(lang, "set_" + key)))
                 vals[key] = raw
             changed = [k for k, v in vals.items() if int(v) != bl.current_settings()[k]]
             for k, v in vals.items():
@@ -265,7 +269,116 @@ def routes(c):
             log(request, "settings_escalation", ", ".join(f"{k}={v}s" for k, v in vals.items()))
         else:
             raise web.HTTPNotFound()
-        c.redirect("/app/admin/settings", msg="adm_saved", ok="1")
+        c.redirect(back, msg="adm_saved", ok="1")
+
+    # pricing: list prices, plan sales, promo codes -----------------------------
+    def parse_date(raw, end=False):
+        raw = (raw or "").strip()
+        if not raw:
+            return None
+        try:
+            d = dt.datetime.strptime(raw, "%Y-%m-%d").replace(tzinfo=cfg.TZ)
+        except ValueError:
+            return False
+        return (d + dt.timedelta(days=1, seconds=-1)).timestamp() if end else d.timestamp()
+
+    def date_str(ts):
+        return dt.datetime.fromtimestamp(ts, cfg.TZ).strftime("%Y-%m-%d") if ts else ""
+
+    async def pricing_page(request):
+        admin = need_admin(request)
+        lang = admin["lang"]
+        now = time.time()
+        sales = pr.sales(store)
+        sale_rows = []
+        for plan in bl.PAID:
+            s = sales[plan]
+            row = {"plan": plan, "name": bl.PLAN_NAMES[plan], "pct": s["pct"], "label": s["label"],
+                   "ends": date_str(s["ends"]), "live": bool(pr.sale(store, plan, now)), "prices": []}
+            for cyc in bl.CYCLES:
+                full, after, _ = pr.sale_price(store, plan, cyc, now)
+                row["prices"].append({"cycle": cyc, "full": bl.rupiah(full), "after": bl.rupiah(after)})
+            sale_rows.append(row)
+        promos = []
+        for p in store.promos():
+            if not p["active"]:
+                st = "off"
+            elif p["ends"] and now > p["ends"]:
+                st = "expired"
+            elif p["starts"] and now < p["starts"]:
+                st = "scheduled"
+            elif p["max_uses"] and p["uses"] >= p["max_uses"]:
+                st = "used_up"
+            else:
+                st = "live"
+            promos.append({**dict(p), "state": st,
+                           "value_fmt": f"{p['value']}%" if p["kind"] == "percent" else bl.rupiah(p["value"]),
+                           "plans_fmt": ", ".join(bl.PLAN_NAMES[x] for x in p["plans"].split(",") if x) or t(lang, "promo_all_plans"),
+                           "cycles_fmt": ", ".join(t(lang, "cyc_" + x) for x in p["cycles"].split(",") if x) or t(lang, "promo_all_cycles"),
+                           "period": " – ".join(x for x in (date_str(p["starts"]), date_str(p["ends"])) if x) or t(lang, "promo_no_end"),
+                           "link": f"{cfg.BASE_URL}/daftar?promo={p['code']}"})
+        return c.render(request, "admin_pricing.html", page="admin_pricing", s=bl.current_settings(),
+                        sales=sale_rows, promos=promos, plans=bl.PAID, plan_names=bl.PLAN_NAMES, cycles=list(bl.CYCLES),
+                        notice=request.query.get("notice"), form=dict(request.query))
+
+    async def pricing_save(request):
+        admin = need_admin(request)
+        data = await c.form(request)
+        c.check_csrf(request, data)
+        lang = admin["lang"]
+        action = request.match_info["action"]
+        if action == "sale":
+            out = {}
+            for plan in bl.PAID:
+                raw = re.sub(r"\D", "", data.get(f"pct_{plan}", "") or "0")
+                if not 0 <= int(raw or 0) <= 90:
+                    c.redirect("/app/admin/pricing#sale", notice=t(lang, "sale_err_pct"))
+                ends = parse_date(data.get(f"ends_{plan}"), end=True)
+                if ends is False:
+                    c.redirect("/app/admin/pricing#sale", notice=t(lang, "promo_err_date"))
+                out[plan] = {"pct": int(raw or 0), "ends": ends, "label": data.get(f"label_{plan}", "").strip()[:60]}
+            pr.save_sales(store, out)
+            log(request, "pricing_sale", ", ".join(f"{p}={v['pct']}%" for p, v in out.items()))
+            c.redirect("/app/admin/pricing#sale", msg="adm_saved", ok="1")
+        if action == "promo":
+            code = re.sub(r"[^A-Z0-9_-]", "", data.get("code", "").strip().upper())[:32]
+            kind = data.get("kind") if data.get("kind") in ("percent", "fixed") else "percent"
+            value = int(re.sub(r"\D", "", data.get("value", "")) or 0)
+            raw_post = await request.post()
+            plans = [p for p in raw_post.getall("plans", []) if p in bl.PAID]
+            cycles = [x for x in raw_post.getall("cycles", []) if x in bl.CYCLES]
+            starts, ends = parse_date(data.get("starts")), parse_date(data.get("ends"), end=True)
+            max_uses = int(re.sub(r"\D", "", data.get("max_uses", "")) or 0)
+            duration = int(re.sub(r"\D", "", data.get("duration", "")) or 0)
+            err = None
+            if len(code) < 3:
+                err = "promo_err_code"
+            elif store.promo_by_code(code):
+                err = "promo_err_taken"
+            elif (kind == "percent" and not 1 <= value <= 100) or (kind == "fixed" and not 1000 <= value <= 100_000_000):
+                err = "promo_err_value"
+            elif starts is False or ends is False or (starts and ends and ends < starts):
+                err = "promo_err_date"
+            elif duration > 24 or max_uses > 1_000_000:
+                err = "promo_err_value"
+            if err:
+                keep = {k: data.get(k, "") for k in ("code", "value", "kind", "starts", "ends", "max_uses", "duration", "note")}
+                c.redirect("/app/admin/pricing#promos", notice=t(lang, err), **keep)
+            store.create_promo(code=code, kind=kind, value=value, plans=",".join(plans), cycles=",".join(cycles),
+                               starts=starts, ends=ends, max_uses=max_uses, duration=duration, active=1,
+                               note=data.get("note", "").strip()[:200])
+            log(request, "promo_create", f"{code} {value}{'%' if kind == 'percent' else ' IDR'}")
+            c.redirect("/app/admin/pricing#promos", msg="promo_created", ok="1")
+        pid = int(data.get("id", "0") or 0)
+        p = store.promo(pid)
+        if not p:
+            raise web.HTTPNotFound()
+        if action in ("pause", "resume"):
+            store.set_promo_active(pid, action == "resume")
+        elif action == "delete":
+            store.delete_promo(pid)
+        log(request, "promo_" + action, p["code"])
+        c.redirect("/app/admin/pricing#promos", msg="adm_saved", ok="1")
 
     # activity log -------------------------------------------------------------
     async def activity(request):
@@ -285,4 +398,6 @@ def routes(c):
         web.get("/app/admin/settings", settings_page),
         web.post("/app/admin/settings/{which:billing|platform|escalation}", settings_save),
         web.get("/app/admin/log", activity),
+        web.get("/app/admin/pricing", pricing_page),
+        web.post("/app/admin/pricing/{action:sale|promo|pause|resume|delete}", pricing_save),
     ]

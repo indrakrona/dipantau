@@ -32,7 +32,7 @@ PLANS = {
     # Alert escalation: custom_ladder (own minutes per channel), critical (per-site "alert everyone at once"),
     # reminders ("still down" repeats), routing (which person gets which channel), call (AI phone call: coming soon).
     "basic":    {"monthly": cfg.PRICE_BASIC, "yearly": cfg.PRICE_BASIC * 10,
-                 "sites": 5, "contacts": 1, "interval": 300, "whatsapp": True, "keyword": False,
+                 "sites": 5, "contacts": 1, "interval": 60, "whatsapp": True, "keyword": False,
                  "custom_ladder": False, "critical": False, "reminders": False, "routing": False, "call": "none"},
     "business": {"monthly": cfg.PRICE_BUSINESS, "yearly": cfg.PRICE_BUSINESS * 10,
                  "sites": 25, "contacts": 3, "interval": 60, "whatsapp": True, "keyword": True,
@@ -196,14 +196,18 @@ class Billing:
             if sub["on_trial"] and st == "trialing" and not open_inv and now >= end - TRIAL_INVOICE_DAYS_BEFORE * DAY:
                 amount = price(plan, cycle, sub)
                 if amount > 0:
-                    inv_id = self.store.create_invoice(uid, plan, "new", amount, 0, end, months=CYCLES[cycle])
+                    from . import pricing
+                    promo = pricing.for_new_invoice(self.store, uid, plan, cycle, amount, sub["lang"] if "lang" in sub.keys() else "id", now)
+                    inv_id = self.store.create_invoice(uid, plan, "new", amount, 0, end, months=CYCLES[cycle], promo=promo)
                     await self.notify(sub, f"inv:{inv_id}", "bn_trial_s", "bn_trial_t", inv=self.store.invoice(inv_id))
             # 2. Renewal for paid periods, 7 days before the period ends.
             elif not sub["on_trial"] and not open_inv and st in ("active", "past_due") \
                     and now >= end - RENEW_DAYS_BEFORE * DAY:
                 amount = price(plan, cycle, sub)
                 if amount > 0:
-                    inv_id = self.store.create_invoice(uid, plan, "renewal", amount, 0, end, months=CYCLES[cycle])
+                    from . import pricing
+                    promo = pricing.for_new_invoice(self.store, uid, plan, cycle, amount, sub["lang"] if "lang" in sub.keys() else "id", now)
+                    inv_id = self.store.create_invoice(uid, plan, "renewal", amount, 0, end, months=CYCLES[cycle], promo=promo)
                     await self.notify(sub, f"inv:{inv_id}", "bn_renewal_s", "bn_renewal_t", inv=self.store.invoice(inv_id))
             # 3. Period over, grace running.
             if st == "past_due":

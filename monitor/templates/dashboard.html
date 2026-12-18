@@ -8,7 +8,6 @@
     <h1>{{ tr('overview') }}</h1>
     <span class="small muted">{{ user.company or user.name }} · {{ tr('updated_now') }}</span>
   </div>
-  {{ ui.lang_switch(lang, path, tr('language')) }}
 </div>
 
 {% if msg %}<div class="alert {{ 'ok' if msg_ok else 'info' }}" role="status">{{ msg }}</div>{% endif %}

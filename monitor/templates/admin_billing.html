@@ -4,7 +4,6 @@
 {% block main %}
 <div class="topbar">
   <div class="title"><h1>{{ tr('adm_nav_payments') }}</h1><span class="small muted">{{ tr('adm_payments_p') }}</span></div>
-  {{ ui.lang_switch(lang, path, tr('language')) }}
 </div>
 {% if msg %}<div class="alert {{ 'ok' if msg_ok else 'info' }}" role="status">{{ msg }}</div>{% endif %}
 

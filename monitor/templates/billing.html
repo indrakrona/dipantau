@@ -4,9 +4,9 @@
 {% block main %}
 <div class="topbar">
   <div class="title"><h1>{{ tr('billing') }}</h1><span class="small muted">{{ tr('bill_p') }}</span></div>
-  {{ ui.lang_switch(lang, path, tr('language')) }}
 </div>
 {% if msg %}<div class="alert {{ 'ok' if msg_ok else 'info' }}" role="status">{{ msg }}</div>{% endif %}
+<div class="alert info verify-note" role="note">{{ ic.icon('clock', 18) }}<span><strong>{{ tr('bill_verify_h') }}</strong> {{ tr('bill_verify_note') }}</span></div>
 {% if error %}<div class="alert err" role="alert">{{ error }}</div>{% endif %}
 
 <section class="card plan-now">
@@ -35,16 +35,26 @@
 </section>
 
 {% if sub.plan != 'managed' %}
+<section class="card panel" id="promo">
+  <div class="panel-head"><div><h2>{{ tr('promo_have') }}</h2><p class="small muted">{{ tr('promo_have_p') }}</p></div>
+    {% if promo %}<span class="badge soft">{{ promo.label }} · {{ promo.left }}</span>{% endif %}</div>
+  <form method="post" action="/app/billing/promo" class="panel-body promo-box">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="field"><label for="promo-in">{{ tr('promo_code') }}</label><input id="promo-in" name="promo" type="text" maxlength="32" autocapitalize="characters" required></div>
+    <button class="btn ghost" type="submit">{{ tr('promo_apply') }}</button>
+  </form>
+</section>
 <section class="stack">
   <div class="section-head row-between"><div><h2 class="h2">{{ tr('choose_plan') }}</h2><p class="muted">{{ tr('choose_plan_p') }}</p></div>
     <nav class="seg seg-links" aria-label="{{ tr('signup_cycle') }}">
       {% for c in ['monthly', 'yearly'] %}<a href="/app/billing?cycle={{ c }}" {% if cycle == c %}aria-current="page"{% endif %}>{{ tr('cyc_' ~ c) }}{% if c == 'yearly' %} <em>{{ tr('two_months_free') }}</em>{% endif %}</a>{% endfor %}
     </nav></div>
-  <div class="grid2 plans">
+  <div class="grid3 plans">
     {% for p in options %}
     <div class="card plan{{ ' hi' if p.highlight }}{{ ' is-current' if p.current }}">
       <div class="plan-top"><h3>{{ p.name }}</h3>{% if p.current or p.chosen %}<span class="badge soft">{{ tr('current') }}</span>{% elif p.highlight %}<span class="badge">{{ tr('popular') }}</span>{% endif %}</div>
-      <p class="price">{{ p.price }}<small> {{ tr('per_year') if cycle == 'yearly' else tr('per_month') }}</small></p>
+      {% if p.was %}<p class="sale-line"><span class="sale-tag">{{ p.sale_label }}</span> <span class="small muted">{{ p.sale_ends }}</span></p>{% endif %}
+      <p class="price">{% if p.was %}<span class="price-was">{{ p.was }}</span>{% endif %}{{ p.price }}<small> {{ tr('per_year') if cycle == 'yearly' else tr('per_month') }}</small></p>
       {% if cycle == 'yearly' %}<p class="small save-line">{{ tr('approx_month', v=p.per_month_yearly) }} · <strong>{{ tr('save_pct', n=p.save) }}</strong></p>{% endif %}
       <p class="small muted">{{ p.limits }}</p>
       {% if p.action %}
@@ -56,8 +66,17 @@
       {% endif %}
     </div>
     {% endfor %}
+    <div class="card plan plan-custom">
+      <div class="plan-top"><h3>{{ tr('custom_plan') }}</h3><span class="badge soft">Managed</span></div>
+      <p class="price custom">{{ tr('custom_price') }}</p>
+      <p class="small muted">{{ tr('custom_plan_p') }}</p>
+      <ul class="small custom-list">{% for it in tr('custom_plan_items') %}<li>{{ ic.icon('check-circle', 16) }}{{ it }}</li>{% endfor %}</ul>
+      <div class="stack">
+        <a class="btn ghost" href="/kontak?topic=managed">{{ ic.icon('message', 16) }}{{ tr('contact_team') }}</a>
+        {% if contact_whatsapp %}<a class="small" href="https://wa.me/{{ contact_whatsapp|replace('+','')|replace(' ','')|replace('-','') }}?text={{ tr('custom_wa_text')|urlencode }}" target="_blank" rel="noopener">{{ tr('custom_wa') }}</a>{% endif %}
+      </div>
+    </div>
   </div>
-  <p class="small muted">{{ tr('managed_note') }} {% if contact_email %}<a href="mailto:{{ contact_email }}">{{ tr('contact_us') }}</a>{% elif contact_whatsapp %}<a href="https://wa.me/{{ contact_whatsapp|replace('+','')|replace(' ','')|replace('-','') }}">{{ tr('contact_us') }}</a>{% endif %}</p>
 </section>
 {% endif %}
 

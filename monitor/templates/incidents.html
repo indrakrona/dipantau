@@ -1,27 +1,39 @@
 {% extends "app_base.html" %}
+{% import "_icons.html" as ic %}
 {% block title %}{{ tr('incidents') }} · {{ app_name }}{% endblock %}
 {% block main %}
 <div class="topbar">
-  <div class="title"><h1>{{ tr('incidents') }}</h1></div>
-  {{ ui.lang_switch(lang, path, tr('language')) }}
+  <div class="title"><h1>{{ tr('incidents') }}</h1><span class="small muted">{{ tr('inc_sub') }}</span></div>
+</div>
+<div class="stats">
+  <div class="card stat"><span class="lbl">{{ ic.icon('alert-triangle', 16) }}{{ tr('inc_30d') }}</span><span class="v{{ ' bad' if stats.ongoing }}">{{ stats.count }}</span>{% if stats.ongoing %}<span class="small txt-down">{{ tr('inc_ongoing_n', n=stats.ongoing) }}</span>{% endif %}</div>
+  <div class="card stat"><span class="lbl">{{ ic.icon('clock', 16) }}{{ tr('inc_downtime_30d') }}</span><span class="v">{{ stats.downtime }}</span></div>
+  <div class="card stat"><span class="lbl">{{ ic.icon('refresh', 16) }}{{ tr('inc_mttr') }}</span><span class="v">{{ stats.mttr }}</span><span class="small muted">{{ tr('inc_mttr_p') }}</span></div>
+  <div class="card stat"><span class="lbl">{{ ic.icon('uptime', 16) }}{{ tr('inc_longest') }}</span><span class="v">{{ stats.longest }}</span></div>
 </div>
 <section class="card panel">
+  <div class="panel-head"><h2>{{ tr('inc_list') }}</h2>
+    <nav class="seg seg-links" aria-label="{{ tr('inc_filter') }}">
+      {% for k in ['all', 'ongoing', 'resolved'] %}<a href="/app/incidents{{ '' if k == 'all' else '?show=' ~ k }}" {% if show == k %}aria-current="page"{% endif %}>{{ tr('inc_f_' ~ k) }}</a>{% endfor %}
+    </nav></div>
   {% if incidents %}
   <div class="scroll">
-  <table class="data">
+  <table class="data inc-table">
     <thead><tr>
       <th scope="col">{{ tr('col_site') }}</th><th scope="col">{{ tr('col_status') }}</th>
       <th scope="col">{{ tr('started') }}</th><th scope="col">{{ tr('duration') }}</th>
-      <th scope="col">{{ tr('reason') }}</th>
+      <th scope="col">{{ tr('inc_cause') }}</th><th scope="col">{{ tr('inc_alerted') }}</th><th scope="col"></th>
     </tr></thead>
     <tbody>
     {% for i in incidents %}
     <tr {% if i.ongoing %}class="is-down"{% endif %}>
-      <th scope="row"><span class="site-name">{{ i.site }}</span><span class="sub">{{ i.url }}</span></th>
-      <td><span class="pill {{ 'down' if i.ongoing else 'up' }}">{{ tr('ongoing') if i.ongoing else tr('resolved') }}</span></td>
+      <th scope="row"><a class="site-name" href="/app/incidents/{{ i.id }}">{{ i.site }}</a><span class="sub">{{ i.url }}</span></th>
+      <td><span class="pill {{ 'down' if i.ongoing else 'up' }}">{{ tr('ongoing') if i.ongoing else tr('resolved') }}</span>{% if i.acked %}<span class="sub">{{ tr('inc_acked_short') }}</span>{% endif %}</td>
       <td>{{ i.started }}</td>
       <td>{{ i.duration }}</td>
-      <td>{{ i.reason }}</td>
+      <td><span class="cause-chip {{ i.cause }}">{{ tr('cause_' ~ i.cause) }}</span><span class="sub">{{ i.reason }}</span></td>
+      <td class="ch-icons">{% for c in i.sent %}<span title="{{ tr('esc_ch_' ~ c) }}">{{ ic.icon({'telegram': 'send', 'email': 'mail', 'whatsapp': 'message'}[c], 16) }}</span>{% else %}<span class="small muted">{{ tr('inc_dash_only') }}</span>{% endfor %}</td>
+      <td><a href="/app/incidents/{{ i.id }}">{{ tr('inc_details') }}</a></td>
     </tr>
     {% endfor %}
     </tbody>

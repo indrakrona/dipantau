@@ -177,6 +177,40 @@ CREATE TABLE IF NOT EXISTS people (
     name TEXT NOT NULL,
     created REAL NOT NULL
 );
+-- promo codes the admin hands out, and which account used which (one use per account)
+CREATE TABLE IF NOT EXISTS promo_codes (
+    id INTEGER PRIMARY KEY,
+    code TEXT NOT NULL UNIQUE,
+    kind TEXT NOT NULL,                     -- percent | fixed (Rupiah off)
+    value INTEGER NOT NULL,
+    plans TEXT NOT NULL DEFAULT '',         -- comma list; empty = every paid plan
+    cycles TEXT NOT NULL DEFAULT '',        -- comma list; empty = monthly and yearly
+    starts REAL, ends REAL,
+    max_uses INTEGER NOT NULL DEFAULT 0,    -- accounts that may use it; 0 = unlimited
+    uses INTEGER NOT NULL DEFAULT 0,
+    duration INTEGER NOT NULL DEFAULT 1,    -- invoices it applies to per account; 0 = every invoice
+    active INTEGER NOT NULL DEFAULT 1,
+    note TEXT,
+    created REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS promo_redemptions (
+    promo_id INTEGER NOT NULL REFERENCES promo_codes(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    ts REAL NOT NULL,
+    PRIMARY KEY (promo_id, user_id)
+);
+-- what happened during an incident: detection, each alert per channel (with delivery counts), reminders, recovery
+CREATE TABLE IF NOT EXISTS incident_events (
+    id INTEGER PRIMARY KEY,
+    incident_id INTEGER NOT NULL REFERENCES incidents(id) ON DELETE CASCADE,
+    ts REAL NOT NULL,
+    kind TEXT NOT NULL,                     -- down | flap | alert | reminder | up | ack | note
+    channel TEXT,
+    detail TEXT,
+    ok INTEGER NOT NULL DEFAULT 0,
+    failed INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_incident_events ON incident_events(incident_id, ts);
 -- in-app (dashboard) notifications: every outage, recovery and SSL warning, read or unread
 CREATE TABLE IF NOT EXISTS notifications (
     id INTEGER PRIMARY KEY,
@@ -281,6 +315,12 @@ class Store:
         self._migrate_people()
         self._migrate_articles()
         self._migrate_escalation()
+        if not self._one("SELECT 1 FROM app_settings WHERE key='mig_basic_60'"):
+            # Basic moved from 5-minute to 1-minute checks: existing Basic sites follow.
+            self.db.execute("UPDATE sites SET interval=60 WHERE interval=300 AND user_id IN "
+                            "(SELECT user_id FROM subscriptions WHERE plan='basic')")
+            self.db.execute("INSERT INTO app_settings (key, value) VALUES ('mig_basic_60', '1')")
+            self.db.commit()
 
     def _migrate_subscriptions(self):
         """Columns for plan-at-sign-up, monthly/yearly cycles and Managed limits; old 'trial' rows become a
@@ -329,7 +369,12 @@ class Store:
         per-person channel routing."""
         for table, col, ddl in (("incidents", "sent", "TEXT NOT NULL DEFAULT ''"), ("incidents", "last_reminder", "REAL"),
                                 ("sites", "critical", "INTEGER NOT NULL DEFAULT 0"), ("users", "alert_prefs", "TEXT"),
-                                ("people", "channels_off", "TEXT NOT NULL DEFAULT ''")):
+                                ("people", "channels_off", "TEXT NOT NULL DEFAULT ''"),
+                                ("users", "kyc", "TEXT"), ("incidents", "acked_at", "REAL"),
+                                ("incidents", "acked_by", "TEXT"), ("incidents", "note", "TEXT"),
+                                ("subscriptions", "promo_code", "TEXT"), ("subscriptions", "promo_left", "INTEGER NOT NULL DEFAULT 0"),
+                                ("invoices", "promo_code", "TEXT"), ("invoices", "promo_amount", "INTEGER NOT NULL DEFAULT 0"),
+                                ("invoices", "promo_label", "TEXT")):
             if col not in {r["name"] for r in self.db.execute(f"PRAGMA table_info({table})")}:
                 self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
                 if table == "incidents" and col == "sent":
@@ -612,6 +657,38 @@ class Store:
     def reopen_incident(self, incident_id):
         self._run("UPDATE incidents SET ended=NULL WHERE id=?", (incident_id,))
 
+    def add_incident_event(self, incident_id, kind, ts=None, channel=None, detail=None, ok=0, failed=0):
+        self._run("INSERT INTO incident_events (incident_id, ts, kind, channel, detail, ok, failed) VALUES (?,?,?,?,?,?,?)",
+                  (incident_id, ts or time.time(), kind, channel, detail, ok, failed))
+
+    def incident_events(self, incident_id):
+        return self._all("SELECT * FROM incident_events WHERE incident_id=? ORDER BY ts, id", (incident_id,))
+
+    def incident_for(self, incident_id, user_id):
+        return self._one("SELECT i.*, s.name site_name, s.url site_url, s.interval site_interval, s.id site_id "
+                         "FROM incidents i JOIN sites s ON s.id=i.site_id WHERE i.id=? AND s.user_id=?", (incident_id, user_id))
+
+    def checks_between(self, site_id, start, end, limit=500):
+        return self._all("SELECT * FROM checks WHERE site_id=? AND ts>=? AND ts<=? ORDER BY ts LIMIT ?",
+                         (site_id, start, end, limit))
+
+    def avg_response(self, site_id, start, end):
+        r = self._one("SELECT AVG(response_ms) a, COUNT(*) n FROM checks WHERE site_id=? AND ok=1 AND ts>=? AND ts<?",
+                      (site_id, start, end))
+        return r["a"] if r and r["n"] else None
+
+    def downtime_since(self, site_id, since):
+        """Seconds of incident time on one site since `since` (ongoing incidents count up to now)."""
+        now = time.time()
+        rows = self._all("SELECT started, ended FROM incidents WHERE site_id=? AND (ended IS NULL OR ended>?)", (site_id, since))
+        return sum(max(0, (r["ended"] or now) - max(r["started"], since)) for r in rows)
+
+    def ack_incident(self, incident_id, who):
+        self._run("UPDATE incidents SET acked_at=?, acked_by=? WHERE id=? AND acked_at IS NULL", (time.time(), who, incident_id))
+
+    def set_incident_note(self, incident_id, note):
+        self._run("UPDATE incidents SET note=? WHERE id=?", (note or None, incident_id))
+
     def set_incident_sent(self, incident_id, channels):
         self._run("UPDATE incidents SET sent=? WHERE id=?", (",".join(sorted(channels)), incident_id))
 
@@ -620,6 +697,10 @@ class Store:
 
     def set_site_critical(self, site_id, user_id, critical):
         self._run("UPDATE sites SET critical=? WHERE id=? AND user_id=?", (int(bool(critical)), site_id, user_id))
+
+    def set_kyc(self, user_id, data):
+        import json
+        self._run("UPDATE users SET kyc=? WHERE id=?", (json.dumps(data, ensure_ascii=False) if data else None, user_id))
 
     def set_alert_prefs(self, user_id, prefs):
         import json
@@ -827,8 +908,10 @@ class Store:
         cols = ", ".join(f"{k}=?" for k in fields)
         self._run(f"UPDATE subscriptions SET {cols} WHERE user_id=?", (*fields.values(), user_id))
 
-    def create_invoice(self, user_id, plan, kind, amount, discount, due, months=1):
-        """New invoice with a unique code (1-999) not shared by any other unpaid invoice."""
+    def create_invoice(self, user_id, plan, kind, amount, discount, due, months=1, promo=None):
+        """New invoice with a unique code (1-999) not shared by any other unpaid invoice.
+        promo = (amount off, label, code) from a plan discount or promo code."""
+        promo_off, promo_label, promo_code = promo or (0, None, None)
         used = {r["unique_code"] for r in self._all("SELECT unique_code FROM invoices WHERE status IN ('open','review','rejected')")}
         free = [c for c in range(1, 1000) if c not in used] or list(range(1, 1000))
         code = secrets.choice(free)
@@ -836,12 +919,52 @@ class Store:
         month = time.strftime("%Y%m", time.localtime(now))
         seq = self._one("SELECT COUNT(*) AS n FROM invoices WHERE number LIKE ?", (f"DPT-{month}-%",))["n"] + 1
         number = f"DPT-{month}-{seq:04d}"
-        total = max(amount - discount, 0) + code
+        total = max(amount - discount - promo_off, 0) + code
         cur = self._run(
-            "INSERT INTO invoices (number, user_id, plan, kind, months, amount, discount, unique_code, total, status, created, due) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-            (number, user_id, plan, kind, months, amount, discount, code, total, "open", now, due))
+            "INSERT INTO invoices (number, user_id, plan, kind, months, amount, discount, unique_code, total, status, created, due, "
+            "promo_amount, promo_label, promo_code) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (number, user_id, plan, kind, months, amount, discount, code, total, "open", now, due,
+             promo_off, promo_label, promo_code))
         return cur.lastrowid
+
+    def reprice_invoice(self, invoice_id, promo):
+        """Apply a (new) promo to an unpaid invoice that has no receipt yet."""
+        inv = self._one("SELECT * FROM invoices WHERE id=? AND status IN ('open','rejected')", (invoice_id,))
+        if not inv:
+            return
+        off, label, code = promo
+        total = max(inv["amount"] - inv["discount"] - off, 0) + inv["unique_code"]
+        self._run("UPDATE invoices SET promo_amount=?, promo_label=?, promo_code=?, total=? WHERE id=?",
+                  (off, label, code, total, invoice_id))
+
+    # promo codes -------------------------------------------------------------
+    def promo_by_code(self, code):
+        return self._one("SELECT * FROM promo_codes WHERE code=?", ((code or "").strip().upper(),))
+
+    def promo(self, promo_id):
+        return self._one("SELECT * FROM promo_codes WHERE id=?", (promo_id,))
+
+    def promos(self):
+        return self._all("SELECT * FROM promo_codes ORDER BY active DESC, created DESC")
+
+    def create_promo(self, **f):
+        cols = ("code", "kind", "value", "plans", "cycles", "starts", "ends", "max_uses", "duration", "active", "note")
+        return self._run(f"INSERT INTO promo_codes ({', '.join(cols)}, created) VALUES ({', '.join('?' * len(cols))}, ?)",
+                         tuple(f[c] for c in cols) + (time.time(),)).lastrowid
+
+    def set_promo_active(self, promo_id, active):
+        self._run("UPDATE promo_codes SET active=? WHERE id=?", (int(active), promo_id))
+
+    def delete_promo(self, promo_id):
+        self._run("DELETE FROM promo_codes WHERE id=?", (promo_id,))
+
+    def has_redeemed(self, promo_id, user_id):
+        return bool(self._one("SELECT 1 FROM promo_redemptions WHERE promo_id=? AND user_id=?", (promo_id, user_id)))
+
+    def redeem_promo(self, promo_id, user_id):
+        self._run("INSERT OR IGNORE INTO promo_redemptions (promo_id, user_id, ts) VALUES (?,?,?)", (promo_id, user_id, time.time()))
+        self._run("UPDATE promo_codes SET uses=(SELECT COUNT(*) FROM promo_redemptions WHERE promo_id=?) WHERE id=?",
+                  (promo_id, promo_id))
 
     def invoice(self, invoice_id, user_id=None):
         if user_id is None:

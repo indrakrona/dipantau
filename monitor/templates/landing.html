@@ -80,8 +80,9 @@
         <div class="card plan{{ ' hi' if p[2] }}">
           <div class="plan-top"><h3>{{ p[0] }}</h3>{% if p[2] %}<span class="badge">{{ tr('popular') }}</span>{% endif %}</div>
           <p class="muted">{{ tr('p_' ~ p[1] ~ '_d') }}</p>
-          <div class="price-m"><p class="price">{{ pr.monthly }}<small> {{ tr('per_month') }}</small></p></div>
-          <div class="price-y"><p class="price">{{ pr.yearly }}<small> {{ tr('per_year') }}</small></p>
+          {% if pr.sale_pct %}<p class="sale-line"><span class="sale-tag">{{ pr.sale_label or tr('sale_off', n=pr.sale_pct) }}</span></p>{% endif %}
+          <div class="price-m"><p class="price">{% if pr.monthly_was %}<span class="price-was">{{ pr.monthly_was }}</span>{% endif %}{{ pr.monthly }}<small> {{ tr('per_month') }}</small></p></div>
+          <div class="price-y"><p class="price">{% if pr.yearly_was %}<span class="price-was">{{ pr.yearly_was }}</span>{% endif %}{{ pr.yearly }}<small> {{ tr('per_year') }}</small></p>
             <p class="small save-line">{{ tr('approx_month', v=pr.per_month_yearly) }} · <strong>{{ tr('save_pct', n=pr.save) }}</strong></p></div>
           <ul class="ticks">{% for item in tr('p_' ~ p[1] ~ '_i') %}<li>{{ tick }}{{ item }}</li>{% endfor %}</ul>
           {% if allow_signup %}

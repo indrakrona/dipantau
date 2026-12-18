@@ -1,0 +1,101 @@
+{% extends "app_base.html" %}
+{% import "_icons.html" as ic %}
+{% block title %}{{ tr('inc_h', site=inc.site) }} · {{ app_name }}{% endblock %}
+{% block main %}
+<nav class="crumbs small"><a href="/app/incidents">{{ ic.icon('arrow-right', 14, 'back') }}{{ tr('incidents') }}</a></nav>
+<div class="topbar">
+  <div class="title"><h1>{{ inc.site }}</h1><span class="small muted"><a href="{{ inc.url }}" target="_blank" rel="noopener noreferrer">{{ inc.url }}</a></span></div>
+  <span class="pill lg {{ 'down' if inc.ongoing else 'up' }}">{{ tr('ongoing') if inc.ongoing else tr('resolved') }}</span>
+</div>
+{% if msg %}<div class="alert ok" role="status">{{ msg }}</div>{% endif %}
+{% if inc.ongoing and not inc.acked_at %}
+<form method="post" action="/app/incidents/{{ inc.id }}/ack" class="ack-bar">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <span>{{ ic.icon('bell', 18) }}{{ tr('inc_ack_p') }}</span>
+  <button class="btn sm" type="submit">{{ tr('inc_ack') }}</button>
+</form>
+{% elif inc.acked_at %}
+<div class="alert info" role="status">{{ tr('inc_acked', who=inc.acked_by, time=inc.acked_at) }}</div>
+{% endif %}
+
+<div class="stats">
+  <div class="card stat"><span class="lbl">{{ ic.icon('alert-triangle', 16) }}{{ tr('started') }}</span><span class="v sm">{{ inc.started_full }}</span></div>
+  <div class="card stat"><span class="lbl">{{ ic.icon('check-circle', 16) }}{{ tr('inc_ended') }}</span><span class="v sm">{{ inc.ended_full or tr('ongoing') }}</span></div>
+  <div class="card stat"><span class="lbl">{{ ic.icon('clock', 16) }}{{ tr('duration') }}</span><span class="v{{ ' bad' if inc.ongoing }}">{{ inc.duration }}</span></div>
+  <div class="card stat"><span class="lbl">{{ ic.icon('x-circle', 16) }}{{ tr('inc_failed_checks') }}</span><span class="v">{{ inc.checks_failed }}<small class="muted"> / {{ inc.checks_total }}</small></span><span class="small muted">{{ tr('inc_every', n=inc.every) }}</span></div>
+</div>
+
+<div class="inc-grid">
+  <section class="card panel">
+    <div class="panel-head"><h2>{{ tr('inc_cause_h') }}</h2><span class="cause-chip {{ inc.cause }}">{{ tr('cause_' ~ inc.cause) }}</span></div>
+    <div class="panel-body">
+      <dl class="kv">
+        <div><dt>{{ tr('inc_first_err') }}</dt><dd><code>{{ inc.first_error }}</code></dd></div>
+        {% if inc.last_error != inc.first_error %}<div><dt>{{ tr('inc_last_err') }}</dt><dd><code>{{ inc.last_error }}</code></dd></div>{% endif %}
+        {% if inc.codes %}<div><dt>{{ tr('inc_codes') }}</dt><dd>{% for k, n in inc.codes %}<span class="badge soft">{{ k if k|length == 3 and k.isdigit() else tr('cause_' ~ k) }} × {{ n }}</span> {% endfor %}</dd></div>{% endif %}
+        <div><dt>{{ tr('inc_where') }}</dt><dd>{{ location }}</dd></div>
+      </dl>
+      <div class="advice">{{ ic.icon('info', 18) }}<p>{{ tr('advice_' ~ inc.cause) }}</p></div>
+    </div>
+  </section>
+  <section class="card panel">
+    <div class="panel-head"><h2>{{ tr('inc_impact_h') }}</h2></div>
+    <div class="panel-body">
+      <dl class="kv">
+        <div><dt>{{ tr('inc_month_down') }}</dt><dd>{{ inc.month_downtime }}</dd></div>
+        <div><dt>{{ tr('inc_uptime30') }}</dt><dd>{{ inc.uptime30 }}</dd></div>
+        <div><dt>{{ tr('inc_resp_before') }}</dt><dd>{{ (inc.before_ms ~ ' ms') if inc.before_ms else '–' }}</dd></div>
+        <div><dt>{{ tr('inc_resp_after') }}</dt><dd>{{ (inc.after_ms ~ ' ms') if inc.after_ms else ('–' if not inc.ongoing else tr('ongoing')) }}</dd></div>
+      </dl>
+    </div>
+  </section>
+</div>
+
+<section class="card panel">
+  <div class="panel-head"><h2>{{ tr('inc_alerts_h') }}</h2><a class="small" href="/app/contacts#alerts">{{ tr('esc_h') }}</a></div>
+  {% if channels %}
+  <div class="scroll"><table class="data">
+    <thead><tr><th>{{ tr('inc_channel') }}</th><th>{{ tr('inc_first_alert') }}</th><th>{{ tr('inc_messages') }}</th><th>{{ tr('inc_delivery') }}</th></tr></thead>
+    <tbody>{% for ch, c in channels.items() %}<tr>
+      <th scope="row">{{ tr('esc_ch_' ~ ch) }}</th>
+      <td>{{ c.first or '–' }}{% if c.after %}<span class="sub block">{{ tr('inc_after_down', d=c.after) }}</span>{% endif %}</td>
+      <td>{{ c.sent }}</td>
+      <td>{% if c.ok %}<span class="pill up">{{ tr('inc_delivered', n=c.ok) }}</span>{% endif %}{% if c.failed %} <span class="pill down">{{ tr('inc_failed', n=c.failed) }}</span>{% endif %}{% if not c.ok and not c.failed %}<span class="small muted">{{ tr('inc_no_contact') }}</span>{% endif %}</td>
+    </tr>{% endfor %}</tbody></table></div>
+  {% else %}<p class="panel-body small muted">{{ tr('inc_no_alerts') }}</p>{% endif %}
+</section>
+
+<section class="card panel">
+  <div class="panel-head"><h2>{{ tr('inc_timeline_h') }}</h2></div>
+  <ol class="timeline">
+    {% for e in events %}
+    <li class="tl {{ e.kind }}">
+      <span class="tl-dot"></span>
+      <div class="tl-body">
+        <span class="tl-time">{{ e.time }} <span class="muted">· +{{ e.after }}</span></span>
+        <span class="tl-text">
+        {% if e.kind == 'down' %}<strong>{{ tr('tl_down') }}</strong> <code>{{ e.detail }}</code>
+        {% elif e.kind == 'flap' %}<strong>{{ tr('tl_flap') }}</strong> <code>{{ e.detail }}</code>
+        {% elif e.kind == 'check' %}{{ tr('tl_check') }} <code>{{ e.detail }}</code>{% if e.ms %} <span class="muted">{{ e.ms }} ms</span>{% endif %}
+        {% elif e.kind == 'alert' %}{{ tr('tl_alert_up' if e.detail == 'up' else 'tl_alert', ch=tr('esc_ch_' ~ e.channel)) }}{% if e.ok or e.failed %} <span class="muted">({{ tr('inc_delivered', n=e.ok) }}{% if e.failed %}, {{ tr('inc_failed', n=e.failed) }}{% endif %})</span>{% else %} <span class="muted">({{ tr('inc_no_contact') }})</span>{% endif %}
+        {% elif e.kind == 'reminder' %}{{ tr('tl_reminder', ch=tr('esc_ch_' ~ e.channel)) }}
+        {% elif e.kind == 'ack' %}{{ tr('tl_ack', who=e.detail) }}
+        {% elif e.kind == 'note' %}{{ tr('tl_note', who=e.detail) }}
+        {% elif e.kind == 'up' %}<strong>{{ tr('tl_up') }}</strong>
+        {% endif %}</span>
+      </div>
+    </li>
+    {% else %}<li class="small muted">{{ tr('tl_empty') }}</li>{% endfor %}
+  </ol>
+</section>
+
+<section class="card panel" id="note">
+  <div class="panel-head"><div><h2>{{ tr('inc_note_h') }}</h2><p class="small muted">{{ tr('inc_note_p') }}</p></div></div>
+  <form method="post" action="/app/incidents/{{ inc.id }}/note" class="panel-body stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label for="note" class="sr-only">{{ tr('inc_note_h') }}</label>
+    <textarea id="note" name="note" rows="4" maxlength="4000" placeholder="{{ tr('inc_note_ph') }}">{{ inc.note }}</textarea>
+    <div><button class="btn" type="submit">{{ tr('save') }}</button></div>
+  </form>
+</section>
+{% endblock %}

@@ -34,6 +34,7 @@
       <tbody>
         <tr><td>{% if inv.months in (1, 12) %}{{ tr('plan_period', plan=inv.plan_name, cycle=inv.cycle_label) }}{% else %}{{ tr('plan_month', plan=inv.plan_name, months=inv.months) }}{% endif %}<div class="small muted">{{ inv.kind_label }}{% if inv.period_start %} · {{ inv.period_fmt }}{% endif %}</div></td><td class="r">{{ inv.amount_fmt }}</td></tr>
         {% if inv.discount %}<tr><td>{{ tr('credit') }}</td><td class="r">− {{ inv.discount_fmt }}</td></tr>{% endif %}
+        {% if inv.promo_amount %}<tr class="promo-row"><td>{{ tr('promo_line', label=inv.promo_label or inv.promo_code or '') }}</td><td class="r">− {{ inv.promo_fmt }}</td></tr>{% endif %}
         <tr><td>{{ tr('unique_code') }}<div class="small muted">{{ tr('unique_code_why') }}</div></td><td class="r">{{ inv.unique_code }}</td></tr>
       </tbody>
       <tfoot><tr><th scope="row">{{ tr('col_total') }}</th><td class="r"><strong class="inv-total">{{ inv.total_fmt }}</strong></td></tr></tfoot>
@@ -44,6 +45,7 @@
   <aside class="inv-pay no-print">
     <section class="card pay-card">
       <h2>{{ tr('how_to_pay') }}</h2>
+      <div class="alert info verify-note" role="note">{{ ic.icon('clock', 18) }}<span>{{ tr('bill_verify_note') }}</span></div>
       <ol class="pay-steps">
         <li><span>{{ tr('pay_amount') }}</span>
           <div class="amount-box"><span class="amount">{{ inv.total_fmt }}</span>

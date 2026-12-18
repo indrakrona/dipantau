@@ -1,0 +1,84 @@
+{% extends "app_base.html" %}
+{% import "_icons.html" as ic %}
+{% block title %}{{ tr('adm_nav_pricing') }} · {{ app_name }}{% endblock %}
+{% block main %}
+<div class="topbar">
+  <div class="title"><h1>{{ tr('adm_nav_pricing') }}</h1><span class="small muted">{{ tr('pricing_p') }}</span></div>
+</div>
+{% if msg %}<div class="alert {{ 'ok' if msg_ok else 'info' }}" role="status">{{ msg }}</div>{% endif %}
+{% if notice %}<div class="alert err" role="alert">{{ notice }}</div>{% endif %}
+
+<div class="settings-grid">
+  <section class="card panel" id="prices">
+    <div class="panel-head"><div><h2>{{ tr('pricing_list_h') }}</h2><p class="small muted">{{ tr('set_yearly_note') }}</p></div></div>
+    <form method="post" action="/app/admin/settings/billing" class="panel-body stack">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="pricing">
+      <div class="form-grid tight two">
+        <div class="field"><label for="price_basic">{{ tr('set_price_basic') }}</label><input id="price_basic" name="price_basic" type="text" inputmode="numeric" value="{{ s.price_basic }}" required></div>
+        <div class="field"><label for="price_business">{{ tr('set_price_business') }}</label><input id="price_business" name="price_business" type="text" inputmode="numeric" value="{{ s.price_business }}" required></div>
+        <div class="field"><label for="price_basic_yearly">{{ tr('set_price_basic_yearly') }}</label><input id="price_basic_yearly" name="price_basic_yearly" type="text" inputmode="numeric" value="{{ s.price_basic_yearly }}" required></div>
+        <div class="field"><label for="price_business_yearly">{{ tr('set_price_business_yearly') }}</label><input id="price_business_yearly" name="price_business_yearly" type="text" inputmode="numeric" value="{{ s.price_business_yearly }}" required></div>
+      </div>
+      <p class="small muted">{{ tr('set_price_note') }}</p>
+      <div><button class="btn" type="submit">{{ tr('save') }}</button></div>
+    </form>
+  </section>
+
+  <section class="card panel" id="sale">
+    <div class="panel-head"><div><h2>{{ tr('sale_h') }}</h2><p class="small muted">{{ tr('sale_p') }}</p></div></div>
+    <form method="post" action="/app/admin/pricing/sale" class="panel-body stack">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      {% for r in sales %}
+      <fieldset class="kyc-group">
+        <legend>{{ r.name }} {% if r.live %}<span class="pill up">{{ tr('promo_st_live') }}</span>{% endif %}</legend>
+        <div class="form-grid tight three">
+          <div class="field"><label for="pct_{{ r.plan }}">{{ tr('sale_pct') }}</label><input id="pct_{{ r.plan }}" name="pct_{{ r.plan }}" type="text" inputmode="numeric" value="{{ r.pct }}"></div>
+          <div class="field"><label for="ends_{{ r.plan }}">{{ tr('sale_ends') }}</label><input id="ends_{{ r.plan }}" name="ends_{{ r.plan }}" type="date" value="{{ r.ends }}"></div>
+          <div class="field"><label for="label_{{ r.plan }}">{{ tr('sale_label') }}</label><input id="label_{{ r.plan }}" name="label_{{ r.plan }}" type="text" maxlength="60" value="{{ r.label }}" placeholder="{{ tr('sale_label_ph') }}"></div>
+        </div>
+        <p class="small muted">{% for p in r.prices %}{{ tr('cyc_' ~ p.cycle) }}: {% if r.live %}<s>{{ p.full }}</s> → <strong>{{ p.after }}</strong>{% else %}{{ p.full }}{% endif %}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+      </fieldset>
+      {% endfor %}
+      <p class="small muted">{{ tr('sale_note') }}</p>
+      <div><button class="btn" type="submit">{{ tr('save') }}</button></div>
+    </form>
+  </section>
+</div>
+
+<section class="card panel" id="promos">
+  <div class="panel-head"><div><h2>{{ tr('promo_h') }}</h2><p class="small muted">{{ tr('promo_p') }}</p></div></div>
+  {% if promos %}
+  <div class="scroll"><table class="data">
+    <thead><tr><th>{{ tr('promo_code') }}</th><th>{{ tr('promo_value') }}</th><th>{{ tr('promo_applies') }}</th><th>{{ tr('promo_period') }}</th><th>{{ tr('promo_uses') }}</th><th>{{ tr('col_status') }}</th><th></th></tr></thead>
+    <tbody>{% for p in promos %}<tr>
+      <th scope="row"><code class="promo-code">{{ p.code }}</code>{% if p.note %}<span class="sub">{{ p.note }}</span>{% endif %}<span class="sub"><a href="{{ p.link }}">{{ tr('promo_link') }}</a></span></th>
+      <td>{{ p.value_fmt }}<span class="sub">{{ tr('promo_dur_n', n=p.duration) if p.duration else tr('promo_dur_all') }}</span></td>
+      <td>{{ p.plans_fmt }}<span class="sub">{{ p.cycles_fmt }}</span></td>
+      <td>{{ p.period }}</td>
+      <td>{{ p.uses }}{% if p.max_uses %} / {{ p.max_uses }}{% endif %}</td>
+      <td><span class="pill {{ 'up' if p.state == 'live' else ('paused' if p.state in ('off', 'scheduled') else 'down') }}">{{ tr('promo_st_' ~ p.state) }}</span></td>
+      <td class="row-actions">
+        <form method="post" action="/app/admin/pricing/{{ 'pause' if p.active else 'resume' }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ p.id }}"><button class="btn ghost sm" type="submit">{{ tr('promo_pause' if p.active else 'promo_resume') }}</button></form>
+        {% if not p.uses %}<form method="post" action="/app/admin/pricing/delete"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ p.id }}"><button class="btn ghost sm danger" type="submit">{{ tr('delete') }}</button></form>{% endif %}
+      </td>
+    </tr>{% endfor %}</tbody></table></div>
+  {% else %}<p class="panel-body small muted">{{ tr('promo_none') }}</p>{% endif %}
+  <form method="post" action="/app/admin/pricing/promo" class="panel-body stack promo-form">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <h3>{{ tr('promo_new') }}</h3>
+    <div class="form-grid tight three">
+      <div class="field"><label for="code">{{ tr('promo_code') }}</label><input id="code" name="code" type="text" maxlength="32" value="{{ form.code or '' }}" placeholder="LAUNCH20" required autocapitalize="characters"></div>
+      <div class="field"><label for="kind">{{ tr('promo_kind') }}</label><select id="kind" name="kind"><option value="percent" {% if form.kind != 'fixed' %}selected{% endif %}>{{ tr('promo_kind_percent') }}</option><option value="fixed" {% if form.kind == 'fixed' %}selected{% endif %}>{{ tr('promo_kind_fixed') }}</option></select></div>
+      <div class="field"><label for="value">{{ tr('promo_value') }}</label><input id="value" name="value" type="text" inputmode="numeric" value="{{ form.value or '' }}" placeholder="20" required></div>
+      <div class="field"><label for="starts">{{ tr('promo_starts') }}</label><input id="starts" name="starts" type="date" value="{{ form.starts or '' }}"></div>
+      <div class="field"><label for="ends">{{ tr('promo_ends') }}</label><input id="ends" name="ends" type="date" value="{{ form.ends or '' }}"></div>
+      <div class="field"><label for="max_uses">{{ tr('promo_max') }}</label><input id="max_uses" name="max_uses" type="text" inputmode="numeric" value="{{ form.max_uses or '' }}" placeholder="0"><span class="hint">{{ tr('promo_max_hint') }}</span></div>
+      <div class="field"><label for="duration">{{ tr('promo_duration') }}</label><input id="duration" name="duration" type="text" inputmode="numeric" value="{{ form.duration or '1' }}"><span class="hint">{{ tr('promo_duration_hint') }}</span></div>
+      <div class="field"><span class="label">{{ tr('promo_plans') }}</span><div class="check-row">{% for p in plans %}<label class="check inline"><input type="checkbox" name="plans" value="{{ p }}"><span>{{ plan_names[p] }}</span></label>{% endfor %}</div><span class="hint">{{ tr('promo_plans_hint') }}</span></div>
+      <div class="field"><span class="label">{{ tr('promo_cycles') }}</span><div class="check-row">{% for x in cycles %}<label class="check inline"><input type="checkbox" name="cycles" value="{{ x }}"><span>{{ tr('cyc_' ~ x) }}</span></label>{% endfor %}</div><span class="hint">{{ tr('promo_plans_hint') }}</span></div>
+    </div>
+    <div class="field"><label for="pnote">{{ tr('promo_note') }}</label><input id="pnote" name="note" type="text" maxlength="200" value="{{ form.note or '' }}" placeholder="{{ tr('promo_note_ph') }}"></div>
+    <div><button class="btn" type="submit">{{ ic.icon('plus', 16) }}{{ tr('promo_create') }}</button></div>
+  </form>
+</section>
+{% endblock %}

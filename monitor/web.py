@@ -19,6 +19,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from . import admin as admin_mod
 from . import content_admin, mcp, public
 from . import escalation as esc
+from . import pricing as pr
 from . import geo, legal, site
 from . import billing as bl
 from . import settings as cfg
@@ -197,7 +198,8 @@ def build_app(store, engine, notifier, billing=None):
 
     def redirect(location, **query):
         if query:
-            location += ("&" if "?" in location else "?") + urlencode(query)
+            location, _, frag = location.partition("#")
+            location += ("&" if "?" in location else "?") + urlencode(query) + (f"#{frag}" if frag else "")
         raise web.HTTPSeeOther(location)
 
     async def form(request):
@@ -290,7 +292,8 @@ def build_app(store, engine, notifier, billing=None):
         if request.get("user"):
             redirect("/app")
         values = {"plan": request.query.get("plan") if request.query.get("plan") in bl.PAID else "business",
-                  "cycle": request.query.get("cycle") if request.query.get("cycle") in bl.CYCLES else "monthly"}
+                  "cycle": request.query.get("cycle") if request.query.get("cycle") in bl.CYCLES else "monthly",
+                  "promo": re.sub(r"[^A-Za-z0-9_-]", "", request.query.get("promo", ""))[:32].upper()}
         return render(request, "auth.html", mode="signup", values=values, next="",
                       meta=site.meta(store, "/signup", lang_of(request), page="signup"))
 
@@ -304,8 +307,16 @@ def build_app(store, engine, notifier, billing=None):
         password, company = data.get("password", ""), data.get("company", "")
         plan = data.get("plan") if data.get("plan") in bl.PAID else "business"
         cycle = data.get("cycle") if data.get("cycle") in bl.CYCLES else "monthly"
+        promo_code = data.get("promo", "").strip().upper()[:32]
+        promo = None
         error = None
-        if not name:
+        if promo_code:
+            promo, perr = pr.check(store, promo_code, plan, cycle)
+            if perr:
+                error = t(lang, perr)
+        if error:
+            pass
+        elif not name:
             error = t(lang, "err_name")
         elif not EMAIL_RE.match(email) or len(email) > 200:
             error = t(lang, "err_email")
@@ -315,9 +326,12 @@ def build_app(store, engine, notifier, billing=None):
             error = t(lang, "err_exists")
         if error:
             return render(request, "auth.html", 400, mode="signup", error=error,
-                          values={"email": email, "name": name, "company": company, "plan": plan, "cycle": cycle}, next="")
+                          values={"email": email, "name": name, "company": company, "plan": plan, "cycle": cycle,
+                                  "promo": promo_code}, next="")
         user_id = store.create_user(email, name[:100], company[:100], password, lang,
                                     is_admin=email in cfg.ADMIN_EMAILS, plan=plan, cycle=cycle)
+        if promo:
+            pr.attach(store, user_id, promo)
         raise start_session(user_id, "/app")
 
     async def logout(request):
@@ -398,12 +412,34 @@ def build_app(store, engine, notifier, billing=None):
             error=error, values=values or {}, open_add=bool(error) or not rows,
         )
 
+    def cause_of(reason):
+        """Short cause category for an outage reason, for labels and advice."""
+        r = (reason or "").lower()
+        if r.startswith("timeout"):
+            return "timeout"
+        if "ssl" in r or "certificate" in r:
+            return "ssl"
+        if "name or service" in r or "nodename" in r or "getaddrinfo" in r or "dns" in r or "no address" in r:
+            return "dns"
+        if r.startswith("connection failed"):
+            return "connect"
+        if r.startswith("keyword"):
+            return "keyword"
+        m = re.match(r"http (\d{3})", r)
+        if m:
+            return "http5xx" if m.group(1).startswith("5") else "http4xx"
+        if "redirect" in r:
+            return "redirect"
+        return "other"
+
     def incident_view(i, lang):
         end = i["ended"] or time.time()
         return {
-            "site": i["site_name"], "url": i["site_url"], "reason": i["reason"],
+            "id": i["id"], "site": i["site_name"], "url": i["site_url"], "reason": i["reason"],
             "started": fmt_time(i["started"]), "ongoing": i["ended"] is None,
-            "duration": fmt_duration(end - i["started"], lang),
+            "duration": fmt_duration(end - i["started"], lang), "seconds": end - i["started"],
+            "cause": cause_of(i["reason"]), "sent": [c for c in ("telegram", "email", "whatsapp") if c in (i["sent"] or "")],
+            "acked": bool(i["acked_at"]), "has_note": bool(i["note"]),
         }
 
     async def add_site(request):
@@ -457,8 +493,91 @@ def build_app(store, engine, notifier, billing=None):
 
     async def incidents_page(request):
         user = request["user"]
-        items = [incident_view(i, user["lang"]) for i in store.incidents_for(user["id"], 200)]
-        return render(request, "incidents.html", page="incidents", incidents=items)
+        lang = user["lang"]
+        items = [incident_view(i, lang) for i in store.incidents_for(user["id"], 500)]
+        show = request.query.get("show") if request.query.get("show") in ("ongoing", "resolved") else "all"
+        month_ago = time.time() - 30 * 86400
+        recent = [i for i, raw in zip(items, store.incidents_for(user["id"], 500)) if raw["started"] >= month_ago]
+        done = [i["seconds"] for i in recent if not i["ongoing"]]
+        stats = {"count": len(recent), "ongoing": sum(1 for i in items if i["ongoing"]),
+                 "downtime": fmt_duration(sum(i["seconds"] for i in recent), lang) if recent else "0",
+                 "mttr": fmt_duration(sum(done) / len(done), lang) if done else "–",
+                 "longest": fmt_duration(max(i["seconds"] for i in recent), lang) if recent else "–"}
+        if show == "ongoing":
+            items = [i for i in items if i["ongoing"]]
+        elif show == "resolved":
+            items = [i for i in items if not i["ongoing"]]
+        return render(request, "incidents.html", page="incidents", incidents=items[:200], stats=stats, show=show)
+
+    async def incident_page(request):
+        user = request["user"]
+        lang = user["lang"]
+        inc = store.incident_for(int(request.match_info["id"]), user["id"])
+        if not inc:
+            raise web.HTTPNotFound()
+        now = time.time()
+        end = inc["ended"] or now
+        checks = store.checks_between(inc["site_id"], inc["started"] - 1, end + 1, 1000)
+        failed = [c for c in checks if not c["ok"]]
+        codes = {}
+        for c in failed:
+            k = str(c["status_code"]) if c["status_code"] else cause_of(c["error"])
+            codes[k] = codes.get(k, 0) + 1
+        before = store.avg_response(inc["site_id"], inc["started"] - 3600, inc["started"])
+        after = store.avg_response(inc["site_id"], inc["ended"], inc["ended"] + 3600) if inc["ended"] else None
+        month_start = dt.datetime.fromtimestamp(now, cfg.TZ).replace(day=1, hour=0, minute=0, second=0, microsecond=0).timestamp()
+        up30, _ = store.uptime(inc["site_id"], now - 30 * 86400)
+        events = []
+        for e in store.incident_events(inc["id"]):
+            events.append({"ts": e["ts"], "time": fmt_time(e["ts"]), "kind": e["kind"], "channel": e["channel"],
+                           "detail": e["detail"], "ok": e["ok"], "failed": e["failed"],
+                           "after": fmt_duration(e["ts"] - inc["started"], lang)})
+        # failed checks between alerts give the rhythm of the outage; keep the timeline readable
+        for c in failed[:60]:
+            events.append({"ts": c["ts"], "time": fmt_time(c["ts"]), "kind": "check", "detail": c["error"],
+                           "code": c["status_code"], "ms": round(c["response_ms"]) if c["response_ms"] else None,
+                           "after": fmt_duration(c["ts"] - inc["started"], lang)})
+        events.sort(key=lambda e: (e["ts"], 0 if e["kind"] in ("down", "flap") else 1))
+        channels = {}
+        for e in events:
+            if e["kind"] in ("alert", "reminder") and e["channel"]:
+                ch = channels.setdefault(e["channel"], {"first": None, "after": None, "sent": 0, "ok": 0, "failed": 0})
+                if e["kind"] == "alert" and e["detail"] == "down" and ch["first"] is None:
+                    ch["first"], ch["after"] = e["time"], e["after"]
+                ch["sent"] += 1
+                ch["ok"] += e["ok"]
+                ch["failed"] += e["failed"]
+        v = incident_view(dict(inc), lang)
+        v.update(
+            started_full=fmt_time(inc["started"]), ended_full=fmt_time(inc["ended"]) if inc["ended"] else None,
+            interval=inc["site_interval"] // 60, every=every_text(inc["site_interval"], lang), checks_total=len(checks), checks_failed=len(failed),
+            first_error=failed[0]["error"] if failed else inc["reason"], last_error=failed[-1]["error"] if failed else inc["reason"],
+            codes=sorted(codes.items(), key=lambda x: -x[1]),
+            before_ms=round(before) if before else None, after_ms=round(after) if after else None,
+            month_downtime=fmt_duration(store.downtime_since(inc["site_id"], month_start), lang),
+            uptime30=f"{up30:.2f}%" if up30 is not None else "–",
+            acked_at=fmt_time(inc["acked_at"]) if inc["acked_at"] else None, acked_by=inc["acked_by"], note=inc["note"] or "",
+        )
+        return render(request, "incident.html", page="incident", inc=v, events=events, channels=channels,
+                      location=t(lang, "inc_location"))
+
+    async def incident_action(request):
+        user = request["user"]
+        data = await form(request)
+        check_csrf(request, data)
+        inc = store.incident_for(int(request.match_info["id"]), user["id"])
+        if not inc:
+            raise web.HTTPNotFound()
+        if request.match_info["action"] == "ack":
+            if inc["ended"] is None and not inc["acked_at"]:
+                store.ack_incident(inc["id"], user["name"] or user["email"])
+                store.add_incident_event(inc["id"], "ack", detail=user["name"] or user["email"])
+        else:
+            note = (data.get("note") or "").strip()[:4000]
+            store.set_incident_note(inc["id"], note)
+            if note and not inc["note"]:
+                store.add_incident_event(inc["id"], "note", detail=user["name"] or user["email"])
+        redirect(f"/app/incidents/{inc['id']}", msg="saved", ok="1")
 
     # contacts --------------------------------------------------------------
     async def contacts_page(request, error=None, values=None, status=200, edit_id=None):
@@ -475,6 +594,7 @@ def build_app(store, engine, notifier, billing=None):
             wa_on=notifier.enabled("whatsapp"), wa_number=cfg.WHATSAPP_NUMBER,
             tg_help=t(user["lang"], "tg_help", bot=bot), wa_plan_ok=lim["whatsapp"],
             contact_max=lim["contacts"], can_add=len(people) < lim["contacts"], routing_ok=lim["routing"],
+            ladder=ladder_view(user),
             plan_name=bl.PLAN_NAMES.get(store.subscription(user["id"])["plan"], ""),
             notice=request.query.get("notice"),
         )
@@ -574,9 +694,45 @@ def build_app(store, engine, notifier, billing=None):
                 "reminder": lad["reminder"] // 60, "reminder_choices": [x // 60 for x in esc.REMINDER_CHOICES],
                 "plan": bl.PLAN_NAMES.get(store.subscription(user["id"])["plan"], "")}
 
-    async def settings_page(request, error=None, status=200):
-        return render(request, "settings.html", status, page="settings", error=error,
-                      ladder=ladder_view(request["user"]))
+    KYC_FIELDS = {"phone": 30, "job_title": 80, "legal_name": 120, "npwp": 25, "industry": 40, "company_size": 20,
+                  "website": 200, "address": 300, "city": 80, "province": 80, "postal_code": 10}
+    KYC_INDUSTRIES = ("agency", "ecommerce", "media", "education", "finance", "health", "government", "ngo",
+                      "manufacturing", "technology", "hospitality", "other")
+
+    def kyc_of(user):
+        try:
+            data = json.loads(user["kyc"] or "{}") if user["kyc"] else {}
+        except (ValueError, KeyError, IndexError):
+            data = {}
+        return {k: str(data.get(k) or "") for k in KYC_FIELDS}
+
+    async def settings_page(request, error=None, status=200, kyc_values=None):
+        kyc = kyc_values or kyc_of(request["user"])
+        pct = round(100 * sum(1 for v in kyc.values() if v) / len(KYC_FIELDS))
+        return render(request, "settings.html", status, page="settings", error=error, kyc=kyc, kyc_pct=pct,
+                      kyc_industries=KYC_INDUSTRIES)
+
+    async def kyc_save(request):
+        user = request["user"]
+        data = await form(request)
+        check_csrf(request, data)
+        lang = user["lang"]
+        vals = {k: (data.get(k) or "").strip()[:n] for k, n in KYC_FIELDS.items()}
+        if vals["industry"] and vals["industry"] not in KYC_INDUSTRIES:
+            vals["industry"] = ""
+        if vals["company_size"] not in ("", "1-10", "11-50", "51-200", "201-1000", "1000+"):
+            vals["company_size"] = ""
+        digits = re.sub(r"\D", "", vals["npwp"])
+        if vals["npwp"] and len(digits) not in (15, 16):
+            return await settings_page(request, t(lang, "kyc_err_npwp"), 400, vals)
+        if vals["phone"] and not re.fullmatch(r"[+0-9 ()\-]{8,30}", vals["phone"]):
+            return await settings_page(request, t(lang, "kyc_err_phone"), 400, vals)
+        if vals["website"] and not re.match(r"https?://[^\s/]+\.[^\s]+", vals["website"]):
+            return await settings_page(request, t(lang, "kyc_err_web"), 400, vals)
+        if vals["postal_code"] and not re.fullmatch(r"\d{5}", vals["postal_code"]):
+            return await settings_page(request, t(lang, "kyc_err_postal"), 400, vals)
+        store.set_kyc(user["id"], {k: v for k, v in vals.items() if v})
+        redirect("/app/settings#company", msg="saved", ok="1")
 
     async def alerts_save(request):
         user = request["user"]
@@ -587,19 +743,19 @@ def build_app(store, engine, notifier, billing=None):
             raise web.HTTPForbidden()
         if data.get("reset") == "1":
             store.set_alert_prefs(user["id"], None)
-            redirect("/app/settings", msg="saved", ok="1")
+            redirect("/app/contacts#alerts", msg="saved", ok="1")
         prefs = {}
         for ch in esc.CHANNELS:
             raw = re.sub(r"\D", "", data.get(ch, ""))
             if raw == "" or int(raw) > 60:
-                return await settings_page(request, t(user["lang"], "esc_err_minutes"), 400)
+                return await contacts_page(request, error=t(user["lang"], "esc_err_minutes"), status=400)
             prefs[ch] = int(raw) * 60
         rem = re.sub(r"\D", "", data.get("reminder", "0")) or "0"
         if int(rem) * 60 not in esc.REMINDER_CHOICES:
             rem = "0"
         prefs["reminder"] = int(rem) * 60
         store.set_alert_prefs(user["id"], prefs)
-        redirect("/app/settings#alerts", msg="saved", ok="1")
+        redirect("/app/contacts#alerts", msg="saved", ok="1")
 
     async def notifications_page(request):
         user = request["user"]
@@ -652,20 +808,38 @@ def build_app(store, engine, notifier, billing=None):
             "save": bl.yearly_saving_pct(plan) if plan in bl.PAID else 0,
             "limits": t(lang, "limits_line2", sites=lim["sites"], contacts=lim["contacts"],
                         every=every_text(lim["interval"], lang)),
+            **sale_view(plan, cycle, lang),
         }
+
+    def sale_view(plan, cycle, lang):
+        """Sale price fields for a plan card: was (list price), price (after sale), sale label and end date."""
+        if plan not in bl.PAID:
+            return {}
+        full, after, s = pr.sale_price(store, plan, cycle)
+        if not s:
+            return {"was": None}
+        return {"was": bl.rupiah(full), "price": bl.rupiah(after), "per_month_yearly": bl.rupiah(after // 12) if cycle == "yearly" else None,
+                "sale_label": s["label"] or t(lang, "sale_off", n=s["pct"]),
+                "sale_ends": t(lang, "sale_until", date=fmt_date(s["ends"], lang)) if s["ends"] else ""}
 
     def pricing_table():
         """Prices for the public pages (landing, sign-up)."""
-        return {p: {"monthly": bl.rupiah(bl.PLANS[p]["monthly"]), "yearly": bl.rupiah(bl.PLANS[p]["yearly"]),
-                    "per_month_yearly": bl.rupiah(bl.PLANS[p]["yearly"] // 12), "save": bl.yearly_saving_pct(p),
-                    "sites": bl.PLANS[p]["sites"], "contacts": bl.PLANS[p]["contacts"],
-                    "every": bl.PLANS[p]["interval"] // 60}
-                for p in bl.PAID}
+        out = {}
+        for p in bl.PAID:
+            fm, m, s = pr.sale_price(store, p, "monthly")
+            fy, y, _ = pr.sale_price(store, p, "yearly")
+            out[p] = {"monthly": bl.rupiah(m), "yearly": bl.rupiah(y), "per_month_yearly": bl.rupiah(y // 12),
+                      "save": bl.yearly_saving_pct(p), "sites": bl.PLANS[p]["sites"], "contacts": bl.PLANS[p]["contacts"],
+                      "every": max(bl.PLANS[p]["interval"] // 60, 1),
+                      "monthly_was": bl.rupiah(fm) if s else None, "yearly_was": bl.rupiah(fy) if s else None,
+                      "sale_pct": s["pct"] if s else 0, "sale_label": (s["label"] if s else "")}
+        return out
 
     def invoice_view(inv, lang):
         return {
             **dict(inv), "total_fmt": bl.rupiah(inv["total"]), "amount_fmt": bl.rupiah(inv["amount"]),
             "discount_fmt": bl.rupiah(inv["discount"]), "plan_name": bl.PLAN_NAMES.get(inv["plan"], inv["plan"]),
+            "promo_fmt": bl.rupiah(inv["promo_amount"]) if inv["promo_amount"] else "",
             "status_label": t(lang, "inv_" + inv["status"]), "kind_label": t(lang, "kind_" + inv["kind"]),
             "cycle_label": t(lang, "cyc_yearly" if inv["months"] >= 12 else "cyc_monthly"),
             "created_fmt": fmt_date(inv["created"], lang), "due_fmt": fmt_date(inv["due"], lang),
@@ -685,19 +859,20 @@ def build_app(store, engine, notifier, billing=None):
         link = f"/app/billing/invoices/{inv['id']}" if inv else "/app/billing"
         action = t(lang, "bn_pay") if inv else t(lang, "bn_choose")
         if st == "paused":
-            return {"tone": "err", "text": t(lang, "bn_paused"), "link": link, "action": action}
+            return {"tone": "err", "title": t(lang, "bn_t_paused"), "text": t(lang, "bn_paused"), "link": link, "action": action}
         if inv and inv["status"] == "review":
             return {"tone": "info", "text": t(lang, "bn_review", number=inv["number"]), "link": link, "action": t(lang, "view")}
         if st == "past_due":
-            return {"tone": "warn", "link": link, "action": action, "text": t(
+            return {"tone": "err", "title": t(lang, "bn_t_overdue"), "link": link, "action": action, "text": t(
                 lang, "bn_past_due", date=fmt_date(sub["period_end"], lang), number=inv["number"] if inv else "",
                 pause=fmt_date(sub["period_end"] + bl.GRACE_DAYS * bl.DAY, lang))}
+        if inv and inv["status"] in ("open", "rejected"):
+            return {"tone": "err", "title": t(lang, "bn_t_rejected" if inv["status"] == "rejected" else "bn_t_unpaid"),
+                    "link": link, "action": action, "text": t(
+                lang, "bn_invoice", number=inv["number"], total=bl.rupiah(inv["total"]), date=fmt_date(inv["due"], lang))}
         if st == "trialing" and bl.days_left(sub, now) <= 7 and not inv:
             return {"tone": "info", "link": link, "action": action, "text": t(
                 lang, "bn_trial", n=bl.days_left(sub, now), date=fmt_date(sub["period_end"], lang))}
-        if inv and inv["status"] in ("open", "rejected"):
-            return {"tone": "info", "link": link, "action": action, "text": t(
-                lang, "bn_invoice", number=inv["number"], total=bl.rupiah(inv["total"]), date=fmt_date(inv["due"], lang))}
         return None
 
     def bank_accounts():
@@ -769,6 +944,8 @@ def build_app(store, engine, notifier, billing=None):
     async def billing_page(request, error=None, status=200):
         user = request["user"]
         lang = user["lang"]
+        if not error and request.query.get("err", "").startswith("promo_err_"):
+            error = t(lang, request.query["err"])
         sub = store.subscription(user["id"])
         now = time.time()
         st = bl.state(sub, now)
@@ -817,8 +994,41 @@ def build_app(store, engine, notifier, billing=None):
             cycle_name=t(lang, "cyc_" + cur_cycle), cycle=cycle,
             status_line=line, limits=plan_view(sub["plan"], lang, sub)["limits"],
             next_plan=nxt, options=options, invoices=[invoice_view(i, lang) for i in store.invoices_for(user["id"])],
-            unpaid=store.unpaid_invoice(user["id"]),
+            unpaid=store.unpaid_invoice(user["id"]), promo=promo_state(sub, lang),
         )
+
+    def promo_state(sub, lang):
+        if not sub["promo_code"] or sub["promo_left"] == 0:
+            return None
+        p = store.promo_by_code(sub["promo_code"])
+        if not p:
+            return None
+        return {"code": p["code"], "label": pr.promo_label(p, lang),
+                "left": t(lang, "promo_left_all") if sub["promo_left"] < 0 else t(lang, "promo_left_n", n=sub["promo_left"])}
+
+    async def billing_promo(request):
+        user = request["user"]
+        data = await form(request)
+        check_csrf(request, data)
+        lang = user["lang"]
+        sub = store.subscription(user["id"])
+        if sub["plan"] == "managed":
+            raise web.HTTPNotFound()
+        code = data.get("promo", "").strip().upper()[:32]
+        promo, err = pr.check(store, code, user_id=user["id"])
+        if err:
+            redirect("/app/billing#promo", err=err)
+        pr.attach(store, user["id"], promo)
+        inv = store.unpaid_invoice(user["id"])
+        if inv and inv["status"] in ("open", "rejected") and inv["kind"] in ("new", "renewal", "upgrade"):
+            sub = store.subscription(user["id"])
+            off = pr.best(store, sub, inv["plan"], "yearly" if inv["months"] >= 12 else "monthly", inv["amount"] - inv["discount"], lang)
+            if off[2] == promo["code"] and off[0] > inv["promo_amount"]:
+                store.reprice_invoice(inv["id"], off)
+                if sub["promo_left"] > 0:
+                    store.update_subscription(user["id"], promo_left=sub["promo_left"] - 1)
+                redirect(f"/app/billing/invoices/{inv['id']}", msg="promo_applied_inv", ok="1")
+        redirect("/app/billing#promo", msg="promo_applied", ok="1")
 
     async def billing_choose(request):
         user = request["user"]
@@ -844,8 +1054,9 @@ def build_app(store, engine, notifier, billing=None):
             store.set_invoice(old["id"], status="void")
         if sub["on_trial"] and (plan != sub["plan"] or cycle != bl.cycle_of(sub)):
             store.update_subscription(user["id"], plan=plan, cycle=cycle)  # trial continues on the new choice
+        promo = pr.for_new_invoice(store, user["id"], plan, cycle, amount, user["lang"])
         inv_id = store.create_invoice(user["id"], plan, kind, amount, discount, time.time() + 3 * bl.DAY,
-                                      months=bl.CYCLES[cycle])
+                                      months=bl.CYCLES[cycle], promo=promo)
         redirect(f"/app/billing/invoices/{inv_id}", msg="msg_invoice_made", ok="1")
 
     async def invoice_page(request, error=None, status=200):
@@ -1095,6 +1306,10 @@ def build_app(store, engine, notifier, billing=None):
         web.get("/app/settings", settings_page),
         web.post("/app/settings/{which:profile|password}", settings_post),
         web.post("/app/settings/alerts", alerts_save),
+        web.post("/app/settings/kyc", kyc_save),
+        web.post("/app/billing/promo", billing_promo),
+        web.get(r"/app/incidents/{id:\d+}", incident_page),
+        web.post(r"/app/incidents/{id:\d+}/{action:ack|note}", incident_action),
         web.get("/app/notifications", notifications_page),
         web.get("/app/api/status", api_status),
         web.get("/app/billing", billing_page),
@@ -1128,4 +1343,5 @@ def build_app(store, engine, notifier, billing=None):
 
 
 _MSG_KEYS = {"site_added", "saved", "pw_changed", "msg_invoice_made", "msg_switch_set", "msg_cancelled",
-             "msg_proof_sent", "adm_approved", "adm_rejected", "adm_saved", "adm_deleted", "adm_deleted_article", "media_uploaded", "media_deleted"}
+             "msg_proof_sent", "adm_approved", "adm_rejected", "adm_saved", "adm_deleted", "adm_deleted_article", "media_uploaded", "media_deleted",
+             "promo_created", "promo_applied", "promo_applied_inv", "kyc_saved", "inc_note_saved", "inc_ack_done"}

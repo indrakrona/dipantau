@@ -29,11 +29,13 @@
         <label class="plan-opt"><input type="radio" name="plan" value="{{ p }}" {% if values.plan == p %}checked{% endif %}>
           <span class="plan-opt-body">
             <span class="plan-opt-top"><strong>{{ 'Basic' if p == 'basic' else 'Business' }}</strong>
-              <span class="plan-opt-price"><span class="m">{{ pr.monthly }}<small>{{ tr('per_month') }}</small></span><span class="y">{{ pr.yearly }}<small>{{ tr('per_year') }}</small></span></span></span>
+              <span class="plan-opt-price"><span class="m">{% if pr.monthly_was %}<span class="price-was">{{ pr.monthly_was }}</span>{% endif %}{{ pr.monthly }}<small>{{ tr('per_month') }}</small></span><span class="y">{% if pr.yearly_was %}<span class="price-was">{{ pr.yearly_was }}</span>{% endif %}{{ pr.yearly }}<small>{{ tr('per_year') }}</small></span></span></span>
             <span class="small muted">{{ tr('limits_line2', sites=pr.sites, contacts=pr.contacts, every=(tr('every_1') if pr.every == 1 else tr('every_n', n=pr.every))) }}</span>
           </span></label>
         {% endfor %}
         <p class="small muted">{{ tr('signup_trial_note', n=trial_days) }}</p>
+        <div class="field"><label for="promo">{{ tr('promo_signup') }}</label>
+          <input id="promo" name="promo" type="text" maxlength="32" autocapitalize="characters" value="{{ values.promo or '' }}"></div>
       </fieldset>
       {% endif %}
       <div class="field"><label for="email">{{ tr('email') }}</label>

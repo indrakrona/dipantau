@@ -213,16 +213,19 @@ class Notifier:
             await asyncio.to_thread(self.email, contact["target"], alert.subject, alert.text)
 
     async def send_all(self, contacts, alert):
-        jobs = [self.send_one(c, alert) for c in contacts if self.enabled(c["channel"])]
-        if not jobs:
+        """Send to every contact on an enabled channel. Returns [(channel, ok)] for each attempt."""
+        live = [c for c in contacts if self.enabled(c["channel"])]
+        if not live:
             log.warning("No deliverable contact, alert only logged:\n%s", alert.text)
-            return
-        for c, r in zip([c for c in contacts if self.enabled(c["channel"])],
-                        await asyncio.gather(*jobs, return_exceptions=True)):
+            return []
+        out = []
+        for c, r in zip(live, await asyncio.gather(*[self.send_one(c, alert) for c in live], return_exceptions=True)):
             if isinstance(r, Exception):
                 log.error("Alert delivery to %s %s failed: %s", c["channel"], c["target"], r)
                 if self.store:
                     self.store.set_contact_status(c["id"], "failed", str(r)[:300])
+            out.append((c["channel"], not isinstance(r, Exception)))
+        return out
 
     async def telegram(self, chat_id, text):
         url = f"https://api.telegram.org/bot{cfg.TELEGRAM_BOT_TOKEN}/sendMessage"
@@ -350,6 +353,14 @@ class Engine:
             self.store.schedule(site_id, time.time() + esc.defaults(self.store)["recheck"])
         return res
 
+    def _log_sends(self, incident_id, kind, channels, results, ts, detail):
+        """One timeline entry per channel: how many contacts got it and how many deliveries failed."""
+        results = results or []
+        for ch in sorted(channels):
+            ok = sum(1 for c, good in results if c == ch and good)
+            bad = sum(1 for c, good in results if c == ch and not good)
+            self.store.add_incident_event(incident_id, kind, ts, channel=ch, detail=detail, ok=ok, failed=bad)
+
     def _note(self, site, kind, key, lang, ts, **kw):
         """Dashboard notification: every outage shows up here first, whatever the escalation step."""
         self.store.add_notification(site["user_id"], site["id"], kind,
@@ -366,22 +377,26 @@ class Engine:
                 if prev and prev["ended"] and res.ts - prev["ended"] <= flap:
                     # Down again within minutes of recovering: same incident, so the ladder does not restart.
                     self.store.reopen_incident(prev["id"])
+                    self.store.add_incident_event(prev["id"], "flap", res.ts, detail=res.error)
                     log.warning("DOWN again %s (flapping, incident %s reopened)", site["name"], prev["id"])
                     self._note(site, "down", "nt_flap", lang, res.ts, reason=res.error)
                 else:
                     self.store.start_incident(site["id"], res.ts, res.error)
+                    self.store.add_incident_event(self.store.open_incident(site["id"])["id"], "down", res.ts, detail=res.error)
                     log.warning("DOWN %s (%s): %s", site["name"], site["url"], res.error)
                     self._note(site, "down", "nt_down", lang, res.ts, reason=res.error)
                 incident = self.store.open_incident(site["id"])
             await self.escalate(site, incident, res.ts, user)
         elif incident is not None:
             self.store.end_incident(incident["id"], res.ts)
+            self.store.add_incident_event(incident["id"], "up", res.ts)
             duration = res.ts - incident["started"]
             log.info("UP %s", site["name"])
             self._note(site, "up", "nt_up", lang, res.ts, duration=fmt_duration(duration, lang))
             sent = esc.sent_of(incident)
             if sent:  # recovery goes only to the channels that heard about the outage
-                await self.alert(site, "alert_up", "[UP]", ts=res.ts, duration_seconds=duration, channels=sent)
+                results = await self.alert(site, "alert_up", "[UP]", ts=res.ts, duration_seconds=duration, channels=sent)
+                self._log_sends(incident["id"], "alert", sent, results, res.ts, "up")
 
     async def escalate(self, site, incident, now, user=None):
         """Alert the channels whose step the outage has reached; on plans with reminders, repeat on Telegram and
@@ -395,16 +410,19 @@ class Engine:
         if new:
             self.store.set_incident_sent(incident["id"], sent | set(new))
             log.info("Escalate %s after %ds: %s", site["name"], int(elapsed), ",".join(new))
-            await self.alert(site, "alert_down", "[DOWN]", ts=incident["started"], reason=incident["reason"], channels=set(new))
+            results = await self.alert(site, "alert_down", "[DOWN]", ts=incident["started"], reason=incident["reason"],
+                                       channels=set(new))
+            self._log_sends(incident["id"], "alert", new, results, now, "down")
             return
-        if lad["reminder"] and sent - {"whatsapp"}:
+        if lad["reminder"] and sent - {"whatsapp"} and not incident["acked_at"]:
             last = incident["last_reminder"] or incident["started"]
             if now - last >= lad["reminder"]:
                 self.store.set_incident_reminded(incident["id"], now)
                 lang = user["lang"] if user else cfg.DEFAULT_LANG
                 self._note(site, "still_down", "nt_still", lang, now, duration=fmt_duration(elapsed, lang))
-                await self.alert(site, "alert_still_down", "[STILL DOWN]", ts=incident["started"],
-                                 duration_seconds=elapsed, reason=incident["reason"], channels=sent - {"whatsapp"})
+                results = await self.alert(site, "alert_still_down", "[STILL DOWN]", ts=incident["started"],
+                                           duration_seconds=elapsed, reason=incident["reason"], channels=sent - {"whatsapp"})
+                self._log_sends(incident["id"], "reminder", sent - {"whatsapp"}, results, now, "still_down")
         # The AI phone call step (lad["call"]) is not live yet: nothing to send.
 
     async def alert(self, site, key, tag, ts=None, duration_seconds=None, expires=None, channels=None, **kw):
@@ -427,8 +445,8 @@ class Engine:
         if lim.get("routing"):  # Managed: a person may opt out of some channels
             contacts = [c for c in contacts if c["channel"] not in (c["channels_off"] or "").split(",")]
         if not contacts:
-            return
-        await self.notifier.send_all(contacts, alert)
+            return []
+        return await self.notifier.send_all(contacts, alert)
 
     async def ssl_loop(self, every=6 * 3600):
         await asyncio.sleep(20)
