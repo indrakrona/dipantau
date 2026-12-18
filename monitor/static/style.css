@@ -1451,3 +1451,16 @@ th.sortable.sorted .sort-ic { color: var(--pulse-strong); opacity: 1; }
 .payout-actions { display: flex; flex-direction: column; gap: 6px; min-width: 260px; }
 .inline-form { display: flex; gap: 6px; margin: 0; }
 .inline-form input { flex: 1; min-width: 0; padding: 6px 10px; font-size: 13px; }
+
+/* Referral partner registration */
+.rj-points { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 8px; }
+.rj-points li { display: flex; gap: 8px; align-items: center; color: #E6ECF4; } .rj-points svg { color: var(--pulse); flex: none; }
+.rj-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-5); margin-top: var(--space-5); align-items: start; }
+@media (max-width: 1100px) { .rj-grid { grid-template-columns: 1fr; } }
+.terms-box { max-height: 360px; overflow-y: auto; padding: var(--space-4) var(--space-5); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-sunken); margin-bottom: var(--space-4); }
+.terms-box.prose { font-size: 14px; line-height: 22px; }
+.terms-box.prose h2 { font-size: 16px; line-height: 22px; margin-top: 1.4em; }
+.terms-box:focus-visible { outline: var(--border-focus) solid var(--focus); }
+.rj-agree { margin-bottom: var(--space-4); gap: 10px; }
+.reaccept { border: 2px solid var(--warn); }
+.rj-grid .form-grid { align-items: start; } .rj-agree .check input, .reaccept .check input { flex: none; }

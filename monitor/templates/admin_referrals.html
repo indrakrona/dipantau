@@ -37,6 +37,25 @@
   {% else %}<p class="panel-body small muted">{{ tr('adm_payout_none') }}</p>{% endif %}
 </section>
 
+<section class="card panel" id="partners">
+  <div class="panel-head"><div><h2>{{ tr('adm_partners_h') }}</h2><p class="small muted">{{ tr('adm_partners_p', v=terms_v) }} <a href="/app/admin/legal#referral">{{ tr('referral_title') }}</a></p></div></div>
+  {% if partners %}
+  <div class="scroll"><table class="data">
+    <thead><tr><th>{{ tr('ref_col_who') }}</th><th>{{ tr('rj_phone') }}</th><th>{{ tr('rj_channels') }}</th><th>{{ tr('adm_partners_terms') }}</th><th class="r">{{ tr('ref_invited') }}</th><th class="r">{{ tr('adm_share_earned') }}</th><th>{{ tr('col_status') }}</th><th></th></tr></thead>
+    <tbody>{% for p in partners %}<tr>
+      <td><strong>{{ p.full_name }}</strong>{% if p.kind == 'company' %}<span class="sub">{{ p.company }}</span>{% endif %}<span class="sub">{{ p.email }} · <span class="mono">{{ p.ref_code }}</span></span>{% if p.npwp %}<span class="sub">NPWP {{ p.npwp }}</span>{% endif %}</td>
+      <td>{{ p.phone }}{% if p.city %}<span class="sub">{{ p.city }}</span>{% endif %}</td>
+      <td class="small">{% for ch in (p.channels or '').split(',') if ch %}{{ tr('rj_ch_' ~ ch) }}{% if not loop.last %}, {% endif %}{% endfor %}{% if p.website %}<span class="sub"><a href="{{ p.website }}" target="_blank" rel="noopener nofollow">{{ p.website|truncate(32) }}</a></span>{% endif %}</td>
+      <td>v{{ p.terms_version }}{% if p.outdated %} <span class="pill warn">{{ tr('adm_partners_outdated') }}</span>{% endif %}<span class="sub">{{ p.joined_fmt }}</span></td>
+      <td class="r">{{ p.invited }}</td><td class="r">{{ p.earned_fmt }}</td>
+      <td><span class="pill {{ 'up' if p.status == 'active' else 'down' }}">{{ tr('rj_st_' ~ p.status) }}</span></td>
+      <td><form method="post" action="/app/admin/referrals/partner/{{ 'suspend' if p.status == 'active' else 'activate' }}" class="inline-form">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="user_id" value="{{ p.user_id }}">
+        <button class="btn ghost sm{{ ' danger' if p.status == 'active' }}" type="submit">{{ tr('adm_partners_suspend' if p.status == 'active' else 'adm_partners_activate') }}</button></form></td>
+    </tr>{% endfor %}</tbody></table></div>
+  {% else %}<p class="panel-body small muted">{{ tr('adm_partners_none') }}</p>{% endif %}
+</section>
+
 <div class="split">
   <section class="card panel grow">
     <div class="panel-head"><h2>{{ tr('adm_ref_top') }}</h2></div>

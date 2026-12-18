@@ -181,6 +181,8 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
             notif_badge=store.unread_notifications(user["id"]) if user and request.path.startswith("/app") else 0,
             profile=site.profile(store), wa_digits=site.wa_digits,
             uc_menu=usecases.menu(lang) if not request.path.startswith("/app") else None,
+            ref_partner=rf.is_active_partner(store, user["id"]) if user and request.path.startswith("/app") else False,
+            ref_open=rf.conf(store)["enabled"] if user and request.path.startswith("/app") else False,
         )
         lg = legal.get(store)
         ctx.update(
@@ -402,20 +404,102 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
         return web.Response(text=html, content_type="text/html")
 
     # referral page --------------------------------------------------------------
+    PARTNER_CHANNELS = ("clients", "social", "community", "website", "ads", "other")
+
+    def referral_join_page(request, error=None, values=None, status=200):
+        user = request["user"]
+        lang = user["lang"]
+        c = rf.conf(store)
+        kyc = kyc_of(user)
+        vals = values or {"full_name": user["name"] or "", "phone": kyc.get("phone", ""), "city": kyc.get("city", ""),
+                          "company": kyc.get("legal_name") or user["company"] or "", "npwp": kyc.get("npwp", ""),
+                          "website": kyc.get("website", ""), "kind": "company" if kyc.get("legal_name") else "individual"}
+        terms_html, _ = site.render_markdown(legal.render(store, "referral", lang, site.profile(store)))
+        return render(request, "referral_join.html", status, page="referral", c=c, error=error, values=vals,
+                      pct=f"{c['share_pct']:g}%", min_payout=bl.rupiah(c["min_payout"]), hold=c["hold_days"],
+                      example=bl.rupiah(round(bl.PLANS["business"]["monthly"] * c["share_pct"] / 100)),
+                      example_year=bl.rupiah(round(bl.PLANS["business"]["monthly"] * 12 * c["share_pct"] / 100)),
+                      terms_html=terms_html, channels=PARTNER_CHANNELS)
+
+    async def referral_join(request):
+        user = request["user"]
+        lang = user["lang"]
+        data = await form(request)
+        check_csrf(request, data)
+        if not rf.conf(store)["enabled"]:
+            redirect("/app/referral")
+        raw = await request.post()
+        vals = {k: (data.get(k) or "").strip() for k in ("full_name", "phone", "city", "company", "npwp", "website", "kind")}
+        vals["kind"] = "company" if vals["kind"] == "company" else "individual"
+        chans = [x for x in raw.getall("channels", []) if x in PARTNER_CHANNELS]
+        vals["channels"] = chans
+        err = None
+        npwp = re.sub(r"\D", "", vals["npwp"])
+        if len(vals["full_name"]) < 3:
+            err = "rj_err_name"
+        elif not re.fullmatch(r"[+0-9 ()\-]{8,30}", vals["phone"]):
+            err = "kyc_err_phone"
+        elif vals["kind"] == "company" and len(vals["company"]) < 3:
+            err = "rj_err_company"
+        elif npwp and len(npwp) not in (15, 16):
+            err = "kyc_err_npwp"
+        elif vals["website"] and not re.match(r"https?://\S+$", vals["website"]):
+            err = "kyc_err_web"
+        elif not (data.get("agree_terms") and data.get("agree_data") and data.get("agree_tax")):
+            err = "rj_err_agree"
+        if err:
+            return referral_join_page(request, t(lang, err), vals, 400)
+        store.join_partner(user["id"], rf.terms_version(store), legal.ip_hash(request.remote or ""),
+                           kind=vals["kind"], full_name=vals["full_name"][:120], phone=vals["phone"][:30],
+                           city=vals["city"][:80] or None, company=(vals["company"][:150] or None) if vals["kind"] == "company" else None,
+                           npwp=npwp or None, channels=",".join(chans) or None, website=vals["website"][:200] or None)
+        store.log_admin(user["id"], "referral_join", user["id"], f"terms v{rf.terms_version(store)}")
+        for adm in store.admins():
+            store.add_notification(adm["id"], None, "referral", t(adm["lang"], "rj_nt_admin", who=vals["full_name"]))
+        redirect("/app/referral", msg="rj_welcome", ok="1")
+
+    async def referral_accept(request):
+        user = request["user"]
+        data = await form(request)
+        check_csrf(request, data)
+        if not store.partner(user["id"]):
+            redirect("/app/referral")
+        if not data.get("agree_terms"):
+            redirect("/app/referral#terms", err="rj_err_agree")
+        store.accept_terms(user["id"], rf.terms_version(store), legal.ip_hash(request.remote or ""))
+        store.log_admin(user["id"], "referral_terms", user["id"], f"terms v{rf.terms_version(store)}")
+        redirect("/app/referral", msg="saved", ok="1")
+
+    def need_partner(user, for_payout=False):
+        ps = rf.partner_state(store, user["id"])
+        if not ps or not ps["active"]:
+            redirect("/app/referral")
+        if for_payout and ps["needs_accept"]:
+            redirect("/app/referral#terms", err="rj_err_reaccept")
+        return ps
+
     async def referral_page(request):
         user = request["user"]
         lang = user["lang"]
+        ps = rf.partner_state(store, user["id"])
+        if not ps:
+            return referral_join_page(request)
         v = rf.view(store, user, lang)
         err = request.query.get("err")
+        terms_html = None
+        if ps["needs_accept"]:
+            terms_html, _ = site.render_markdown(legal.render(store, "referral", lang, site.profile(store)))
         return render(request, "referral.html", page="referral", ref=v, fmt_date=lambda ts: fmt_date(ts, lang),
+                      partner=ps, terms_html=terms_html,
                       error=t(lang, err) if err in ("ref_err_bank", "ref_err_holder", "ref_err_account", "ref_err_min",
-                                                    "ref_err_details") else None)
+                                                    "ref_err_details", "rj_err_agree", "rj_err_reaccept") else None)
 
     async def referral_details(request):
         """Save the bank account that payouts go to."""
         user = request["user"]
         data = await form(request)
         check_csrf(request, data)
+        need_partner(user)
         bank = (data.get("bank") or "").strip()[:60]
         holder = re.sub(r"\s+", " ", (data.get("holder") or "").strip())[:100]
         account = re.sub(r"[\s\-.]", "", data.get("account") or "")[:30]
@@ -434,6 +518,7 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
         user = request["user"]
         data = await form(request)
         check_csrf(request, data)
+        need_partner(user, for_payout=True)
         c = rf.conf(store)
         details = rf.payout_details(store.user(user["id"]))
         if not all(details.values()):
@@ -1570,6 +1655,8 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
         web.get("/email/unsubscribe", unsubscribe), web.post("/email/unsubscribe", unsubscribe),
         web.get("/app/referral", referral_page),
         web.post("/app/referral/details", referral_details),
+        web.post("/app/referral/join", referral_join),
+        web.post("/app/referral/accept", referral_accept),
         web.post("/app/referral/payout", referral_payout),
         web.static("/static", HERE / "static"),
     ])
@@ -1591,5 +1678,5 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
 
 _MSG_KEYS = {"site_added", "saved", "pw_changed", "msg_invoice_made", "msg_switch_set", "msg_cancelled",
              "msg_proof_sent", "adm_approved", "adm_rejected", "adm_saved", "adm_deleted", "adm_deleted_article", "media_uploaded", "media_deleted",
-             "promo_created", "promo_applied", "ref_payout_requested", "promo_applied_inv", "kyc_saved", "inc_note_saved", "inc_ack_done",
+             "promo_created", "promo_applied", "ref_payout_requested", "rj_welcome", "promo_applied_inv", "kyc_saved", "inc_note_saved", "inc_ack_done",
              "msg_trial_started", "lc_test_sent", "lc_test_failed"}

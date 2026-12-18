@@ -195,14 +195,13 @@ def routes(c):
                             headers={"Cache-Control": "public, max-age=2592000, immutable"})
 
     async def legal_page(request):
-        which = "privacy" if request.path == "/privasi" else "cookies"
+        which = {"/privasi": "privacy", "/cookie": "cookies", "/syarat-referral": "referral"}[request.path]
         lang = c.lang_of(request)
         prof = site.profile(store)
         md = legal.render(store, which, lang, prof)
         body_html, toc = site.render_markdown(md)
-        title = t(lang, "privacy_title" if which == "privacy" else "cookies_title")
-        m = site.meta(store, request.path, lang, title=f"{title} | {cfg.APP_NAME}",
-                      desc=t(lang, "privacy_desc" if which == "privacy" else "cookies_desc"))
+        title = t(lang, which + "_title")
+        m = site.meta(store, request.path, lang, title=f"{title} | {cfg.APP_NAME}", desc=t(lang, which + "_desc"))
         upd = legal.get(store)[which].get("updated") or time.time()
         iso = time.strftime("%Y-%m-%dT%H:%M:%S+07:00", time.gmtime(upd + 7 * 3600))
         return c.render(request, "legal.html", page="legal", which=which, title=title, body_html=body_html, toc=toc,
@@ -256,7 +255,8 @@ def routes(c):
         web.get("/insight", insight_list),
         web.get(r"/insight/{slug:[a-z0-9\-]+}", insight_article),
         web.get("/kontak", contact_page), web.post("/kontak", contact_post),
-        web.get("/privasi", legal_page), web.get("/cookie", legal_page), web.post("/consent", consent),
+        web.get("/privasi", legal_page), web.get("/cookie", legal_page), web.get("/syarat-referral", legal_page),
+        web.get("/referral-terms", lambda r: _moved("/syarat-referral?lang=en")), web.post("/consent", consent),
         web.get("/privacy", lambda r: _moved("/privasi?lang=en")), web.get("/kebijakan-privasi", lambda r: _moved("/privasi")),
         web.get("/cookies", lambda r: _moved("/cookie?lang=en")), web.get("/kebijakan-cookie", lambda r: _moved("/cookie")),
         web.get("/contact", contact_redirect),

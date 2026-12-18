@@ -329,7 +329,8 @@ def sitemap_xml(store, base):
              + both("/kontak", now, "0.6", "monthly") + both("/signup", now, "0.7", "monthly")
              + both("/mcp-server", now, "0.7", "monthly") + both("/use-cases", now, "0.8", "monthly")
              + sum((both(f"/use-cases/{s}", now, "0.8", "monthly") for s in usecases.ORDER), [])
-             + both("/privasi", now, "0.3", "yearly") + both("/cookie", now, "0.3", "yearly"))
+             + both("/privasi", now, "0.3", "yearly") + both("/cookie", now, "0.3", "yearly")
+             + both("/syarat-referral", now, "0.3", "yearly"))
     for a in arts:
         mod, langs = a["updated"] or a["created"], article_langs(a)
         if len(langs) == 2:

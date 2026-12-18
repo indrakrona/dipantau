@@ -14,7 +14,7 @@
       <a href="/app/incidents" {% if page in ('incidents', 'incident') %}aria-current="page"{% endif %}>{{ ic.icon('alert-triangle') }}{{ tr('incidents') }}</a>
       <a href="/app/contacts" {% if page == 'contacts' %}aria-current="page"{% endif %}>{{ ic.icon('users') }}{{ tr('alert_contacts') }}</a>
       <a href="/app/billing" {% if page == 'billing' %}aria-current="page"{% endif %}>{{ ic.icon('calendar') }}{{ tr('billing') }}{% if bill and bill.tone == 'err' %}<span class="nav-badge red" aria-label="{{ tr('bn_unpaid_short') }}">!</span>{% endif %}</a>
-      <a href="/app/referral" {% if page == 'referral' %}aria-current="page"{% endif %}>{{ ic.icon('gift') }}{{ tr('ref_nav') }}<span class="nav-badge soft">{{ tr('ref_nav_badge') }}</span></a>
+      {% if ref_partner %}<a href="/app/referral" {% if page == 'referral' %}aria-current="page"{% endif %}>{{ ic.icon('gift') }}{{ tr('ref_nav') }}</a>{% endif %}
     </nav>
     {% if user.is_admin %}
     <nav aria-label="{{ tr('admin') }}" class="admin-nav">
@@ -47,6 +47,7 @@
         <div class="who-pop" role="menu">
           <a role="menuitem" href="/app/settings" {% if page == 'settings' %}aria-current="page"{% endif %}>{{ ic.icon('settings', 18) }}{{ tr('settings') }}</a>
           <a role="menuitem" href="/app/mcp" {% if page == 'mcp' %}aria-current="page"{% endif %}>{{ ic.icon('link', 18) }}{{ tr('mcp_nav') }}</a>
+          {% if not ref_partner and ref_open %}<a role="menuitem" href="/app/referral" {% if page == 'referral' %}aria-current="page"{% endif %}>{{ ic.icon('gift', 18) }}{{ tr('rj_menu') }}</a>{% endif %}
           <a role="menuitem" href="/app/notifications" {% if page == 'notifications' %}aria-current="page"{% endif %}>{{ ic.icon('bell', 18) }}{{ tr('nt_nav') }}{% if notif_badge %}<span class="nav-badge">{{ notif_badge }}</span>{% endif %}</a>
           <form method="post" action="/logout">
             <input type="hidden" name="csrf" value="{{ csrf }}">

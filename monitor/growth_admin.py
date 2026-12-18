@@ -39,6 +39,10 @@ def routes(c):
                         requests=[pview(p) for p in store.payouts("requested")],
                         history=[pview(p) for p in store.payouts() if p["status"] != "requested"][:50],
                         top=store.top_referrers(), recent=recent, rupiah=bl.rupiah,
+                        partners=[{**dict(p), "joined_fmt": c.fmt_date(p["joined"], lang),
+                                   "earned_fmt": bl.rupiah(p["earned"]),
+                                   "outdated": p["terms_version"] < rf.terms_version(store)} for p in store.partners()],
+                        terms_v=rf.terms_version(store),
                         notice=request.query.get("notice"))
 
     async def referrals_save(request):
@@ -57,6 +61,21 @@ def routes(c):
         rf.save_conf(store, new)
         store.log_admin(admin["id"], "referral_settings", None, ", ".join(f"{k}={v}" for k, v in new.items()))
         c.redirect("/app/admin/referrals", msg="adm_saved", ok="1")
+
+    async def partner_status(request):
+        admin = need_admin(request)
+        data = await c.form(request)
+        c.check_csrf(request, data)
+        uid = int(data.get("user_id", "0") or 0)
+        if not store.partner(uid):
+            raise web.HTTPNotFound()
+        status = "suspended" if request.match_info["action"] == "suspend" else "active"
+        store.set_partner_status(uid, status, (data.get("note") or "").strip()[:300] or None)
+        u = store.user(uid)
+        if u:
+            store.add_notification(uid, None, "referral", t(u["lang"], "rj_nt_" + status))
+        store.log_admin(admin["id"], "partner_" + status, uid, data.get("note") or "")
+        c.redirect("/app/admin/referrals#partners", msg="adm_saved", ok="1")
 
     async def payout_decide(request):
         admin = need_admin(request)
@@ -132,6 +151,7 @@ def routes(c):
         web.get("/app/admin/referrals", referrals),
         web.post("/app/admin/referrals", referrals_save),
         web.post("/app/admin/referrals/payout/{action:paid|reject}", payout_decide),
+        web.post("/app/admin/referrals/partner/{action:suspend|activate}", partner_status),
         web.get("/app/admin/emails", emails),
         web.post("/app/admin/emails/{action:toggle|test}", emails_save),
         web.get(r"/app/admin/emails/{key:[a-z_]+}/preview", email_preview),

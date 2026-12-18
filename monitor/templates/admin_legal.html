@@ -4,18 +4,19 @@
 {% block main %}
 <div class="topbar"><div class="title"><h1>{{ tr('adm_nav_legal') }}</h1><span class="small muted">{{ tr('lg_p') }}</span></div>
   <div class="row"><a class="btn ghost" href="/privasi" target="_blank" rel="noopener">{{ ic.icon('external', 16) }}{{ tr('privacy_title') }}</a>
-  <a class="btn ghost" href="/cookie" target="_blank" rel="noopener">{{ ic.icon('external', 16) }}{{ tr('cookies_title') }}</a></div></div>
+  <a class="btn ghost" href="/cookie" target="_blank" rel="noopener">{{ ic.icon('external', 16) }}{{ tr('cookies_title') }}</a>
+  <a class="btn ghost" href="/syarat-referral" target="_blank" rel="noopener">{{ ic.icon('external', 16) }}{{ tr('referral_title') }}</a></div></div>
 {% if msg %}<div class="alert {{ 'ok' if msg_ok else 'info' }}" role="status">{{ msg }}</div>{% endif %}
 {% if notice %}<div class="alert err" role="alert">{{ notice }}</div>{% endif %}
 <div class="alert info">{{ tr('lg_review_note') }}</div>
 
-{% for k in ['privacy', 'cookies'] %}
+{% for k in ['privacy', 'cookies', 'referral'] %}
 <section class="card panel" id="{{ k }}">
   <div class="panel-head"><h2>{{ tr(k ~ '_title') }}</h2>
     <span class="small muted">{% if updated[k] %}{{ tr('lg_updated', date=updated[k]) }}{% else %}{{ tr('lg_template') }}{% endif %}</span></div>
   <form method="post" action="/app/admin/legal/{{ k }}" class="panel-body stack">
     <input type="hidden" name="csrf" value="{{ csrf }}">
-    <p class="small muted">{{ tr('lg_placeholders') }} <code>{company}</code> <code>{address}</code> <code>{email}</code> <code>{updated}</code> <code>{keep_days}</code>{% if k == 'cookies' %} <code>{cookie_table}</code>{% else %} <code>{tracking_line}</code>{% endif %}</p>
+    <p class="small muted">{{ tr('lg_placeholders') }} <code>{company}</code> <code>{address}</code> <code>{email}</code> <code>{updated}</code> <code>{keep_days}</code>{% if k == 'cookies' %} <code>{cookie_table}</code>{% elif k == 'referral' %} <code>{pct}</code> <code>{hold}</code> <code>{min}</code> <code>{months_line}</code>{% else %} <code>{tracking_line}</code>{% endif %}</p>
     {% for L, label in [('id', 'Bahasa Indonesia'), ('en', 'English')] %}
     <details class="lg-lang" {% if L == 'id' %}open{% endif %}>
       <summary><span class="flag mono">{{ L|upper }}</span> {{ label }}{% if custom[k][L] %} <span class="pill warn">{{ tr('lg_edited') }}</span>{% endif %}</summary>
@@ -23,6 +24,7 @@
       <textarea id="{{ k }}_{{ L }}" name="{{ L }}" rows="22" class="md-input lg-text" lang="{{ L }}" spellcheck="true">{{ lg[k][L] }}</textarea>
     </details>
     {% endfor %}
+    {% if k == 'referral' %}<label class="check"><input type="checkbox" name="reaccept" value="1"><span><strong>{{ tr('lg_reaccept') }}</strong><span class="small muted">{{ tr('lg_reaccept_p', v=lg.referral.version) }}</span></span></label>{% endif %}
     <div class="row-between"><span class="small muted">{{ tr('lg_save_hint') }}</span>
       <button class="btn" type="submit">{{ tr('save') }}</button></div>
   </form>

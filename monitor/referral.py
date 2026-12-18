@@ -46,6 +46,25 @@ def save_conf(store, data):
     store.set_setting(KEY, json.dumps({k: data[k] for k in DEFAULTS if k in data}))
 
 
+def terms_version(store):
+    from . import legal
+    return int(legal.get(store)["referral"].get("version") or 1)
+
+
+def partner_state(store, user_id):
+    """None (not registered), or {"status": active|suspended, "needs_accept": bool, "row": ...}."""
+    p = store.partner(user_id)
+    if not p:
+        return None
+    return {"status": p["status"], "active": p["status"] == "active",
+            "needs_accept": p["terms_version"] < terms_version(store), "row": p}
+
+
+def is_active_partner(store, user_id):
+    p = store.partner(user_id)
+    return bool(p and p["status"] == "active")
+
+
 def link(store, user_id):
     return f"{cfg.BASE_URL}/r/{store.ref_code(user_id)}"
 
@@ -61,6 +80,8 @@ def referrer_for(store, code, email=None):
         return None
     u = store.user_by_ref(clean_code(code))
     if not u or (email and u["email"].lower() == email.lower()):
+        return None
+    if not is_active_partner(store, u["id"]):  # only registered partners who accepted the terms can refer
         return None
     return u
 
@@ -112,6 +133,8 @@ def on_payment(store, invoice, now=None):
     r = store.referral_of(invoice["user_id"])
     c = conf(store)
     if not r or not c["enabled"] or c["share_pct"] <= 0 or r["referrer_id"] == invoice["user_id"]:
+        return 0
+    if not is_active_partner(store, r["referrer_id"]):  # suspended or never registered: no commission
         return 0
     if c["share_months"] and now > r["created"] + c["share_months"] * 30 * bl.DAY:
         return 0

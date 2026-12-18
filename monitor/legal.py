@@ -258,9 +258,153 @@ If the cookies we use or this policy change in a meaningful way, we will update 
 More about how we process personal data is in our [Privacy Policy](/privasi?lang=en). Questions can be sent to **{email}**.
 """
 
+
+REFERRAL_ID = """Syarat dan Ketentuan ini mengatur keikutsertaan Anda dalam **Program Referral {site}** yang dikelola oleh **{company}** ("kami"). Dengan mendaftar dan mencentang persetujuan di dasbor, Anda ("Mitra") menyetujui seluruh ketentuan di bawah ini.
+
+*Terakhir diperbarui: {updated}*
+
+## 1. Pendaftaran dan kelayakan
+
+- Program terbuka untuk pemilik akun {site} yang telah mendaftar sebagai Mitra melalui dasbor dan menyetujui ketentuan ini.
+- Mitra perorangan harus berusia minimal 18 tahun. Mitra badan usaha harus didaftarkan oleh orang yang berwenang mewakilinya.
+- Data pendaftaran harus benar dan terkini. Rekening penerima pembayaran harus atas nama Mitra sendiri (perorangan atau badan usaha yang terdaftar).
+- Satu orang atau badan usaha hanya boleh memiliki satu keanggotaan Mitra.
+
+## 2. Cara kerja komisi
+
+- Setiap Mitra mendapat link dan kode referral pribadi. Akun baru yang mendaftar melalui link atau kode tersebut tercatat sebagai pelanggan rujukan Mitra.
+- Mitra berhak atas komisi sebesar **{pct}** dari setiap pembayaran yang diterima dari pelanggan rujukannya, {months_line}
+- Komisi dihitung dari jumlah yang benar-benar dibayar pelanggan, **tidak termasuk PPN dan kode unik transfer**, setelah dikurangi diskon, kode promo, dan kredit.
+- Setiap pelanggan hanya dapat tercatat pada satu Mitra. Pencatatan terjadi saat pendaftaran dan tidak dapat dipindahkan.
+- Komisi tidak diberikan untuk akun milik Mitra sendiri, akun yang dikendalikan Mitra, atau pembayaran yang dilakukan oleh Mitra untuk pelanggan rujukannya.
+
+## 3. Masa tunggu dan pembatalan
+
+- Setiap komisi ditahan selama **{hold} hari** sejak pembayaran pelanggan dikonfirmasi, untuk mengantisipasi pembatalan atau pengembalian dana.
+- Jika pembayaran pelanggan dibatalkan, dikembalikan, atau terbukti tidak sah, komisi terkait dibatalkan. Bila komisi tersebut sudah ditransfer, kami dapat memotongnya dari komisi berikutnya.
+
+## 4. Pembayaran komisi
+
+- Komisi yang telah melewati masa tunggu dapat ditarik setelah saldo mencapai minimal **{min}**.
+- Penarikan diajukan melalui dasbor dan ditransfer ke rekening bank yang didaftarkan Mitra pada hari kerja, setelah diverifikasi tim finance kami.
+- Pembayaran komisi dikenai pemotongan pajak sesuai ketentuan perpajakan yang berlaku di Indonesia. Bukti potong akan diberikan bila diwajibkan. Mitra bertanggung jawab atas kewajiban pajak pribadinya selebihnya.
+- Kami dapat menunda pembayaran untuk memeriksa aktivitas yang mencurigakan.
+
+## 5. Larangan
+
+Mitra dilarang:
+
+- Mengirim spam atau pesan massal tanpa persetujuan penerima, termasuk melalui WhatsApp, e-mail, SMS, atau kolom komentar.
+- Membuat klaim yang menyesatkan tentang {site}, misalnya menjanjikan fitur, harga, atau jaminan yang tidak kami tawarkan.
+- Membuat akun palsu, akun ganda, atau menggunakan identitas orang lain untuk memperoleh komisi.
+- Memasang iklan berbayar yang menargetkan kata kunci merek "diPantau" atau variasinya, atau meniru situs, akun media sosial, maupun materi resmi kami.
+- Menyebut diri sebagai karyawan, perwakilan resmi, atau agen {company}.
+
+Pelanggaran dapat mengakibatkan pembatalan komisi yang belum dibayar dan pengakhiran keanggotaan.
+
+## 6. Penggunaan nama dan logo
+
+Mitra boleh menyebut nama {site} dan memakai logo resmi dari halaman program untuk mempromosikan layanan, sepanjang tidak diubah dan tidak menimbulkan kesan bahwa Mitra adalah bagian dari {company}.
+
+## 7. Perubahan dan pengakhiran program
+
+- Kami dapat mengubah besaran komisi, masa tunggu, minimal penarikan, atau ketentuan ini. Perubahan berlaku untuk pembayaran pelanggan setelah tanggal perubahan dan akan diberitahukan melalui dasbor atau e-mail.
+- Bila perubahan bersifat penting, Mitra diminta menyetujui ketentuan terbaru sebelum dapat mengajukan penarikan berikutnya.
+- Mitra dapat berhenti kapan saja dengan menghubungi kami. Komisi yang sudah sah dan melewati masa tunggu tetap dibayarkan, kecuali terdapat pelanggaran.
+- Kami dapat menghentikan program atau keanggotaan Mitra dengan pemberitahuan. Komisi yang sah sebelum penghentian tetap dibayarkan, kecuali terdapat pelanggaran.
+
+## 8. Data pribadi
+
+Data yang Anda berikan saat pendaftaran dan untuk pembayaran (nama, kontak, data rekening, dan NPWP bila ada) digunakan untuk menjalankan program, membayar komisi, dan memenuhi kewajiban perpajakan, sesuai [Kebijakan Privasi](/privasi) kami.
+
+## 9. Hubungan para pihak
+
+Mitra bertindak secara mandiri. Program ini tidak menciptakan hubungan kerja, kemitraan usaha, keagenan, maupun waralaba antara Mitra dan {company}.
+
+## 10. Hukum yang berlaku
+
+Ketentuan ini tunduk pada hukum Republik Indonesia. Perselisihan diselesaikan terlebih dahulu secara musyawarah.
+
+## 11. Kontak
+
+Pertanyaan tentang program ini dapat dikirim ke **{email}** atau melalui [halaman kontak](/kontak).
+"""
+
+REFERRAL_EN = """These Terms and Conditions govern your participation in the **{site} Referral Programme** run by **{company}** ("we", "us"). By registering and ticking the agreement in your dashboard, you (the "Partner") accept all of the terms below.
+
+*Last updated: {updated}*
+
+## 1. Registration and eligibility
+
+- The programme is open to {site} account holders who register as a Partner in the dashboard and accept these terms.
+- Individual Partners must be at least 18 years old. A company Partner must be registered by someone authorised to act for it.
+- Registration details must be true and up to date. The bank account for payouts must be in the Partner's own name (the individual or the registered company).
+- Each person or company may hold only one Partner membership.
+
+## 2. How commission works
+
+- Each Partner gets a personal referral link and code. New accounts that sign up through that link or code are recorded as the Partner's referred customers.
+- The Partner earns **{pct}** of every payment we receive from their referred customers, {months_line}
+- Commission is calculated on the amount the customer actually paid, **excluding VAT (PPN) and the unique transfer code**, after discounts, promo codes and credit.
+- Each customer can be linked to only one Partner. The link is made at sign-up and cannot be transferred.
+- No commission is paid for the Partner's own accounts, accounts the Partner controls, or payments the Partner makes on behalf of a referred customer.
+
+## 3. Hold period and reversals
+
+- Each commission is held for **{hold} days** after the customer's payment is confirmed, in case the payment is reversed or refunded.
+- If a customer's payment is cancelled, refunded or found to be invalid, the related commission is cancelled. If it has already been paid out, we may deduct it from later commission.
+
+## 4. Payouts
+
+- Commission that has passed the hold period can be withdrawn once the balance reaches at least **{min}**.
+- Payouts are requested in the dashboard and transferred to the Partner's registered bank account on business days, after our finance team has checked them.
+- Payouts are subject to tax withholding under Indonesian tax law. We provide withholding slips where required. The Partner is responsible for any other personal tax obligations.
+- We may delay a payout to look into suspicious activity.
+
+## 5. Not allowed
+
+Partners must not:
+
+- Send spam or bulk messages without the recipient's consent, including on WhatsApp, e-mail, SMS or in comment sections.
+- Make misleading claims about {site}, such as promising features, prices or guarantees we do not offer.
+- Create fake or duplicate accounts, or use someone else's identity, to earn commission.
+- Run paid ads that target the "diPantau" brand name or its variations, or imitate our website, social media accounts or official materials.
+- Present themselves as an employee, official representative or agent of {company}.
+
+Breaking these rules can lead to cancellation of unpaid commission and termination of the membership.
+
+## 6. Use of our name and logo
+
+Partners may mention {site} and use the official logo from the programme page to promote the service, as long as it is not altered and does not suggest that the Partner is part of {company}.
+
+## 7. Changes and termination
+
+- We may change the commission rate, hold period, minimum payout or these terms. Changes apply to customer payments made after the change and will be announced in the dashboard or by e-mail.
+- For important changes, Partners will be asked to accept the new terms before they can request their next payout.
+- Partners can leave at any time by contacting us. Valid commission that has passed the hold period will still be paid, unless the terms were broken.
+- We may end the programme or a Partner's membership with notice. Valid commission earned before the end will still be paid, unless the terms were broken.
+
+## 8. Personal data
+
+The details you give when registering and for payouts (name, contact details, bank account and NPWP if provided) are used to run the programme, pay commission and meet tax obligations, as described in our [Privacy Policy](/privasi?lang=en).
+
+## 9. Relationship
+
+Partners act independently. The programme does not create an employment relationship, business partnership, agency or franchise between the Partner and {company}.
+
+## 10. Governing law
+
+These terms are governed by the laws of the Republic of Indonesia. Disputes are first settled by discussion in good faith.
+
+## 11. Contact
+
+Questions about the programme can be sent to **{email}** or through our [contact page](/kontak?lang=en).
+"""
+
 DEFAULTS = {
     "privacy": {"id": PRIVACY_ID, "en": PRIVACY_EN, "updated": 0},
     "cookies": {"id": COOKIES_ID, "en": COOKIES_EN, "updated": 0},
+    "referral": {"id": REFERRAL_ID, "en": REFERRAL_EN, "updated": 0, "version": 1},
     "banner": {"enabled": True, "text_id": "", "text_en": "", "version": 1},
     "tracking": {"ga4": "", "meta_pixel": ""},
 }
@@ -359,6 +503,15 @@ def render(store, which, lang, profile):
         "updated": fmt_date(doc.get("updated"), lang), "keep_days": cfg.KEEP_DAYS,
         "cookie_table": cookie_table(store, lang), "tracking_line": tracking_line,
     }
+    if which == "referral":
+        from . import billing as bl
+        from . import referral as rf
+        rc = rf.conf(store)
+        values.update(pct=f"{rc['share_pct']:g}%", hold=rc["hold_days"], min=bl.rupiah(rc["min_payout"]),
+                      months_line=(f"selama {rc['share_months']} bulan sejak pelanggan tersebut mendaftar." if lang == "id"
+                                   else f"for {rc['share_months']} months from that customer's sign-up.") if rc["share_months"]
+                      else ("selama pelanggan tersebut tetap berlangganan dan membayar." if lang == "id"
+                            else "for as long as that customer keeps paying."))
     return re.sub(r"\{(\w+)\}", lambda m: str(values.get(m.group(1), m.group(0))), text)
 
 

@@ -403,8 +403,8 @@ def routes(c):
         lg = legal.get(store)
         st = store.consent_stats(30)
         recent = [dict(r, when=c.fmt_time(r["ts"], admin["lang"])) for r in store.recent_consents(15)]
-        upd = {k: (c.fmt_date(lg[k]["updated"], admin["lang"]) if lg[k].get("updated") else None) for k in ("privacy", "cookies")}
-        custom = {k: {lang: (lg[k].get(lang) or "") != legal.DEFAULTS[k][lang] for lang in ("id", "en")} for k in ("privacy", "cookies")}
+        upd = {k: (c.fmt_date(lg[k]["updated"], admin["lang"]) if lg[k].get("updated") else None) for k in ("privacy", "cookies", "referral")}
+        custom = {k: {lang: (lg[k].get(lang) or "") != legal.DEFAULTS[k][lang] for lang in ("id", "en")} for k in ("privacy", "cookies", "referral")}
         return c.render(request, "admin_legal.html", page="admin_legal", lg=lg, stats=st, total=sum(st.values()),
                         recent=recent, updated=upd, custom=custom, cats=legal.categories(store))
 
@@ -416,14 +416,19 @@ def routes(c):
         which = request.match_info["which"]
         lg = legal.get(store)
         lg = {k: dict(v) for k, v in lg.items()}
-        if which in ("privacy", "cookies"):
+        if which in ("privacy", "cookies", "referral"):
             for l in ("id", "en"):
                 txt = (data.get(l) or "").replace("\r\n", "\n").strip()
                 lg[which][l] = txt[:60000] or legal.DEFAULTS[which][l]
             lg[which]["updated"] = time.time()
-        elif which in ("reset_privacy", "reset_cookies"):
+            if which == "referral" and data.get("reaccept"):  # partners must accept this version before their next payout
+                lg[which]["version"] = int(lg[which].get("version") or 1) + 1
+        elif which in ("reset_privacy", "reset_cookies", "reset_referral"):
             k = which.split("_", 1)[1]
+            keep_version = lg[k].get("version")
             lg[k] = {**legal.DEFAULTS[k], "updated": time.time()}
+            if keep_version:
+                lg[k]["version"] = keep_version
             which = k
         elif which == "banner":
             lg["banner"].update(enabled=bool(data.get("enabled")), text_id=(data.get("text_id") or "")[:400],
@@ -450,7 +455,7 @@ def routes(c):
 
     return [
         web.get("/app/admin/legal", legal_admin),
-        web.post("/app/admin/legal/{which:privacy|cookies|reset_privacy|reset_cookies|banner|reconsent|tracking}", legal_save),
+        web.post("/app/admin/legal/{which:privacy|cookies|referral|reset_privacy|reset_cookies|reset_referral|banner|reconsent|tracking}", legal_save),
         web.get("/app/admin/articles", articles),
         web.get("/app/admin/articles/new", article_edit), web.post("/app/admin/articles/new", article_save),
         web.get(r"/app/admin/articles/{id:\d+}", article_edit), web.post(r"/app/admin/articles/{id:\d+}", article_save),

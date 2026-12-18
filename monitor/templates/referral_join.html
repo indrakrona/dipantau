@@ -1,0 +1,69 @@
+{% extends "app_base.html" %}
+{% import "_icons.html" as ic %}
+{% block title %}{{ tr('rj_title') }} · {{ app_name }}{% endblock %}
+{% block main %}
+<div class="topbar">
+  <div class="title"><h1>{{ tr('rj_title') }}</h1><span class="small muted">{{ tr('rj_sub') }}</span></div>
+</div>
+{% if error %}<div class="alert err" role="alert">{{ error }}</div>{% endif %}
+{% if not c.enabled %}<div class="alert info" role="status">{{ tr('ref_off') }}</div>{% endif %}
+
+<section class="earn-hero">
+  <img class="earn-art" src="/static/img/radar-rings.svg" alt="" width="800" height="800">
+  <div class="earn-hero-main">
+    <span class="eyebrow">{{ ic.icon('gift', 16) }}{{ tr('ref_share_eyebrow') }}</span>
+    <h2>{{ tr('ref_share_h', pct=pct) if not c.share_months else tr('ref_share_h_months', pct=pct, n=c.share_months) }}</h2>
+    <p>{{ tr('ref_share_p', month=example, year=example_year) }}</p>
+    <ul class="rj-points">
+      <li>{{ ic.icon('check-circle', 18) }}{{ tr('rj_pt1', pct=pct) }}</li>
+      <li>{{ ic.icon('check-circle', 18) }}{{ tr('rj_pt2', days=hold) }}</li>
+      <li>{{ ic.icon('check-circle', 18) }}{{ tr('rj_pt3', min=min_payout) }}</li>
+    </ul>
+  </div>
+</section>
+
+{% if c.enabled %}
+<form method="post" action="/app/referral/join" class="rj-grid">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <section class="card panel">
+    <div class="panel-head"><div><h2>{{ tr('rj_form_h') }}</h2><p class="small muted">{{ tr('rj_form_p') }}</p></div></div>
+    <div class="panel-body stack">
+      <fieldset class="kyc-group">
+        <legend>{{ tr('rj_kind') }}</legend>
+        <div class="check-row">
+          <label class="check inline"><input type="radio" name="kind" value="individual" {% if values.kind != 'company' %}checked{% endif %}><span>{{ tr('rj_kind_individual') }}</span></label>
+          <label class="check inline"><input type="radio" name="kind" value="company" {% if values.kind == 'company' %}checked{% endif %}><span>{{ tr('rj_kind_company') }}</span></label>
+        </div>
+      </fieldset>
+      <div class="form-grid tight two">
+        <div class="field"><label for="rj-name">{{ tr('rj_name') }}</label><input id="rj-name" name="full_name" type="text" maxlength="120" required value="{{ values.full_name }}" autocomplete="name"><span class="hint">{{ tr('rj_name_hint') }}</span></div>
+        <div class="field"><label for="rj-phone">{{ tr('rj_phone') }}</label><input id="rj-phone" name="phone" type="tel" maxlength="30" required value="{{ values.phone }}" autocomplete="tel" placeholder="+62 812 3456 7890"></div>
+        <div class="field"><label for="rj-company">{{ tr('rj_company') }}</label><input id="rj-company" name="company" type="text" maxlength="150" value="{{ values.company }}" autocomplete="organization"><span class="hint">{{ tr('rj_company_hint') }}</span></div>
+        <div class="field"><label for="rj-city">{{ tr('kyc_city') }}</label><input id="rj-city" name="city" type="text" maxlength="80" value="{{ values.city }}" autocomplete="address-level2"></div>
+        <div class="field"><label for="rj-npwp">{{ tr('rj_npwp') }}</label><input id="rj-npwp" name="npwp" type="text" inputmode="numeric" maxlength="25" value="{{ values.npwp }}"><span class="hint">{{ tr('rj_npwp_hint') }}</span></div>
+        <div class="field"><label for="rj-web">{{ tr('rj_web') }}</label><input id="rj-web" name="website" type="url" maxlength="200" value="{{ values.website }}" placeholder="https://"></div>
+      </div>
+      <fieldset class="kyc-group">
+        <legend>{{ tr('rj_channels') }}</legend>
+        <div class="check-row">
+          {% for ch in channels %}<label class="check inline"><input type="checkbox" name="channels" value="{{ ch }}" {% if ch in (values.channels or []) %}checked{% endif %}><span>{{ tr('rj_ch_' ~ ch) }}</span></label>{% endfor %}
+        </div>
+      </fieldset>
+    </div>
+  </section>
+
+  <section class="card panel" id="terms">
+    <div class="panel-head"><div><h2>{{ tr('referral_title') }}</h2><p class="small muted">{{ tr('rj_terms_p') }} <a href="/syarat-referral{{ '?lang=en' if lang == 'en' }}" target="_blank" rel="noopener">{{ tr('rj_terms_open') }}</a></p></div></div>
+    <div class="panel-body">
+      <div class="terms-box prose" tabindex="0" role="region" aria-label="{{ tr('referral_title') }}">{{ terms_html|safe }}</div>
+      <div class="stack rj-agree">
+        <label class="check"><input type="checkbox" name="agree_terms" value="1" required><span>{{ tr('rj_agree_terms') }}</span></label>
+        <label class="check"><input type="checkbox" name="agree_data" value="1" required><span>{{ tr('rj_agree_data') }}</span></label>
+        <label class="check"><input type="checkbox" name="agree_tax" value="1" required><span>{{ tr('rj_agree_tax') }}</span></label>
+      </div>
+      <button class="btn lg" type="submit">{{ ic.icon('gift', 18) }}{{ tr('rj_submit') }}</button>
+    </div>
+  </section>
+</form>
+{% endif %}
+{% endblock %}

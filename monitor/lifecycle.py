@@ -122,6 +122,7 @@ def facts_for(store, user, lang, now=None):
         "ref_example": bl.rupiah(round(bl.PLANS["business"]["monthly"] * rc["share_pct"] / 100)),
         "ref_example_year": bl.rupiah(round(bl.PLANS["business"]["monthly"] * 12 * rc["share_pct"] / 100)),
         "ref_url": referral.link(store, user["id"]), "referral_on": rc["enabled"],
+        "is_partner": referral.is_active_partner(store, user["id"]),
     }
     # e-mail 5: keyword checks are on Business and Managed
     if lim["keyword"]:
@@ -252,6 +253,10 @@ def render(store, key, user, lang, send_id=None, v=None):
             rows = [(lab, v.get(k, "–")) for k, lab in ui["stats"]]
             blocks.append({"kind": "stats", "rows": rows})
             text.extend(f"{a}: {b_}" for a, b_ in rows)
+        elif kind == "referral" and not v.get("is_partner"):
+            # not registered yet: the link only works after joining and accepting the programme terms
+            blocks.append({"kind": "box", "tone": "tip", "title": ui["join_title"], "html": ui["join_text"]})
+            text.append(f"{ui['join_title']}: {_strip(ui['join_text'])}")
         elif kind == "referral":
             share = ui["share_text"].format(url=v["ref_url"])
             blocks.append({"kind": "referral", "label": ui["ref_copy"], "url": v["ref_url"],

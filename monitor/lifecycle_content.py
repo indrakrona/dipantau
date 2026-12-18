@@ -289,7 +289,7 @@ C = {
             "blocks": [
                 ("p", "Hi {first},"),
                 ("p", "Every business owner, web developer and agency you know has a website that can go down at 2 a.m. "
-                      "Send them your personal link:"),
+                      "Refer them with your personal link:"),
                 ("referral",),
                 ("h", "How you earn"),
                 ("list", ["<b>{ref_pct} of every payment</b> they make, monthly or yearly, for as long as they stay.",
@@ -299,7 +299,7 @@ C = {
                 ("box", "tip", "Agencies and web developers",
                  "Add diPantau to every website you hand over to a client. Your clients get peace of mind, and every "
                  "client who subscribes adds to your monthly income."),
-                ("cta", "See my referral page", "/app/referral"),
+                ("cta", "Open the referral programme", "/app/referral"),
                 ("sign",),
             ],
         },
@@ -323,7 +323,7 @@ C = {
                 ("box", "tip", "Untuk agensi dan web developer",
                  "Pasang diPantau di setiap website yang Anda serahkan ke klien. Klien lebih tenang, dan setiap klien "
                  "yang berlangganan menambah penghasilan bulanan Anda."),
-                ("cta", "Lihat halaman referral saya", "/app/referral"),
+                ("cta", "Buka program referral", "/app/referral"),
                 ("sign",),
             ],
         },
@@ -468,6 +468,8 @@ UI = {
         "stats": [("websites", "Websites monitored"), ("checks_fmt", "Checks run"), ("uptime", "Uptime"),
                   ("incidents", "Outages caught")],
         "ref_copy": "Your personal link",
+        "join_title": "Register first, then share",
+        "join_text": "Open <b>Join the referral programme</b> from the profile menu in your dashboard, fill in your details and accept the programme terms. Your personal link appears right after.",
         "share_wa": "Share on WhatsApp", "share_tg": "Telegram", "share_fb": "Facebook", "share_in": "LinkedIn",
         "share_text": "I use diPantau to get a WhatsApp/Telegram alert the minute my website goes down. Try it free: {url}",
         "view_browser": "Trouble reading this? Open your dashboard",
@@ -487,6 +489,8 @@ UI = {
         "stats": [("websites", "Website dipantau"), ("checks_fmt", "Pengecekan"), ("uptime", "Uptime"),
                   ("incidents", "Gangguan tertangkap")],
         "ref_copy": "Link pribadi Anda",
+        "join_title": "Daftar dulu, lalu bagikan",
+        "join_text": "Buka <b>Gabung program referral</b> dari menu profil di dasbor, isi data Anda, dan setujui syarat program. Link pribadi Anda langsung tersedia setelahnya.",
         "share_wa": "Bagikan di WhatsApp", "share_tg": "Telegram", "share_fb": "Facebook", "share_in": "LinkedIn",
         "share_text": "Saya pakai diPantau supaya langsung dapat notifikasi WhatsApp/Telegram saat website down. Coba gratis: {url}",
         "view_browser": "Tampilan tidak rapi? Buka dasbor Anda",

@@ -155,6 +155,18 @@ CREATE TABLE IF NOT EXISTS referral_payouts (
     decided_at REAL, decided_by TEXT, reference TEXT, note TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_payouts_status ON referral_payouts(status, created);
+-- people who registered for the referral programme and accepted its terms
+CREATE TABLE IF NOT EXISTS referral_partners (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    status TEXT NOT NULL DEFAULT 'active',   -- active | suspended
+    joined REAL NOT NULL,
+    terms_version INTEGER NOT NULL,
+    accepted_at REAL NOT NULL,
+    accepted_ip TEXT,                         -- hashed
+    kind TEXT NOT NULL DEFAULT 'individual',  -- individual | company
+    full_name TEXT NOT NULL, phone TEXT NOT NULL, city TEXT, company TEXT, npwp TEXT,
+    channels TEXT, website TEXT, note TEXT
+);
 CREATE TABLE IF NOT EXISTS email_sends (
     id INTEGER PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1482,6 +1494,31 @@ class Store:
                 "paid": q("SELECT COALESCE(SUM(net),0) AS v FROM referral_payouts WHERE status='paid'"),
                 "owed": q("SELECT COALESCE(SUM(amount),0) AS v FROM referral_earnings WHERE status IN ('pending','requested')"),
                 "requested": q("SELECT COUNT(*) AS v FROM referral_payouts WHERE status='requested'")}
+
+    def partner(self, user_id):
+        return self._one("SELECT * FROM referral_partners WHERE user_id=?", (user_id,))
+
+    def join_partner(self, user_id, terms_version, ip_hash, **f):
+        now = time.time()
+        cols = ("kind", "full_name", "phone", "city", "company", "npwp", "channels", "website")
+        self._run(f"INSERT INTO referral_partners (user_id, joined, terms_version, accepted_at, accepted_ip, {', '.join(cols)}) "
+                  f"VALUES (?,?,?,?,?,{','.join('?' * len(cols))}) ON CONFLICT(user_id) DO UPDATE SET "
+                  "terms_version=excluded.terms_version, accepted_at=excluded.accepted_at, accepted_ip=excluded.accepted_ip, "
+                  + ", ".join(f"{c}=excluded.{c}" for c in cols),
+                  (user_id, now, terms_version, now, ip_hash, *(f.get(c) for c in cols)))
+
+    def accept_terms(self, user_id, terms_version, ip_hash):
+        self._run("UPDATE referral_partners SET terms_version=?, accepted_at=?, accepted_ip=? WHERE user_id=?",
+                  (terms_version, time.time(), ip_hash, user_id))
+
+    def set_partner_status(self, user_id, status, note=None):
+        self._run("UPDATE referral_partners SET status=?, note=COALESCE(?, note) WHERE user_id=?", (status, note, user_id))
+
+    def partners(self, limit=500):
+        return self._all("SELECT p.*, u.email, u.name AS user_name, u.ref_code, "
+                         "(SELECT COUNT(*) FROM referrals r WHERE r.referrer_id=p.user_id) AS invited, "
+                         "(SELECT COALESCE(SUM(amount),0) FROM referral_earnings e WHERE e.referrer_id=p.user_id AND e.status!='void') AS earned "
+                         "FROM referral_partners p JOIN users u ON u.id=p.user_id ORDER BY p.joined DESC LIMIT ?", (limit,))
 
     def admins(self):
         return self._all("SELECT * FROM users WHERE is_admin=1 AND disabled=0")
