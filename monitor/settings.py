@@ -73,7 +73,7 @@ TRIAL_DAYS = int(os.getenv("TRIAL_DAYS", "14"))
 GRACE_DAYS = int(os.getenv("GRACE_DAYS", "3"))
 PRICE_BASIC = int(os.getenv("PRICE_BASIC", "50000"))
 PRICE_BUSINESS = int(os.getenv("PRICE_BUSINESS", "200000"))
-FREE_SITES = int(os.getenv("FREE_SITES", "10"))
+FREE_SITES = int(os.getenv("FREE_SITES", "1"))
 # Onboarding / lifecycle e-mails (sent through the same SMTP account, e.g. Amazon SES)
 LIFECYCLE_FROM = os.getenv("LIFECYCLE_FROM", "")   # empty = SMTP_FROM
 LIFECYCLE_REPLY_TO = os.getenv("LIFECYCLE_REPLY_TO", "")

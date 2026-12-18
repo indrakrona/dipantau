@@ -176,7 +176,7 @@ per client on the admin user page. Alerts only go to as many contacts as the pla
 
 ## Free plan, referrals and onboarding e-mails
 
-- **Free plan** (default at sign-up): `FREE_SITES` websites (10), 5-minute checks, Telegram and e-mail only, no expiry.
+- **Free plan** (default at sign-up): `FREE_SITES` websites (1), 5-minute checks, Telegram and e-mail only, no expiry.
   A Free account can start one 14-day trial of Basic or Business from Billing. A paid plan or trial that is not paid
   (grace included) falls back to Free instead of pausing: checks slow to 5 minutes, sites over the limit are paused.
 - **Referrals** (`monitor/referral.py`, page `/app/referral`, admin `/app/admin/referrals`): every account has a link
