@@ -80,7 +80,7 @@
           <div class="plan-top"><h3>Free</h3><span class="badge soft">{{ tr('forever') }}</span></div>
           <p class="muted">{{ tr('p_free_d') }}</p>
           <p class="price">Rp 0<small> {{ tr('per_month') }}</small></p>
-          <ul class="ticks">{% for item in tr('p_free_i', sites=pricing.free.sites) %}<li>{{ tick }}{{ item }}</li>{% endfor %}</ul>
+          <ul class="ticks">{% for item in tr('p_free_i', sites_label=sites_label(pricing.free.sites)) %}<li>{{ tick }}{{ item }}</li>{% endfor %}</ul>
           {% if allow_signup %}<a class="btn ghost" href="/signup?plan=free">{{ tr('start_free') }}</a>{% endif %}
         </div>
         {% for p in [('Basic', 'basic', false), ('Business', 'business', true)] %}{% set pr = pricing[p[1]] %}

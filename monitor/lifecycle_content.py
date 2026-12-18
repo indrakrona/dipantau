@@ -109,7 +109,7 @@ C = {
                 ("cta", "Add my website now", "/app/sites/new"),
                 ("box", "tip", "Not sure which page to monitor?",
                  "Start with the page that makes you money: your shop's home page, the checkout or the booking form. "
-                 "You can monitor up to {site_limit} websites on your plan."),
+                 "Your plan covers {site_limit_label}."),
                 ("sign",),
             ],
         },
@@ -130,7 +130,7 @@ C = {
                 ("cta", "Tambah website sekarang", "/app/sites/new"),
                 ("box", "tip", "Bingung halaman mana yang dipantau?",
                  "Mulai dari halaman yang menghasilkan uang: beranda toko, halaman checkout, atau form booking. "
-                 "Paket Anda bisa memantau hingga {site_limit} website."),
+                 "Paket Anda mencakup {site_limit_label}."),
                 ("sign",),
             ],
         },

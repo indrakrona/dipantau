@@ -26,6 +26,7 @@ from markupsafe import Markup, escape
 from . import billing as bl
 from . import referral
 from . import settings as cfg
+from .i18n import sites_label
 from .lifecycle_content import C, GOALS, SERIES, UI
 
 log = logging.getLogger("lifecycle")
@@ -108,6 +109,7 @@ def facts_for(store, user, lang, now=None):
     v = {
         "first": first, "name": user["name"], "email": user["email"], "plan": bl.PLAN_NAMES.get(plan, plan),
         "plan_id": plan, "sites": f["sites"], "websites": f["sites"], "site_limit": lim["sites"],
+        "site_limit_label": sites_label(lang, lim["sites"]).lower(),
         "has_site": f["sites"] > 0, "has_contact": (f["telegram"] + f["email_contacts"] + f["whatsapp"]) > 0,
         "telegram_n": f["telegram"], "checks": checks, "checks_fmt": _fmt_int(checks, lang), "uptime": uptime,
         "incidents": f["incidents"], "avg_fmt": f"{int(f['avg_ms'])} ms" if f["avg_ms"] else "–", "days": days,

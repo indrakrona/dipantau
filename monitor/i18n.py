@@ -1449,14 +1449,16 @@ S = {
     'uc_others_h': ('Other use cases', 'Solusi lainnya'),
     # ---- Free plan ----
     "forever": ("forever", "selamanya"),
-    "free_line": ("{sites} websites · Telegram & e-mail alerts · checks every {every} minutes", "{sites} website · notifikasi Telegram & e-mail · cek setiap {every} menit"),
+    "free_line": ("{sites_label} · Telegram & e-mail alerts · checks every {every} minutes", "{sites_label} · notifikasi Telegram & e-mail · cek setiap {every} menit"),
     "signup_free_note": ("Free needs no payment, ever.", "Paket Free tanpa bayar, selamanya."),
     "p_free_d": ("For getting started and side projects.", "Untuk mulai dan proyek pribadi."),
-    "p_free_i": (["Up to {sites} websites", "Checks every 5 minutes", "Telegram and e-mail alerts", "SSL expiry reminders", "Earn more websites by inviting friends"],
-                 ["Hingga {sites} website", "Cek setiap 5 menit", "Notifikasi Telegram dan e-mail", "Pengingat masa berlaku SSL", "Tambah website gratis dengan mengajak teman"]),
+    "p_free_i": (["{sites_label}", "Checks every 5 minutes", "Telegram and e-mail alerts", "SSL expiry reminders", "Upgrade any time for WhatsApp and 1-minute checks"],
+                 ["{sites_label}", "Cek setiap 5 menit", "Notifikasi Telegram dan e-mail", "Pengingat masa berlaku SSL", "Upgrade kapan saja untuk WhatsApp dan cek tiap menit"]),
+    "n_sites_1": ("1 website", "1 website"),
+    "n_sites": ("Up to {n} websites", "Hingga {n} website"),
     "start_free": ("Start free", "Mulai gratis"),
     "start_free_hero": ("Start monitoring free", "Mulai pantau gratis"),
-    "bill_free_line": ("Free forever: up to {sites} websites, checks every 5 minutes, Telegram and e-mail alerts.", "Gratis selamanya: hingga {sites} website, cek setiap 5 menit, notifikasi Telegram dan e-mail."),
+    "bill_free_line": ("Free forever: {sites_label}, checks every 5 minutes, Telegram and e-mail alerts.", "Gratis selamanya: {sites_label}, cek setiap 5 menit, notifikasi Telegram dan e-mail."),
     "start_trial_of": ("Try {plan} free for {n} days", "Coba {plan} gratis {n} hari"),
     "trial_from_free_note": ("No payment now. If you don't pay when the trial ends, you're back on Free.", "Tanpa bayar sekarang. Jika tidak dibayar saat masa coba habis, akun kembali ke Free."),
     "msg_trial_started": ("Your free trial has started. Enjoy 1-minute checks and WhatsApp alerts.", "Masa coba gratis dimulai. Nikmati cek setiap menit dan notifikasi WhatsApp."),
@@ -1659,6 +1661,11 @@ S = {
     'adm_share_tax': ('Tax withheld from payouts (%)', 'Pajak dipotong dari penarikan (%)'),
     'adm_share_tax_hint': ('Ask your tax adviser which rate applies (e.g. PPh 21 for individuals).', 'Tanyakan konsultan pajak tarif yang berlaku (mis. PPh 21 untuk perorangan).'),
 }
+
+
+def sites_label(lang, n):
+    """"1 website" / "Up to 10 websites" (and the Indonesian forms)."""
+    return t(lang, "n_sites_1") if n == 1 else t(lang, "n_sites", n=n)
 
 
 def t(lang, key, **kw):

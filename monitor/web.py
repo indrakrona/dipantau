@@ -28,7 +28,7 @@ from . import lifecycle as lc
 from . import referral as rf
 from . import settings as cfg
 from .engine import build_alert, fmt_date, fmt_time, host_is_public
-from .i18n import LANGS, fmt_duration, t
+from .i18n import LANGS, fmt_duration, sites_label, t
 
 HERE = Path(__file__).parent
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -168,7 +168,7 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
             user=user,
             csrf=user["csrf"] if user else anon_csrf,
             path=request.path_qs,
-            year=dt.datetime.now(cfg.TZ).year,
+            year=dt.datetime.now(cfg.TZ).year, sites_label=lambda n: sites_label(lang, n),
             msg=t(lang, request.query["msg"]) if request.query.get("msg") in _MSG_KEYS else None,
             msg_ok=request.query.get("ok") == "1",
             bill=bill_banner(user, lang) if user and request.path.startswith("/app") else None,
@@ -1180,7 +1180,7 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
             line = t(lang, "bill_paused_since", date=fmt_date(sub["period_end"] + bl.GRACE_DAYS * bl.DAY, lang))
         elif sub["plan"] == "free":
             lim = bl.limits(sub)
-            line = t(lang, "bill_free_line", sites=lim["sites"])
+            line = t(lang, "bill_free_line", sites_label=sites_label(lang, lim["sites"]).lower())
         elif sub["period_end"] is None:
             line = t(lang, "bill_no_expiry")
         else:

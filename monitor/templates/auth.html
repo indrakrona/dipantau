@@ -28,7 +28,7 @@
         <label class="plan-opt plan-opt-free"><input type="radio" name="plan" value="free" {% if values.plan == 'free' %}checked{% endif %}>
           <span class="plan-opt-body">
             <span class="plan-opt-top"><strong>Free</strong><span class="plan-opt-price">Rp 0<small>&nbsp;{{ tr("forever") }}</small></span></span>
-            <span class="small muted">{{ tr('free_line', sites=(invite.free_sites if invite else fr.sites), every=fr.every) }}</span>
+            <span class="small muted">{{ tr('free_line', sites_label=sites_label(invite.free_sites if invite else fr.sites), every=fr.every) }}</span>
           </span></label>
         <div class="seg" role="radiogroup" aria-label="{{ tr('signup_cycle') }}">
           {% for c in ['monthly', 'yearly'] %}<label class="seg-opt"><input type="radio" name="cycle" value="{{ c }}" {% if values.cycle == c %}checked{% endif %}>

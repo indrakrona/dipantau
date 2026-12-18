@@ -29,7 +29,7 @@ DAY = 86400
 CYCLES = {"monthly": 1, "yearly": 12}
 # Limits per plan. WhatsApp alerts cost money per message, so the number of alert contacts is capped.
 PLANS = {
-    # Free: e-mail and Telegram only, 5-minute checks. No expiry; referral bonus sites are added on top.
+    # Free: e-mail and Telegram only, 5-minute checks. No expiry.
     "free":     {"monthly": 0, "yearly": 0,
                  "sites": cfg.FREE_SITES, "contacts": 1, "interval": 300, "whatsapp": False, "keyword": False,
                  "custom_ladder": False, "critical": False, "reminders": False, "routing": False, "call": "none"},

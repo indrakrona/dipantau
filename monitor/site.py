@@ -345,8 +345,8 @@ def llms_txt(store, base):
     s, p = seo(store), profile(store)
     out = [f"# {s['site_name']}", "", f"> {s['llms_intro'].strip()}", ""]
     out += ["## Key facts", f"- Company: {p['legal_name']} ({p['website']})",
-            f"- Free plan: Rp 0 forever, {bl.PLANS['free']['sites']} websites checked every 5 minutes, Telegram and "
-            "e-mail alerts, no credit card. More free websites by inviting friends.",
+            f"- Free plan: Rp 0 forever, {bl.PLANS['free']['sites']} website{'' if bl.PLANS['free']['sites'] == 1 else 's'} "
+            "checked every 5 minutes, Telegram and e-mail alerts, no credit card.",
             f"- Plans: Basic {bl.rupiah(bl.PLANS['basic']['monthly'])}/month or {bl.rupiah(bl.PLANS['basic']['yearly'])}/year "
             f"({bl.PLANS['basic']['sites']} websites, {bl.PLANS['basic']['contacts']} alert contact, checks every "
             f"{'minute' if bl.PLANS['basic']['interval'] <= 60 else str(bl.PLANS['basic']['interval'] // 60) + ' minutes'}); Business {bl.rupiah(bl.PLANS['business']['monthly'])}/month or "
