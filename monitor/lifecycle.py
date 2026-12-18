@@ -41,7 +41,12 @@ ENABLED_KEY, START_KEY, OFF_KEY = "lc_enabled", "lc_start", "lc_off"
 
 # ---------------------------------------------------------------- settings
 def enabled(store):
-    return store.get_setting(ENABLED_KEY, "1") == "1"
+    """Off until an admin switches it on (Admin -> Onboarding e-mails), so the copy is reviewed first."""
+    return store.get_setting(ENABLED_KEY, "0") == "1"
+
+
+def enabled_before(store):
+    return store.get_setting(START_KEY) is not None
 
 
 def started(store):

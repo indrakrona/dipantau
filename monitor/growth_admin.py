@@ -58,7 +58,8 @@ def routes(c):
             r["cond_label"] = t(lang, "lc_cond_" + r["cond"])
         optouts = store.db.execute("SELECT COUNT(*) FROM users WHERE email_optout=1").fetchone()[0]
         return c.render(request, "admin_emails.html", page="admin_emails", rows=rows, on=lc.enabled(store),
-                        mail_ok=c.notifier.enabled("email"), since=c.fmt_date(lc.started(store), lang),
+                        mail_ok=c.notifier.enabled("email"),
+                        since=c.fmt_date(lc.started(store), lang) if lc.enabled_before(store) else "–",
                         optouts=optouts, preview_key=request.query.get("preview"),
                         preview_lang=request.query.get("lang") if request.query.get("lang") in ("en", "id") else lang)
 
@@ -69,8 +70,8 @@ def routes(c):
         action = request.match_info["action"]
         if action == "toggle":
             store.set_setting(lc.ENABLED_KEY, "1" if data.get("on") == "1" else "0")
-            if data.get("on") == "1":
-                lc.started(store)
+            if data.get("on") == "1" and not lc.enabled_before(store):
+                store.set_setting(lc.START_KEY, str(time.time()))
             store.log_admin(admin["id"], "lifecycle_" + ("on" if data.get("on") == "1" else "off"))
             off = [k for k in lc.KEYS if data.get("k_" + k) != "1"]
             store.set_setting(lc.OFF_KEY, ",".join(off))
