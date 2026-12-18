@@ -1736,3 +1736,6 @@ html.sheet-open { overflow: hidden; }
 .pop-all { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 11px; border-top: 1px solid var(--line); font: 600 13px/18px var(--font-sans); color: var(--pulse-strong); text-decoration: none; }
 .pop-all:hover { background: var(--surface-sunken); }
 @media (max-width: 899px) { .apptop { display: none; } }
+
+/* Use-case heroes: only the moving heartbeat, no static pulse band behind it */
+.uc-hero::after { content: none; }
