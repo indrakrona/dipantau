@@ -29,6 +29,10 @@ DAY = 86400
 CYCLES = {"monthly": 1, "yearly": 12}
 # Limits per plan. WhatsApp alerts cost money per message, so the number of alert contacts is capped.
 PLANS = {
+    # Free: e-mail and Telegram only, 5-minute checks. No expiry; referral bonus sites are added on top.
+    "free":     {"monthly": 0, "yearly": 0,
+                 "sites": cfg.FREE_SITES, "contacts": 1, "interval": 300, "whatsapp": False, "keyword": False,
+                 "custom_ladder": False, "critical": False, "reminders": False, "routing": False, "call": "none"},
     # Alert escalation: custom_ladder (own minutes per channel), critical (per-site "alert everyone at once"),
     # reminders ("still down" repeats), routing (which person gets which channel), call (AI phone call: coming soon).
     "basic":    {"monthly": cfg.PRICE_BASIC, "yearly": cfg.PRICE_BASIC * 10,
@@ -42,7 +46,9 @@ PLANS = {
                  "custom_ladder": True, "critical": True, "reminders": True, "routing": True, "call": "included"},
 }
 PAID = ("basic", "business")
-PLAN_NAMES = {"basic": "Basic", "business": "Business", "managed": "Managed"}
+SIGNUP_PLANS = ("free",) + PAID
+PLAN_NAMES = {"free": "Free", "basic": "Basic", "business": "Business", "managed": "Managed"}
+FREE_BONUS_CAP = 15  # most extra sites a Free account can earn through referrals (10 + 15 = Business's 25)
 
 
 def rupiah(n):
@@ -66,6 +72,8 @@ def limits(sub):
     """Sites, contacts, check interval and features for this subscription (Managed: per-client overrides)."""
     plan = sub["plan"] if sub and sub["plan"] in PLANS else "business"
     lim = dict(PLANS[plan])
+    if plan == "free" and sub and "bonus_sites" in sub.keys():
+        lim["sites"] += min(sub["bonus_sites"] or 0, FREE_BONUS_CAP)
     if plan == "managed" and sub:
         if sub["custom_sites"]:
             lim["sites"] = sub["custom_sites"]
@@ -159,7 +167,42 @@ def apply_payment(store, invoice, now=None, reviewer=None):
         next_plan=sub["next_plan"] if keep_next and sub["next_plan"] != invoice["plan"] else None,
         next_cycle=sub["next_cycle"] if keep_next and sub["next_cycle"] != cycle else None)
     log.info("Invoice %s paid: %s %s until %s", invoice["number"], invoice["plan"], cycle, fmt_date(end, "en"))
+    speed_up_sites(store, invoice["user_id"])
+    try:
+        from . import referral
+        referral.on_paid(store, invoice["user_id"], now)
+    except Exception:
+        log.exception("Referral reward after payment failed")
     return end
+
+
+def speed_up_sites(store, user_id):
+    """After moving up from Free: sites still on the Free 5-minute interval follow the new plan's interval."""
+    lim = limits(store.subscription(user_id))
+    store.db.execute("UPDATE sites SET interval=? WHERE user_id=? AND interval=? AND interval>?",
+                     (lim["interval"], user_id, PLANS["free"]["interval"], lim["interval"]))
+    store.db.commit()
+
+
+def start_trial(store, user_id, plan, cycle, now=None):
+    """Free account starts its one free trial of a paid plan. False if the trial was already used."""
+    sub = store.subscription(user_id)
+    if not sub or sub["plan"] != "free" or sub["trial_used"] or plan not in PAID or cycle not in CYCLES:
+        return False
+    now = now or time.time()
+    store.update_subscription(user_id, plan=plan, cycle=cycle, on_trial=1, period_start=None,
+                              period_end=now + TRIAL_DAYS * DAY, trial_used=1, next_plan=None, next_cycle=None)
+    speed_up_sites(store, user_id)
+    return True
+
+
+def downgrade_to_free(store, user_id):
+    """A paid period or trial that ran out (grace included) falls back to Free instead of stopping monitoring:
+    checks slow to 5 minutes and sites over the Free limit are paused (newest first)."""
+    store.update_subscription(user_id, plan="free", cycle="monthly", on_trial=0, period_start=None, period_end=None,
+                              next_plan=None, next_cycle=None)
+    lim = limits(store.subscription(user_id))
+    store.fit_sites_to_plan(user_id, lim["sites"], lim["interval"])
 
 
 def fmt_date(ts, lang):
@@ -212,11 +255,16 @@ class Billing:
             # 3. Period over, grace running.
             if st == "past_due":
                 await self.notify(sub, f"due:{int(end)}", "bn_due_s", "bn_due_t")
-            # 4. Monitoring paused (only recently paused accounts, so old ones are not mailed again).
-            if st == "paused" and now - (end + GRACE_DAYS * DAY) < 7 * DAY:
+            # 4. Period and grace over: move to Free (monitoring continues with Free limits).
+            if st == "paused" and sub["plan"] != "managed":
+                was = PLAN_NAMES.get(sub["plan"], sub["plan"])
+                downgrade_to_free(self.store, uid)
+                lim = limits(self.store.subscription(uid))
+                await self.notify(sub, f"free:{int(end)}", "bn_free_s", "bn_free_t", plan=was, sites=lim["sites"])
+            elif st == "paused" and now - (end + GRACE_DAYS * DAY) < 7 * DAY:
                 await self.notify(sub, f"paused:{int(end)}", "bn_paused_s", "bn_paused_t")
 
-    async def notify(self, sub, key, subject_key, text_key, inv=None):
+    async def notify(self, sub, key, subject_key, text_key, inv=None, **extra):
         if self.store.notice_sent(sub["user_id"], key):
             return
         lang = sub["lang"]
@@ -224,7 +272,7 @@ class Billing:
         kw = {
             "name": sub["name"], "app": cfg.APP_NAME, "date": fmt_date(sub["period_end"], lang),
             "grace": GRACE_DAYS, "link": f"{cfg.BASE_URL}/app/billing",
-            "number": inv["number"] if inv else "", "total": rupiah(inv["total"]) if inv else "",
+            "number": inv["number"] if inv else "", "total": rupiah(inv["total"]) if inv else "", **extra,
         }
         await self.email(sub["email"], t(lang, subject_key, **kw), t(lang, text_key, **kw))
 

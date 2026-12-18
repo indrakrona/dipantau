@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="{{ lang }}" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<title>{{ subject }}</title>
+<!--[if mso]><style>* { font-family: Arial, sans-serif !important; }</style><![endif]-->
+<style>
+  body { margin: 0; padding: 0; background: #EAF0EC; }
+  a { color: #0D7A4F; }
+  @media (max-width: 620px) {
+    .card { width: 100% !important; border-radius: 0 !important; }
+    .pad { padding-left: 22px !important; padding-right: 22px !important; }
+    .h1 { font-size: 25px !important; line-height: 31px !important; }
+    .stat { display: block !important; width: 100% !important; }
+    .btn a { display: block !important; }
+  }
+</style>
+</head>
+{% set sans = "'Plus Jakarta Sans', 'Segoe UI', Helvetica, Arial, sans-serif" %}
+{% set display = "'Space Grotesk', 'Plus Jakarta Sans', 'Segoe UI', Helvetica, Arial, sans-serif" %}
+{% set mono = "'JetBrains Mono', Menlo, Consolas, monospace" %}
+<body style="margin:0;padding:0;background:#EAF0EC;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">{{ preheader }}&#8199;&#65279;&#847;&#8199;&#65279;&#847;&#8199;&#65279;&#847;&#8199;&#65279;&#847;&#8199;&#65279;&#847;</div>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#EAF0EC;">
+<tr><td align="center" style="padding:28px 12px;">
+
+  <table role="presentation" class="card" width="600" cellspacing="0" cellpadding="0" border="0" style="width:600px;max-width:600px;background:#FFFFFF;border-radius:18px;overflow:hidden;border:1px solid #DCE3DF;">
+    <!-- header: logo on night + pulse band -->
+    <tr><td style="background:#0E1726;padding:22px 32px 6px;" class="pad">
+      <a href="{{ dash }}" style="text-decoration:none;"><img src="{{ base }}/static/img/email/logo-night.png" width="150" height="30" alt="{{ app }}" style="display:block;border:0;width:150px;height:30px;"></a>
+    </td></tr>
+    <tr><td style="background:#0E1726;line-height:0;font-size:0;"><img src="{{ base }}/static/img/email/band.png" width="600" alt="" style="display:block;width:100%;max-width:600px;height:auto;border:0;"></td></tr>
+
+    <!-- title -->
+    <tr><td class="pad" style="padding:30px 40px 6px;">
+      <p style="margin:0 0 10px;font:700 12px/16px {{ sans }};letter-spacing:.12em;text-transform:uppercase;color:#0D7A4F;">{{ eyebrow }}</p>
+      <h1 class="h1" style="margin:0;font:700 29px/36px {{ display }};letter-spacing:-.01em;color:#0E1726;">{{ title }}</h1>
+    </td></tr>
+
+    <!-- body blocks -->
+    <tr><td class="pad" style="padding:18px 40px 8px;font:400 16px/26px {{ sans }};color:#0E1726;">
+    {% for b in blocks %}
+      {% if b.kind == 'p' %}
+        <p style="margin:0 0 16px;font:400 16px/26px {{ sans }};color:#0E1726;">{{ b.html }}</p>
+      {% elif b.kind == 'h' %}
+        <h2 style="margin:26px 0 12px;font:700 19px/26px {{ display }};color:#0E1726;">{{ b.html }}</h2>
+      {% elif b.kind == 'list' %}
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 18px;">
+        {% for it in b.rows %}
+          <tr><td width="26" valign="top" style="padding:3px 0 9px;"><span style="display:inline-block;width:18px;height:18px;border-radius:9px;background:#DCF6E9;color:#0D7A4F;font:700 12px/18px {{ sans }};text-align:center;">&#10003;</span></td>
+              <td valign="top" style="padding:0 0 9px;font:400 15px/24px {{ sans }};color:#0E1726;">{{ it }}</td></tr>
+        {% endfor %}
+        </table>
+      {% elif b.kind == 'steps' %}
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:4px 0 20px;border:1px solid #DCE3DF;border-radius:14px;">
+        {% for s in b.steps %}
+          <tr><td width="64" valign="top" style="padding:16px 0 16px 18px;{{ 'border-top:1px solid #DCE3DF;' if not loop.first }}">
+                {% if s.done %}<span style="display:inline-block;width:34px;height:34px;border-radius:17px;background:#0D7A4F;color:#FFFFFF;font:700 16px/34px {{ sans }};text-align:center;">&#10003;</span>
+                {% else %}<span style="display:inline-block;width:34px;height:34px;border-radius:17px;background:#0E1726;color:#3DD68C;font:700 15px/34px {{ display }};text-align:center;">{{ s.n }}</span>{% endif %}</td>
+              <td valign="top" style="padding:16px 18px 16px 0;{{ 'border-top:1px solid #DCE3DF;' if not loop.first }}">
+                <p style="margin:0 0 2px;font:700 16px/22px {{ display }};color:{{ '#4A5568' if s.done else '#0E1726' }};{{ 'text-decoration:line-through;' if s.done }}">{{ s.title }}</p>
+                <p style="margin:0;font:400 14px/21px {{ sans }};color:#4A5568;">{{ s.text }}</p></td></tr>
+        {% endfor %}
+        </table>
+      {% elif b.kind == 'cta' %}
+        <table role="presentation" cellspacing="0" cellpadding="0" border="0" class="btn" style="margin:8px 0 24px;">
+          <tr><td align="center" bgcolor="#3DD68C" style="border-radius:999px;background:#3DD68C;">
+            <!--[if mso]><v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" href="{{ b.url }}" style="height:50px;v-text-anchor:middle;width:280px;" arcsize="50%" fillcolor="#3DD68C" stroke="f"><center style="color:#0E1726;font:bold 16px Arial;">{{ b.label }}</center></v:roundrect><![endif]-->
+            <!--[if !mso]><!--><a href="{{ b.url }}" style="display:inline-block;padding:15px 30px;font:700 16px/20px {{ sans }};color:#0E1726;text-decoration:none;border-radius:999px;">{{ b.label }}&nbsp;&rarr;</a><!--<![endif]-->
+          </td></tr>
+        </table>
+      {% elif b.kind == 'box' %}
+        {% set tone = {'info': ('#E6EEFD', '#1F55C8'), 'tip': ('#DCF6E9', '#0D7A4F'), 'warn': ('#FDF0DC', '#8A4B00')}[b.tone] %}
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:6px 0 22px;">
+          <tr><td style="background:{{ tone[0] }};border-left:4px solid {{ tone[1] }};border-radius:10px;padding:16px 18px;">
+            <p style="margin:0 0 4px;font:700 15px/22px {{ display }};color:{{ tone[1] }};">{{ b.title }}</p>
+            <p style="margin:0;font:400 14px/22px {{ sans }};color:#0E1726;">{{ b.html }}</p></td></tr>
+        </table>
+      {% elif b.kind == 'img' %}
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:4px 0 18px;">
+          <tr><td align="center" style="background:#F5F8F6;border-radius:14px;padding:18px;"><img src="{{ b.src }}" width="{{ b.width }}" alt="{{ b.alt }}" style="display:block;width:{{ b.width }}px;max-width:100%;height:auto;border:0;"></td></tr>
+        </table>
+      {% elif b.kind == 'ladder' %}
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:4px 0 20px;background:#0E1726;border-radius:14px;">
+          <tr><td colspan="3" style="padding:16px 20px 6px;font:700 12px/16px {{ sans }};letter-spacing:.08em;text-transform:uppercase;color:#A9B6C8;">{{ b.title }}</td></tr>
+          {% for r in b.rows %}{% set locked = b.free and loop.last %}
+          <tr>
+            <td width="58" style="padding:9px 0 9px 20px;"><span style="display:inline-block;min-width:34px;padding:0 6px;height:26px;border-radius:13px;background:{{ '#1C2A40' if locked else '#3DD68C' }};color:{{ '#A9B6C8' if locked else '#0E1726' }};font:700 12px/26px {{ mono }};text-align:center;">{{ r[0] }}m</span></td>
+            <td style="padding:9px 8px;font:700 15px/22px {{ display }};color:{{ '#A9B6C8' if locked else '#EAF0F5' }};">{{ r[1] }}{% if locked %} &#128274;{% endif %}</td>
+            <td align="right" style="padding:9px 20px 9px 0;font:400 13px/20px {{ sans }};color:#A9B6C8;">{{ r[2] }}</td>
+          </tr>
+          {% endfor %}
+          <tr><td colspan="3" style="height:10px;line-height:10px;font-size:0;">&nbsp;</td></tr>
+        </table>
+      {% elif b.kind == 'calc' %}
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 8px;border:1px solid #DCE3DF;border-radius:14px;">
+          {% for r in b.rows %}
+          <tr><td style="padding:11px 18px;{{ 'border-top:1px solid #DCE3DF;' if not loop.first }}font:400 15px/22px {{ sans }};color:{{ '#0E1726' if loop.index > 3 else '#4A5568' }};{{ 'font-weight:700;' if loop.last }}">{{ r[0] }}</td>
+              <td align="right" style="padding:11px 18px;{{ 'border-top:1px solid #DCE3DF;' if not loop.first }}font:{{ '700' if loop.index > 3 else '500' }} 15px/22px {{ mono }};color:{{ '#B42318' if loop.last else '#0E1726' }};white-space:nowrap;">{{ r[1] }}</td></tr>
+          {% endfor %}
+        </table>
+        <p style="margin:0 0 18px;font:400 13px/20px {{ sans }};color:#4A5568;">{{ b.note }}</p>
+      {% elif b.kind == 'stats' %}
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:4px 0 18px;">
+          <tr>
+          {% for r in b.rows %}
+            <td class="stat" width="{{ (100 / b.rows|length)|int }}%" valign="top" style="padding:4px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#F5F8F6;border-radius:12px;"><tr><td style="padding:14px 12px;">
+                <p style="margin:0;font:700 22px/28px {{ display }};color:#0E1726;">{{ r[1] }}</p>
+                <p style="margin:2px 0 0;font:400 12px/17px {{ sans }};color:#4A5568;">{{ r[0] }}</p></td></tr></table>
+            </td>
+          {% endfor %}
+          </tr>
+        </table>
+      {% elif b.kind == 'referral' %}
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:4px 0 20px;background:#DCF6E9;border-radius:14px;">
+          <tr><td style="padding:18px 20px 6px;font:700 12px/16px {{ sans }};letter-spacing:.08em;text-transform:uppercase;color:#0D7A4F;">{{ b.label }}</td></tr>
+          <tr><td style="padding:0 20px 14px;"><a href="{{ b.url }}" style="font:700 18px/26px {{ mono }};color:#0E1726;text-decoration:none;word-break:break-all;">{{ b.url | replace('https://', '') }}</a></td></tr>
+          <tr><td style="padding:0 16px 16px;">
+            {% for l in b.links %}<a href="{{ l[1] }}" style="display:inline-block;margin:4px;padding:8px 14px;border-radius:999px;background:{{ '#0E1726' if loop.first else '#FFFFFF' }};color:{{ '#3DD68C' if loop.first else '#0E1726' }};font:700 13px/18px {{ sans }};text-decoration:none;border:1px solid {{ '#0E1726' if loop.first else '#DCE3DF' }};">{{ l[0] }}</a>{% endfor %}
+          </td></tr>
+        </table>
+      {% elif b.kind == 'sign' %}
+        <p style="margin:24px 0 4px;font:400 16px/24px {{ sans }};color:#0E1726;">{{ b.lines[0] }}</p>
+        <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 20px;"><tr>
+          <td style="padding-right:10px;"><img src="{{ base }}/static/img/favicon.png" width="28" height="28" alt="" style="display:block;border-radius:7px;"></td>
+          <td style="font:700 16px/22px {{ display }};color:#0E1726;">{{ b.lines[1] }}</td></tr></table>
+      {% endif %}
+    {% endfor %}
+    </td></tr>
+
+    <!-- footer -->
+    <tr><td class="pad" style="background:#F5F8F6;border-top:1px solid #DCE3DF;padding:22px 40px 26px;font:400 12px/19px {{ sans }};color:#4A5568;">
+      <p style="margin:0 0 8px;">{{ footer_why }}</p>
+      <p style="margin:0 0 8px;"><a href="{{ unsub }}" style="color:#4A5568;">{{ unsub_label }}</a> · {{ unsub_note }}</p>
+      <p style="margin:0;">&copy; {{ year }} {{ company }} · <a href="{{ base }}" style="color:#4A5568;">dipantau.com</a> · <a href="{{ fb }}" style="color:#4A5568;">Facebook</a></p>
+    </td></tr>
+  </table>
+
+</td></tr>
+</table>
+</body>
+</html>

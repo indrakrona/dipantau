@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui %}
+{% import "_icons.html" as ic %}
 {% block title %}{{ tr('login') if mode == 'login' else tr('signup') }} · {{ app_name }}{% endblock %}
 {% block body %}
 <main class="auth">
@@ -8,6 +9,7 @@
     <h1>{{ tr('login_h', app=app_name) if mode == 'login' else tr('signup_h', app=app_name) }}</h1>
     {% if msg %}<div class="alert info" role="status">{{ msg }}</div>{% endif %}
     {% if error %}<div class="alert err" role="alert">{{ error }}</div>{% endif %}
+    {% if mode == 'signup' and invite %}<div class="invite-banner" role="note">{{ ic.icon('gift', 20) }}<span class="small">{{ tr('invite_banner', who=invite.who, sites=invite.sites, free=invite.free_sites, trial=invite.trial) }}</span></div>{% endif %}
     {% if mode == 'signup' and not allow_signup %}
       <p class="muted">{{ tr('signup_closed') }}</p>
     {% else %}
@@ -19,8 +21,15 @@
         <input id="name" name="name" type="text" autocomplete="name" required value="{{ values.name or '' }}"></div>
       <div class="field"><label for="company">{{ tr('company') }}</label>
         <input id="company" name="company" type="text" autocomplete="organization" value="{{ values.company or '' }}"></div>
+      <input type="hidden" name="ref" value="{{ values.ref or '' }}">
       <fieldset class="choose">
         <legend>{{ tr('signup_plan') }}</legend>
+        {% set fr = pricing['free'] %}
+        <label class="plan-opt plan-opt-free"><input type="radio" name="plan" value="free" {% if values.plan == 'free' %}checked{% endif %}>
+          <span class="plan-opt-body">
+            <span class="plan-opt-top"><strong>Free</strong><span class="plan-opt-price">Rp 0<small>&nbsp;{{ tr("forever") }}</small></span></span>
+            <span class="small muted">{{ tr('free_line', sites=(invite.free_sites if invite else fr.sites), every=fr.every) }}</span>
+          </span></label>
         <div class="seg" role="radiogroup" aria-label="{{ tr('signup_cycle') }}">
           {% for c in ['monthly', 'yearly'] %}<label class="seg-opt"><input type="radio" name="cycle" value="{{ c }}" {% if values.cycle == c %}checked{% endif %}>
             <span>{{ tr('cyc_' ~ c) }}{% if c == 'yearly' %} <em>{{ tr('two_months_free') }}</em>{% endif %}</span></label>{% endfor %}
@@ -33,7 +42,7 @@
             <span class="small muted">{{ tr('limits_line2', sites=pr.sites, contacts=pr.contacts, every=(tr('every_1') if pr.every == 1 else tr('every_n', n=pr.every))) }}</span>
           </span></label>
         {% endfor %}
-        <p class="small muted">{{ tr('signup_trial_note', n=trial_days) }}{% if vat_on %} {{ tr('excl_vat_long') }}{% endif %}</p>
+        <p class="small muted">{{ tr('signup_free_note') }} {{ tr('signup_trial_note', n=(invite.trial if invite and invite.trial > trial_days else trial_days)) }}{% if vat_on %} {{ tr('excl_vat_long') }}{% endif %}</p>
         <div class="field"><label for="promo">{{ tr('promo_signup') }}</label>
           <input id="promo" name="promo" type="text" maxlength="32" autocapitalize="characters" value="{{ values.promo or '' }}"></div>
       </fieldset>

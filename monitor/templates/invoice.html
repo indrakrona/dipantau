@@ -35,6 +35,7 @@
         <tr><td>{% if inv.months in (1, 12) %}{{ tr('plan_period', plan=inv.plan_name, cycle=inv.cycle_label) }}{% else %}{{ tr('plan_month', plan=inv.plan_name, months=inv.months) }}{% endif %}<div class="small muted">{{ inv.kind_label }}{% if inv.period_start %} · {{ inv.period_fmt }}{% endif %}</div></td><td class="r">{{ inv.amount_fmt }}</td></tr>
         {% if inv.discount %}<tr><td>{{ tr('credit') }}</td><td class="r">− {{ inv.discount_fmt }}</td></tr>{% endif %}
         {% if inv.promo_amount %}<tr class="promo-row"><td>{{ tr('promo_line', label=inv.promo_label or inv.promo_code or '') }}</td><td class="r">− {{ inv.promo_fmt }}</td></tr>{% endif %}
+        {% if inv.credit_amount %}<tr class="promo-row"><td>{{ tr('ref_credit_line') }}</td><td class="r">− {{ inv.credit_fmt }}</td></tr>{% endif %}
         {% if inv.vat_amount %}
         <tr class="sub-row"><td>{{ tr('subtotal') }}</td><td class="r">{{ inv.subtotal_fmt }}</td></tr>
         {% if inv.vat_dpp == '11/12' %}<tr class="tax-row"><td>{{ tr('vat_base') }}<div class="small muted">{{ tr('vat_base_why') }}</div></td><td class="r">{{ inv.vat_base_fmt }}</td></tr>{% endif %}

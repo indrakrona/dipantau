@@ -245,6 +245,8 @@ def home_schema(store, base, lang):
     offers = [{"@type": "Offer", "name": f"{bl.PLAN_NAMES[p]} {c}", "price": bl.PLANS[p][c], "priceCurrency": "IDR",
                "category": "subscription", "url": base + f"/signup?plan={p}&cycle={c}"}
               for p in bl.PAID for c in ("monthly", "yearly")]
+    offers.insert(0, {"@type": "Offer", "name": "Free", "price": 0, "priceCurrency": "IDR", "category": "free",
+                      "url": base + "/signup?plan=free"})
     graph = [
         org_schema(store, base),
         {"@type": "WebSite", "@id": base + "/#site", "url": base + "/", "name": s["site_name"],
@@ -343,12 +345,14 @@ def llms_txt(store, base):
     s, p = seo(store), profile(store)
     out = [f"# {s['site_name']}", "", f"> {s['llms_intro'].strip()}", ""]
     out += ["## Key facts", f"- Company: {p['legal_name']} ({p['website']})",
+            f"- Free plan: Rp 0 forever, {bl.PLANS['free']['sites']} websites checked every 5 minutes, Telegram and "
+            "e-mail alerts, no credit card. More free websites by inviting friends.",
             f"- Plans: Basic {bl.rupiah(bl.PLANS['basic']['monthly'])}/month or {bl.rupiah(bl.PLANS['basic']['yearly'])}/year "
             f"({bl.PLANS['basic']['sites']} websites, {bl.PLANS['basic']['contacts']} alert contact, checks every "
             f"{'minute' if bl.PLANS['basic']['interval'] <= 60 else str(bl.PLANS['basic']['interval'] // 60) + ' minutes'}); Business {bl.rupiah(bl.PLANS['business']['monthly'])}/month or "
             f"{bl.rupiah(bl.PLANS['business']['yearly'])}/year ({bl.PLANS['business']['sites']} websites, "
             f"{bl.PLANS['business']['contacts']} alert contacts, checks every minute); Managed priced per agency.",
-            f"- Free trial: {bl.TRIAL_DAYS} days on the chosen plan.",
+            f"- Free trial: {bl.TRIAL_DAYS} days on a paid plan; an unpaid plan falls back to Free instead of stopping.",
             "- Alerts: WhatsApp, Telegram, e-mail. Also SSL-expiry reminders and keyword (defacement) checks.",
             "- Payment: QRIS or bank transfer in Rupiah.",
             f"- AI agents: MCP server at {base}/mcp (Streamable HTTP; OAuth sign-in or API key). Tools to read status, "

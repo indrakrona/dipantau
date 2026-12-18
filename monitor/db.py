@@ -116,6 +116,30 @@ CREATE TABLE IF NOT EXISTS notices (
     sent REAL NOT NULL,
     PRIMARY KEY (user_id, key)
 );
+CREATE TABLE IF NOT EXISTS referrals (
+    id INTEGER PRIMARY KEY,
+    referrer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    referee_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+    created REAL NOT NULL,
+    activated_at REAL,                  -- referee's first website answered a check
+    paid_at REAL,                       -- referee paid a first invoice
+    sites_awarded INTEGER NOT NULL DEFAULT 0,
+    credit_awarded INTEGER NOT NULL DEFAULT 0,
+    source TEXT                         -- link | code
+);
+CREATE INDEX IF NOT EXISTS idx_referrals_referrer ON referrals(referrer_id, created);
+CREATE TABLE IF NOT EXISTS email_sends (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    key TEXT NOT NULL,                  -- lifecycle e-mail id, e.g. welcome
+    lang TEXT,
+    sent REAL NOT NULL,
+    ok INTEGER NOT NULL DEFAULT 1,
+    error TEXT,
+    clicked_at REAL,
+    clicks INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_email_sends ON email_sends(key, sent);
 CREATE TABLE IF NOT EXISTS app_settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -315,6 +339,7 @@ class Store:
         self._migrate_people()
         self._migrate_articles()
         self._migrate_escalation()
+        self._migrate_growth()
         if not self._one("SELECT 1 FROM app_settings WHERE key='mig_basic_60'"):
             # Basic moved from 5-minute to 1-minute checks: existing Basic sites follow.
             self.db.execute("UPDATE sites SET interval=60 WHERE interval=300 AND user_id IN "
@@ -342,9 +367,13 @@ class Store:
             if u["is_admin"]:
                 self.db.execute("INSERT INTO subscriptions (user_id, plan, period_end, updated) VALUES (?,?,NULL,?)",
                                 (u["id"], "managed", now))
+            elif plan == "free":
+                self.db.execute("INSERT INTO subscriptions (user_id, plan, cycle, on_trial, period_end, updated) "
+                                "VALUES (?,?,?,0,NULL,?)", (u["id"], "free", "monthly", now))
             else:
                 self.db.execute("INSERT INTO subscriptions (user_id, plan, cycle, on_trial, period_end, updated) "
                                 "VALUES (?,?,?,1,?,?)", (u["id"], plan, cycle, now + billing.TRIAL_DAYS * 86400, now))
+                self.db.execute("UPDATE subscriptions SET trial_used=1 WHERE user_id=?", (u["id"],))
         self.db.commit()
 
     ARTICLE_EN = ("title_en", "excerpt_en", "key_points_en", "body_en", "cover_alt_en", "seo_title_en", "seo_desc_en")
@@ -382,6 +411,23 @@ class Store:
                 if table == "incidents" and col == "sent":
                     # outages already open were alerted on every channel by the old engine
                     self.db.execute("UPDATE incidents SET sent='telegram,email,whatsapp' WHERE ended IS NULL")
+        self.db.commit()
+
+    def _migrate_growth(self):
+        """Free plan, referrals and lifecycle e-mails."""
+        added = set()
+        for table, col, ddl in (("subscriptions", "bonus_sites", "INTEGER NOT NULL DEFAULT 0"),
+                                ("subscriptions", "credit", "INTEGER NOT NULL DEFAULT 0"),
+                                ("subscriptions", "trial_used", "INTEGER NOT NULL DEFAULT 0"),
+                                ("users", "ref_code", "TEXT"), ("users", "referred_by", "INTEGER"),
+                                ("users", "email_optout", "INTEGER NOT NULL DEFAULT 0"),
+                                ("invoices", "credit_amount", "INTEGER NOT NULL DEFAULT 0")):
+            if col not in {r["name"] for r in self.db.execute(f"PRAGMA table_info({table})")}:
+                self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
+                added.add(col)
+        if "trial_used" in added:  # everyone before the Free plan already had their trial
+            self.db.execute("UPDATE subscriptions SET trial_used=1")
+        self.db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_ref ON users(ref_code)")
         self.db.commit()
 
     def _migrate_people(self):
@@ -922,13 +968,20 @@ class Store:
         seq = self._one("SELECT COUNT(*) AS n FROM invoices WHERE number LIKE ?", (f"DPT-{month}-%",))["n"] + 1
         number = f"DPT-{month}-{seq:04d}"
         net = max(amount - discount - promo_off, 0)
+        # referral credit on the account pays part (or all) of the invoice; refunded if the invoice is voided
+        sub = self.subscription(user_id)
+        credit = min(max(sub["credit"] or 0, 0), net) if sub and "credit" in sub.keys() else 0
+        net -= credit
+        if credit:
+            self.db.execute("UPDATE subscriptions SET credit=credit-? WHERE user_id=?", (credit, user_id))
         base, vat, rate, dpp = self.vat_for(net)
         total = net + vat + code
         cur = self._run(
             "INSERT INTO invoices (number, user_id, plan, kind, months, amount, discount, unique_code, total, status, created, due, "
-            "promo_amount, promo_label, promo_code, vat_amount, vat_rate, vat_base, vat_dpp) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "promo_amount, promo_label, promo_code, vat_amount, vat_rate, vat_base, vat_dpp, credit_amount) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (number, user_id, plan, kind, months, amount, discount, code, total, "open", now, due,
-             promo_off, promo_label, promo_code, vat, rate, base, dpp))
+             promo_off, promo_label, promo_code, vat, rate, base, dpp, credit))
         return cur.lastrowid
 
     VAT_DEFAULT = {"enabled": True, "rate": 12.0, "dpp": "11/12"}
@@ -957,7 +1010,7 @@ class Store:
         if not inv:
             return
         off, label, code = promo
-        net = max(inv["amount"] - inv["discount"] - off, 0)
+        net = max(inv["amount"] - inv["discount"] - off - inv["credit_amount"], 0)
         base, vat, rate, dpp = self.vat_for(net)
         total = net + vat + inv["unique_code"]
         self._run("UPDATE invoices SET promo_amount=?, promo_label=?, promo_code=?, total=?, vat_amount=?, vat_rate=?, "
@@ -1011,6 +1064,10 @@ class Store:
                          f"WHERE i.status IN ({marks}) ORDER BY i.created DESC LIMIT ?", (*statuses, limit))
 
     def set_invoice(self, invoice_id, **fields):
+        if fields.get("status") == "void":
+            inv = self._one("SELECT user_id, status, credit_amount FROM invoices WHERE id=?", (invoice_id,))
+            if inv and inv["status"] != "void" and inv["credit_amount"]:
+                self.db.execute("UPDATE subscriptions SET credit=credit+? WHERE user_id=?", (inv["credit_amount"], inv["user_id"]))
         cols = ", ".join(f"{k}=?" for k in fields)
         self._run(f"UPDATE invoices SET {cols} WHERE id=?", (*fields.values(), invoice_id))
 
@@ -1252,6 +1309,150 @@ class Store:
 
     def delete_message(self, message_id):
         self._run("DELETE FROM contact_messages WHERE id=?", (message_id,))
+
+    # free plan ---------------------------------------------------------------
+    def fit_sites_to_plan(self, user_id, max_sites, min_interval):
+        """After a move to a smaller plan: slow checks to the plan's interval and pause sites over the limit
+        (the oldest stay on)."""
+        self.db.execute("UPDATE sites SET interval=? WHERE user_id=? AND interval<?", (min_interval, user_id, min_interval))
+        keep = [r["id"] for r in self._all("SELECT id FROM sites WHERE user_id=? AND paused=0 ORDER BY id LIMIT ?",
+                                           (user_id, max_sites))]
+        if keep:
+            self.db.execute(f"UPDATE sites SET paused=1 WHERE user_id=? AND paused=0 AND id NOT IN ({','.join('?' * len(keep))})",
+                            (user_id, *keep))
+        self.db.commit()
+
+    # referrals ---------------------------------------------------------------
+    REF_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+    def ref_code(self, user_id):
+        """The account's referral code, made on first use (6 characters, no look-alike letters)."""
+        row = self._one("SELECT ref_code FROM users WHERE id=?", (user_id,))
+        if row and row["ref_code"]:
+            return row["ref_code"]
+        while True:
+            code = "".join(secrets.choice(self.REF_ALPHABET) for _ in range(6))
+            try:
+                self._run("UPDATE users SET ref_code=? WHERE id=?", (code, user_id))
+                return code
+            except sqlite3.IntegrityError:
+                continue
+
+    def user_by_ref(self, code):
+        return self._one("SELECT * FROM users WHERE ref_code=? AND disabled=0", ((code or "").upper(),))
+
+    def add_referral(self, referrer_id, referee_id, source="link"):
+        self.db.execute("UPDATE users SET referred_by=? WHERE id=?", (referrer_id, referee_id))
+        self._run("INSERT OR IGNORE INTO referrals (referrer_id, referee_id, created, source) VALUES (?,?,?,?)",
+                  (referrer_id, referee_id, time.time(), source))
+
+    def referral_of(self, referee_id):
+        return self._one("SELECT * FROM referrals WHERE referee_id=?", (referee_id,))
+
+    def referrals_by(self, referrer_id):
+        return self._all("SELECT r.*, u.name AS referee_name, u.email AS referee_email, b.plan AS referee_plan "
+                         "FROM referrals r JOIN users u ON u.id=r.referee_id LEFT JOIN subscriptions b ON b.user_id=r.referee_id "
+                         "WHERE r.referrer_id=? ORDER BY r.created DESC", (referrer_id,))
+
+    def pending_activations(self):
+        return self._all("SELECT r.* FROM referrals r JOIN users u ON u.id=r.referee_id "
+                         "WHERE r.activated_at IS NULL AND u.disabled=0")
+
+    def first_good_check(self, user_id):
+        """Hostnames of the account's sites that answered at least one check (for referral activation)."""
+        return self._all("SELECT DISTINCT s.url FROM sites s JOIN checks c ON c.site_id=s.id WHERE s.user_id=? AND c.ok=1",
+                         (user_id,))
+
+    def site_urls(self, user_id):
+        return [r["url"] for r in self._all("SELECT url FROM sites WHERE user_id=?", (user_id,))]
+
+    def set_referral(self, referral_id, **fields):
+        cols = ", ".join(f"{k}=?" for k in fields)
+        self._run(f"UPDATE referrals SET {cols} WHERE id=?", (*fields.values(), referral_id))
+
+    def add_bonus(self, user_id, sites=0, credit=0):
+        self._run("UPDATE subscriptions SET bonus_sites=bonus_sites+?, credit=credit+? WHERE user_id=?", (sites, credit, user_id))
+
+    def referral_stats(self, since=0):
+        q = lambda sql, *a: self._one(sql, a)[0]
+        return {
+            "total": q("SELECT COUNT(*) FROM referrals WHERE created>=?", since),
+            "activated": q("SELECT COUNT(*) FROM referrals WHERE activated_at IS NOT NULL AND created>=?", since),
+            "paid": q("SELECT COUNT(*) FROM referrals WHERE paid_at IS NOT NULL AND created>=?", since),
+            "referrers": q("SELECT COUNT(DISTINCT referrer_id) FROM referrals WHERE created>=?", since),
+            "sites_awarded": q("SELECT COALESCE(SUM(sites_awarded),0) FROM referrals WHERE created>=?", since),
+            "credit_awarded": q("SELECT COALESCE(SUM(credit_awarded),0) FROM referrals WHERE created>=?", since),
+        }
+
+    def top_referrers(self, limit=20):
+        return self._all("SELECT u.id, u.name, u.email, u.ref_code, COUNT(r.id) AS n, "
+                         "SUM(r.activated_at IS NOT NULL) AS active, SUM(r.paid_at IS NOT NULL) AS paid, "
+                         "COALESCE(SUM(r.credit_awarded),0) AS credit FROM referrals r JOIN users u ON u.id=r.referrer_id "
+                         "GROUP BY u.id ORDER BY active DESC, n DESC LIMIT ?", (limit,))
+
+    def recent_referrals(self, limit=50):
+        return self._all("SELECT r.*, a.name AS referrer_name, a.email AS referrer_email, b.name AS referee_name, "
+                         "b.email AS referee_email FROM referrals r JOIN users a ON a.id=r.referrer_id "
+                         "JOIN users b ON b.id=r.referee_id ORDER BY r.created DESC LIMIT ?", (limit,))
+
+    # lifecycle e-mails ---------------------------------------------------------
+    def lifecycle_candidates(self, since):
+        """Accounts that can get onboarding e-mails: created after the series started, not admins or disabled."""
+        return self._all("SELECT u.*, b.plan, b.on_trial, b.period_end, b.trial_used, b.bonus_sites, b.credit "
+                         "FROM users u JOIN subscriptions b ON b.user_id=u.id "
+                         "WHERE u.created>=? AND u.is_admin=0 AND u.disabled=0 AND u.email_optout=0", (since,))
+
+    def log_email(self, user_id, key, lang, ok=True, error=None):
+        return self._run("INSERT INTO email_sends (user_id, key, lang, sent, ok, error) VALUES (?,?,?,?,?,?)",
+                         (user_id, key, lang, time.time(), int(ok), (error or "")[:300] or None)).lastrowid
+
+    def update_email_send(self, send_id, ok, error=None):
+        self._run("UPDATE email_sends SET ok=?, error=? WHERE id=?", (int(ok), (error or "")[:300] or None, send_id))
+
+    def email_send(self, send_id):
+        return self._one("SELECT * FROM email_sends WHERE id=?", (send_id,))
+
+    def email_click_id(self, send_id):
+        self._run("UPDATE email_sends SET clicks=clicks+1, clicked_at=COALESCE(clicked_at, ?) WHERE id=?", (time.time(), send_id))
+
+    def email_sent_keys(self, user_id):
+        return {r["key"]: r["sent"] for r in self._all("SELECT key, MAX(sent) AS sent FROM email_sends WHERE user_id=? GROUP BY key "
+                                                       "HAVING SUM(ok)>0 OR COUNT(*)>=3",  # 3 failed tries: give up
+                                                       (user_id,))}
+
+    def last_email_at(self, user_id):
+        return self._one("SELECT MAX(sent) FROM email_sends WHERE user_id=?", (user_id,))[0]
+
+    def email_click(self, user_id, key):
+        self._run("UPDATE email_sends SET clicks=clicks+1, clicked_at=COALESCE(clicked_at, ?) "
+                  "WHERE id=(SELECT id FROM email_sends WHERE user_id=? AND key=? ORDER BY sent DESC LIMIT 1)",
+                  (time.time(), user_id, key))
+
+    def email_stats(self):
+        return {r["key"]: dict(r) for r in self._all(
+            "SELECT key, COUNT(*) AS sent, SUM(ok) AS ok, SUM(clicked_at IS NOT NULL) AS clicked, SUM(clicks) AS clicks "
+            "FROM email_sends WHERE user_id IN (SELECT id FROM users) GROUP BY key")}
+
+    def set_email_optout(self, user_id, optout):
+        self._run("UPDATE users SET email_optout=? WHERE id=?", (int(bool(optout)), user_id))
+
+    def lifecycle_facts(self, user_id, since=0):
+        """Numbers for personal e-mails: sites, contacts by channel, checks, incidents, uptime."""
+        q = lambda sql, *a: self._one(sql, a)[0]
+        return {
+            "sites": q("SELECT COUNT(*) FROM sites WHERE user_id=?", user_id),
+            "telegram": q("SELECT COUNT(*) FROM contacts WHERE user_id=? AND channel='telegram'", user_id),
+            "email_contacts": q("SELECT COUNT(*) FROM contacts WHERE user_id=? AND channel='email'", user_id),
+            "whatsapp": q("SELECT COUNT(*) FROM contacts WHERE user_id=? AND channel='whatsapp'", user_id),
+            "checks": q("SELECT COUNT(*) FROM checks c JOIN sites s ON s.id=c.site_id WHERE s.user_id=? AND c.ts>=?", user_id, since),
+            "checks_ok": q("SELECT COUNT(*) FROM checks c JOIN sites s ON s.id=c.site_id WHERE s.user_id=? AND c.ts>=? AND c.ok=1",
+                           user_id, since),
+            "incidents": q("SELECT COUNT(*) FROM incidents i JOIN sites s ON s.id=i.site_id WHERE s.user_id=? AND i.started>=?",
+                           user_id, since),
+            "avg_ms": q("SELECT AVG(c.response_ms) FROM checks c JOIN sites s ON s.id=c.site_id WHERE s.user_id=? AND c.ts>=? AND c.ok=1",
+                        user_id, since),
+            "referrals": q("SELECT COUNT(*) FROM referrals WHERE referrer_id=?", user_id),
+        }
 
     def count_new_messages(self):
         return self._one("SELECT COUNT(*) FROM contact_messages WHERE status='new'")[0]

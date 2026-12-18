@@ -1,0 +1,56 @@
+{% extends "app_base.html" %}
+{% import "_icons.html" as ic %}
+{% block title %}{{ tr('ref_nav') }} · {{ app_name }}{% endblock %}
+{% block main %}
+<div class="topbar">
+  <div class="title"><h1>{{ tr('ref_h') }}</h1><span class="small muted">{{ tr('ref_p') }}</span></div>
+</div>
+{% if msg %}<div class="alert ok" role="status">{{ msg }}</div>{% endif %}
+{% if not ref.conf.enabled %}<div class="alert info" role="status">{{ tr('ref_off') }}</div>{% endif %}
+
+<section class="card ref-hero">
+  <div class="ref-hero-main">
+    <span class="eyebrow">{{ tr('ref_your_link') }}</span>
+    <div class="ref-link">
+      <input id="ref-url" class="mono" type="text" value="{{ ref.url }}" readonly aria-label="{{ tr('ref_your_link') }}">
+      <button class="btn" type="button" data-copy="{{ ref.url }}" data-copied="{{ tr('ref_copied') }}">{{ tr('ref_copy') }}</button>
+    </div>
+    <p class="small muted">{{ tr('ref_code_line', code=ref.code) }}</p>
+    <div class="ref-share">
+      <a class="btn sm" href="https://wa.me/?text={{ ref.share_text|urlencode }}" target="_blank" rel="noopener">{{ ic.icon('message', 16) }}WhatsApp</a>
+      <a class="btn sm ghost" href="https://t.me/share/url?url={{ ref.url|urlencode }}&amp;text={{ ref.share_text|urlencode }}" target="_blank" rel="noopener">{{ ic.icon('send', 16) }}Telegram</a>
+      <a class="btn sm ghost" href="https://www.facebook.com/sharer/sharer.php?u={{ ref.url|urlencode }}" target="_blank" rel="noopener">Facebook</a>
+      <a class="btn sm ghost" href="https://www.linkedin.com/sharing/share-offsite/?url={{ ref.url|urlencode }}" target="_blank" rel="noopener">LinkedIn</a>
+      <a class="btn sm ghost" href="mailto:?subject={{ tr('ref_mail_subject')|urlencode }}&amp;body={{ ref.share_text|urlencode }}">{{ ic.icon('mail', 16) }}E-mail</a>
+    </div>
+  </div>
+  <div class="ref-stats">
+    <div><b>{{ ref.invited }}</b><span>{{ tr('ref_invited') }}</span></div>
+    <div><b>{{ ref.active }}</b><span>{{ tr('ref_active') }}</span></div>
+    <div><b>{{ ref.paid }}</b><span>{{ tr('ref_paid') }}</span></div>
+    <div><b>+{{ ref.bonus_sites }}</b><span>{{ tr('ref_bonus_sites') }}</span></div>
+    <div><b>{{ ref.credit }}</b><span>{{ tr('ref_credit_bal') }}</span></div>
+  </div>
+</section>
+
+<section class="grid3 ref-how">
+  <div class="card panel"><span class="ref-step">1</span><h3>{{ tr('ref_s1_h') }}</h3><p class="small muted">{{ tr('ref_s1_p', sites=ref.conf.referee_sites, trial=ref.conf.referee_trial_days) }}</p></div>
+  <div class="card panel"><span class="ref-step">2</span><h3>{{ tr('ref_s2_h', n=ref.conf.referrer_sites) }}</h3><p class="small muted">{{ tr('ref_s2_p', n=ref.conf.referrer_sites, cap=cap, free=free_sites) }}</p></div>
+  <div class="card panel"><span class="ref-step">3</span><h3>{{ tr('ref_s3_h', credit=ref.credit_each) }}</h3><p class="small muted">{{ tr('ref_s3_p', credit=ref.credit_each) }}</p></div>
+</section>
+
+<section class="card panel">
+  <div class="panel-head"><h2>{{ tr('ref_list_h') }}</h2></div>
+  {% if ref.rows %}
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>{{ tr('ref_col_who') }}</th><th>{{ tr('ref_col_plan') }}</th><th>{{ tr('ref_col_status') }}</th><th>{{ tr('ref_col_reward') }}</th></tr></thead>
+    <tbody>{% for r in ref.rows %}
+      <tr><td><strong>{{ r.who }}</strong><br><span class="small muted mono">{{ r.email }}</span></td><td>{{ r.plan }}</td>
+        <td><span class="pill {{ {'paid': 'up', 'active': 'up', 'joined': 'paused'}[r.status] }}">{{ r.status_label }}</span></td><td>{{ r.reward }}</td></tr>
+    {% endfor %}</tbody></table></div>
+  {% else %}
+  <div class="empty"><img src="/static/img/radar-rings.svg" alt="" width="140" height="140"><strong>{{ tr('ref_empty_h') }}</strong><span>{{ tr('ref_empty') }}</span></div>
+  {% endif %}
+  <p class="small muted panel-foot">{{ tr('ref_rules') }}</p>
+</section>
+{% endblock %}

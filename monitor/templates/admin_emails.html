@@ -1,0 +1,44 @@
+{% extends "app_base.html" %}
+{% import "_icons.html" as ic %}
+{% block title %}{{ tr('adm_nav_emails') }} · {{ app_name }}{% endblock %}
+{% block main %}
+<div class="topbar">
+  <div class="title"><h1>{{ tr('adm_lc_h') }}</h1><span class="small muted">{{ tr('adm_lc_p') }}</span></div>
+</div>
+{% if msg %}<div class="alert {{ 'ok' if msg_ok else 'err' }}" role="status">{{ msg }}</div>{% endif %}
+{% if not mail_ok %}<div class="alert err" role="alert">{{ tr('adm_lc_noemail') }}</div>{% endif %}
+{% if not on %}<div class="alert info" role="status">{{ tr('adm_lc_off_note') }}</div>{% endif %}
+
+<form method="post" action="/app/admin/emails/toggle" class="card panel">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="panel-head row-between"><div><label class="check"><input type="checkbox" name="on" value="1" {% if on %}checked{% endif %}><span><strong>{{ tr('adm_lc_on') }}</strong></span></label>
+    <p class="small muted">{{ tr('adm_lc_since', date=since) }} · {{ tr('adm_lc_unsub') }}: {{ optouts }}</p></div>
+    <button class="btn sm" type="submit">{{ tr('save') }}</button></div>
+  <div class="scroll"><table class="data">
+    <thead><tr><th scope="col"></th><th scope="col">{{ tr('adm_lc_day') }}</th><th scope="col">{{ tr('adm_lc_email') }}</th><th scope="col">{{ tr('adm_lc_cond') }}</th>
+      <th scope="col">{{ tr('adm_lc_sent') }}</th><th scope="col">{{ tr('adm_lc_clicked') }}</th><th scope="col">{{ tr('adm_lc_preview') }}</th></tr></thead>
+    <tbody>{% for r in rows %}
+      <tr class="{{ '' if r.on else 'lc-row-off' }}">
+        <td><input type="checkbox" name="k_{{ r.key }}" value="1" {% if r.on %}checked{% endif %} aria-label="{{ r.key }}"></td>
+        <td class="mono">{{ r.day }}</td>
+        <td><strong class="lc-subj">{{ r.subject_id if lang == 'id' else r.subject_en }}</strong><div class="sub">{{ r.goal }}</div></td>
+        <td class="small">{{ r.cond_label }}</td>
+        <td>{{ r.sent }}{% if r.failed %} <span class="pill down">{{ r.failed }} ✕</span>{% endif %}</td>
+        <td>{{ r.clicked }} <span class="sub">{{ r.ctr }}</span></td>
+        <td class="small"><a href="/app/admin/emails?preview={{ r.key }}&amp;lang=id#preview">ID</a> · <a href="/app/admin/emails?preview={{ r.key }}&amp;lang=en#preview">EN</a></td>
+      </tr>{% endfor %}</tbody>
+  </table></div>
+</form>
+
+{% if preview_key %}
+<section class="card panel" id="preview">
+  <div class="panel-head row-between"><h2>{{ tr('adm_lc_preview') }}: {{ preview_key }} ({{ preview_lang|upper }})</h2>
+    <form method="post" action="/app/admin/emails/test" class="row">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="key" value="{{ preview_key }}"><input type="hidden" name="lang" value="{{ preview_lang }}">
+      <a class="small" href="/app/admin/emails/{{ preview_key }}/preview?lang={{ preview_lang }}&amp;fmt=text" target="_blank" rel="noopener">Plain text</a>
+      <button class="btn sm" type="submit">{{ ic.icon('send', 16) }}{{ tr('adm_lc_test') }}</button>
+    </form></div>
+  <div class="panel-body"><iframe class="lc-frame" src="/app/admin/emails/{{ preview_key }}/preview?lang={{ preview_lang }}" title="{{ tr('adm_lc_preview') }}"></iframe></div>
+</section>
+{% endif %}
+{% endblock %}

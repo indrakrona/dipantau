@@ -8,6 +8,7 @@
 {% if msg %}<div class="alert {{ 'ok' if msg_ok else 'info' }}" role="status">{{ msg }}</div>{% endif %}
 <div class="alert info verify-note" role="note">{{ ic.icon('clock', 18) }}<span><strong>{{ tr('bill_verify_h') }}</strong> {{ tr('bill_verify_note') }}</span></div>
 {% if error %}<div class="alert err" role="alert">{{ error }}</div>{% endif %}
+{% if credit %}<div class="alert ok" role="note">{{ ic.icon('gift', 18) }}<span>{{ tr('ref_credit_avail', v=credit) }} <a href="/app/referral">{{ tr('ref_nav') }}</a></span></div>{% endif %}
 
 <section class="card plan-now">
   <div class="plan-now-main">
@@ -61,7 +62,8 @@
       {% if p.action %}
       <form method="post" action="/app/billing/choose" class="stack">
         <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="plan" value="{{ p.id }}"><input type="hidden" name="cycle" value="{{ cycle }}">
-        <button class="btn{{ '' if p.action == 'pay' and p.highlight else ' ghost' }}" type="submit">{{ p.label }}</button>
+        {% if p.action == 'trial' %}<input type="hidden" name="action" value="trial">{% endif %}
+        <button class="btn{{ '' if p.action in ('pay', 'trial') and p.highlight else ' ghost' }}" type="submit">{{ p.label }}</button>
         {% if p.note %}<span class="small muted">{{ p.note }}</span>{% endif %}
       </form>
       {% endif %}

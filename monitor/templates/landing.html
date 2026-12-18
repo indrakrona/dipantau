@@ -11,7 +11,7 @@
     <h1>{{ tr('hero_h') }}</h1>
     <p class="lead">{{ tr('hero_p', app=app_name) }}</p>
     <div class="row">
-      <a class="btn lg" href="{{ '/signup' if allow_signup else '#pricing' }}">{{ tr('start') }}{{ ic.icon('arrow-right', 18) }}</a>
+      <a class="btn lg" href="{{ '/signup?plan=free' if allow_signup else '#pricing' }}">{{ tr('start_free_hero') }}{{ ic.icon('arrow-right', 18) }}</a>
       <a class="btn lg ghost" href="#how">{{ tr('cta_how') }}</a>
     </div>
     <div class="trust">
@@ -76,6 +76,13 @@
       <input type="radio" name="cyc" id="cyc-m" checked><label for="cyc-m">{{ tr('billed_monthly') }}</label>
       <input type="radio" name="cyc" id="cyc-y"><label for="cyc-y">{{ tr('billed_yearly') }} <em>{{ tr('two_months_free') }}</em></label>
       <div class="grid3 plans-grid">
+        <div class="card plan plan-free">
+          <div class="plan-top"><h3>Free</h3><span class="badge soft">{{ tr('forever') }}</span></div>
+          <p class="muted">{{ tr('p_free_d') }}</p>
+          <p class="price">Rp 0<small> {{ tr('per_month') }}</small></p>
+          <ul class="ticks">{% for item in tr('p_free_i', sites=pricing.free.sites) %}<li>{{ tick }}{{ item }}</li>{% endfor %}</ul>
+          {% if allow_signup %}<a class="btn ghost" href="/signup?plan=free">{{ tr('start_free') }}</a>{% endif %}
+        </div>
         {% for p in [('Basic', 'basic', false), ('Business', 'business', true)] %}{% set pr = pricing[p[1]] %}
         <div class="card plan{{ ' hi' if p[2] }}">
           <div class="plan-top"><h3>{{ p[0] }}</h3>{% if p[2] %}<span class="badge">{{ tr('popular') }}</span>{% endif %}</div>

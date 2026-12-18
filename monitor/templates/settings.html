@@ -33,6 +33,15 @@
   </section>
 </div>
 
+<section class="card panel" id="emails">
+  <div class="panel-head"><div><h2>{{ tr('emails_h') }}</h2><p class="small muted">{{ tr('emails_p') }}</p></div></div>
+  <form method="post" action="/app/settings/emails" class="panel-body row">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label class="check"><input type="checkbox" name="tips" value="1" {% if not user.email_optout %}checked{% endif %}><span>{{ tr('emails_tips') }}</span></label>
+    <button class="btn ghost sm" type="submit">{{ tr('save') }}</button>
+  </form>
+</section>
+
 <section class="card panel kyc-panel" id="company">
   <div class="panel-head"><div><h2>{{ tr('kyc_h') }}</h2><p class="small muted">{{ tr('kyc_p') }}</p></div>
     <div class="kyc-meter"><progress max="100" value="{{ kyc_pct }}" aria-label="{{ tr('kyc_done', n=kyc_pct) }}">{{ kyc_pct }}%</progress><b>{{ kyc_pct }}%</b></div></div>

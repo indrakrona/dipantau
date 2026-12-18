@@ -172,3 +172,18 @@ per client on the admin user page. Alerts only go to as many contacts as the pla
   Google/Bing verification, robots rules, AI-crawler access, FAQ (also FAQPage schema), llms.txt intro.
   Generated: `/sitemap.xml`, `/robots.txt`, `/llms.txt`, JSON-LD (Organization, WebSite, SoftwareApplication with
   prices, FAQPage, BlogPosting, BreadcrumbList, ContactPage), canonical and Open Graph tags.
+
+
+## Free plan, referrals and onboarding e-mails
+
+- **Free plan** (default at sign-up): `FREE_SITES` websites (10), 5-minute checks, Telegram and e-mail only, no expiry.
+  A Free account can start one 14-day trial of Basic or Business from Billing. A paid plan or trial that is not paid
+  (grace included) falls back to Free instead of pausing: checks slow to 5 minutes, sites over the limit are paused.
+- **Referrals** (`monitor/referral.py`, page `/app/referral`, admin `/app/admin/referrals`): every account has a link
+  `/r/CODE`. The new account gets +2 Free websites or a 30-day paid trial; the inviter gets +2 Free websites when the
+  friend's first site answers a check (max +15) and Rp 50.000 credit when the friend pays. Credit comes off the
+  inviter's next invoices automatically (and goes back if that invoice is voided). All values are set on the admin page.
+- **Onboarding e-mails** (`monitor/lifecycle.py`, copy in `monitor/lifecycle_content.py`, template
+  `templates/email/lifecycle.html`, admin `/app/admin/emails`): 9 e-mails over 21 days, EN/ID, sent through SMTP (SES)
+  08:00–20:00 WIB, max one a day, only to accounts created after the series was switched on. One-click unsubscribe
+  (`List-Unsubscribe`), clicks tracked through `/e/{id}`, previews and test sends on the admin page.

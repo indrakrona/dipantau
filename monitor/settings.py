@@ -51,6 +51,7 @@ SMTP_PORT = int(os.getenv("SMTP_PORT", "465"))
 SMTP_USER = os.getenv("SMTP_USER", "")
 SMTP_PASS = os.getenv("SMTP_PASS", "")
 SMTP_FROM = os.getenv("SMTP_FROM", SMTP_USER)
+SMTP_STARTTLS = _bool("SMTP_STARTTLS", True)  # ports other than 465; false only for a local test server
 
 # WhatsApp via Api.co.id (official WhatsApp Business API)
 APICOID_API_KEY = os.getenv("APICOID_API_KEY", "")
@@ -72,6 +73,10 @@ TRIAL_DAYS = int(os.getenv("TRIAL_DAYS", "14"))
 GRACE_DAYS = int(os.getenv("GRACE_DAYS", "3"))
 PRICE_BASIC = int(os.getenv("PRICE_BASIC", "50000"))
 PRICE_BUSINESS = int(os.getenv("PRICE_BUSINESS", "200000"))
+FREE_SITES = int(os.getenv("FREE_SITES", "10"))
+# Onboarding / lifecycle e-mails (sent through the same SMTP account, e.g. Amazon SES)
+LIFECYCLE_FROM = os.getenv("LIFECYCLE_FROM", "")   # empty = SMTP_FROM
+LIFECYCLE_REPLY_TO = os.getenv("LIFECYCLE_REPLY_TO", "")
 # Bank accounts shown on invoices, separated by ";", each "Bank|Account number|Account holder",
 # e.g. "BCA|1234567890|PT Krona Digital Jaya Inti"
 BANK_ACCOUNTS = [

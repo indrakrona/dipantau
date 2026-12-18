@@ -9,6 +9,7 @@ import socket
 import ssl
 import time
 from dataclasses import dataclass
+from email import policy as email_policy
 from email.message import EmailMessage
 from urllib.parse import urlparse
 
@@ -265,17 +266,25 @@ class Notifier:
         return payload.get("message_id") if isinstance(payload, dict) else None
 
     @staticmethod
-    def email(to, subject, text):
-        msg = EmailMessage()
+    def email(to, subject, text, html=None, headers=None, sender=None, reply_to=None):
+        # long ASCII headers (List-Unsubscribe URLs) must stay plain: fold at 998, not encode at 78
+        msg = EmailMessage(policy=email_policy.SMTP.clone(max_line_length=998))
         msg["Subject"] = subject
-        msg["From"] = cfg.SMTP_FROM
+        msg["From"] = sender or cfg.SMTP_FROM
         msg["To"] = to
-        msg.set_content(text)
+        if reply_to:
+            msg["Reply-To"] = reply_to
+        for k, v in (headers or {}).items():
+            msg[k] = v
+        msg.set_content(text, cte="quoted-printable")
+        if html:
+            msg.add_alternative(html, subtype="html", cte="quoted-printable")
         if cfg.SMTP_PORT == 465:
             server = smtplib.SMTP_SSL(cfg.SMTP_HOST, cfg.SMTP_PORT, timeout=20)
         else:
             server = smtplib.SMTP(cfg.SMTP_HOST, cfg.SMTP_PORT, timeout=20)
-            server.starttls()
+            if cfg.SMTP_STARTTLS:
+                server.starttls()
         with server as s:
             if cfg.SMTP_USER:
                 s.login(cfg.SMTP_USER, cfg.SMTP_PASS)

@@ -23,6 +23,8 @@ from . import pricing as pr
 from . import report
 from . import geo, legal, site
 from . import billing as bl
+from . import lifecycle as lc
+from . import referral as rf
 from . import settings as cfg
 from .engine import build_alert, fmt_date, fmt_time, host_is_public
 from .i18n import LANGS, fmt_duration, t
@@ -127,7 +129,7 @@ def chart_path(series, width=640, height=120, pad=8):
 
 # --------------------------------------------------------------------------- app
 
-def build_app(store, engine, notifier, billing=None):
+def build_app(store, engine, notifier, billing=None, lifecycle=None):
     limiter = LoginLimiter()
 
     def lang_of(request):
@@ -296,11 +298,30 @@ def build_app(store, engine, notifier, billing=None):
     async def signup_page(request):
         if request.get("user"):
             redirect("/app")
-        values = {"plan": request.query.get("plan") if request.query.get("plan") in bl.PAID else "business",
+        values = {"plan": request.query.get("plan") if request.query.get("plan") in bl.SIGNUP_PLANS else "free",
                   "cycle": request.query.get("cycle") if request.query.get("cycle") in bl.CYCLES else "monthly",
-                  "promo": re.sub(r"[^A-Za-z0-9_-]", "", request.query.get("promo", ""))[:32].upper()}
-        return render(request, "auth.html", mode="signup", values=values, next="",
+                  "promo": re.sub(r"[^A-Za-z0-9_-]", "", request.query.get("promo", ""))[:32].upper(),
+                  "ref": rf.clean_code(request.query.get("ref") or request.cookies.get(rf.COOKIE, ""))}
+        return render(request, "auth.html", mode="signup", values=values, next="", invite=invite_view(values["ref"], lang_of(request)),
                       meta=site.meta(store, "/signup", lang_of(request), page="signup"))
+
+    def invite_view(code, lang):
+        """Banner on the sign-up page for someone who came through a referral link."""
+        u = rf.referrer_for(store, code)
+        if not u:
+            return None
+        c = rf.conf(store)
+        return {"who": (u["name"] or "").split(" ")[0], "sites": c["referee_sites"], "trial": c["referee_trial_days"],
+                "free_sites": bl.PLANS["free"]["sites"] + c["referee_sites"]}
+
+    async def referral_link(request):
+        """/r/CODE: remember the inviter for 60 days and open the sign-up page."""
+        code = rf.clean_code(request.match_info["code"])
+        resp = web.HTTPSeeOther("/signup?" + urlencode({"ref": code}) if rf.referrer_for(store, code) else "/signup")
+        if rf.referrer_for(store, code):
+            resp.set_cookie(rf.COOKIE, code, max_age=rf.COOKIE_DAYS * 86400, samesite="Lax", secure=cfg.SECURE_COOKIES,
+                            httponly=True)
+        raise resp
 
     async def signup_post(request):
         data = await form(request)
@@ -310,9 +331,10 @@ def build_app(store, engine, notifier, billing=None):
             raise web.HTTPForbidden()
         email, name = data.get("email", "").lower(), data.get("name", "")
         password, company = data.get("password", ""), data.get("company", "")
-        plan = data.get("plan") if data.get("plan") in bl.PAID else "business"
+        plan = data.get("plan") if data.get("plan") in bl.SIGNUP_PLANS else "free"
         cycle = data.get("cycle") if data.get("cycle") in bl.CYCLES else "monthly"
-        promo_code = data.get("promo", "").strip().upper()[:32]
+        ref_code = rf.clean_code(data.get("ref") or request.cookies.get(rf.COOKIE, ""))
+        promo_code = data.get("promo", "").strip().upper()[:32] if plan != "free" else ""
         promo = None
         error = None
         if promo_code:
@@ -332,12 +354,58 @@ def build_app(store, engine, notifier, billing=None):
         if error:
             return render(request, "auth.html", 400, mode="signup", error=error,
                           values={"email": email, "name": name, "company": company, "plan": plan, "cycle": cycle,
-                                  "promo": promo_code}, next="")
+                                  "promo": promo_code, "ref": ref_code}, next="", invite=invite_view(ref_code, lang))
         user_id = store.create_user(email, name[:100], company[:100], password, lang,
                                     is_admin=email in cfg.ADMIN_EMAILS, plan=plan, cycle=cycle)
         if promo:
             pr.attach(store, user_id, promo)
-        raise start_session(user_id, "/app")
+        inviter = rf.referrer_for(store, ref_code, email)
+        if inviter:
+            rf.on_signup(store, inviter, user_id, plan)
+        if lifecycle:
+            asyncio.create_task(lifecycle.welcome(user_id))
+        resp = start_session(user_id, "/app")
+        resp.del_cookie(rf.COOKIE)
+        raise resp
+
+    # e-mail links -------------------------------------------------------------
+    async def email_click(request):
+        """/e/{send id}?to=/path: count the click, then go to the page (own site only)."""
+        try:
+            store.email_click_id(int(request.match_info["id"]))
+        except (ValueError, Exception):
+            pass
+        raise web.HTTPFound(safe_next(request.query.get("to"), "/app"))
+
+    async def unsubscribe(request):
+        """One-click unsubscribe from lifecycle e-mails (GET shows a page, POST unsubscribes, as RFC 8058 wants)."""
+        try:
+            uid = int(request.query.get("u", "0"))
+        except ValueError:
+            uid = 0
+        tok = request.query.get("t", "")
+        u = store.user(uid) if uid else None
+        if not u or not lc.valid_unsub(store, uid, tok):
+            raise web.HTTPNotFound()
+        lang = u["lang"]
+        done = None
+        if request.method == "POST":
+            data = await request.post()
+            optout = data.get("action", "out") != "in"
+            store.set_email_optout(uid, optout)
+            done = "out" if optout else "in"
+        html = env.get_template("unsubscribe.html").render(
+            tr=lambda key, **kw: t(lang, key, **kw), lang=lang, app_name=cfg.APP_NAME, email=u["email"],
+            optout=bool(store.user(uid)["email_optout"]), done=done, action=f"/email/unsubscribe?u={uid}&t={tok}")
+        return web.Response(text=html, content_type="text/html")
+
+    # referral page --------------------------------------------------------------
+    async def referral_page(request):
+        user = request["user"]
+        lang = user["lang"]
+        v = rf.view(store, user, lang)
+        return render(request, "referral.html", page="referral", ref=v,
+                      free_sites=bl.PLANS["free"]["sites"], cap=v["conf"]["cap_sites"])
 
     async def logout(request):
         data = await form(request)
@@ -877,6 +945,9 @@ def build_app(store, engine, notifier, billing=None):
             if data.get("lang") in LANGS:
                 store.set_user_lang(user["id"], data["lang"])
             redirect("/app/settings", msg="saved", ok="1")
+        if which == "emails":
+            store.set_email_optout(user["id"], data.get("tips") != "1")
+            redirect("/app/settings", msg="saved", ok="1")
         if which == "password":
             from .db import verify_password
             if not verify_password(data.get("current", ""), user["password_hash"]):
@@ -924,7 +995,9 @@ def build_app(store, engine, notifier, billing=None):
 
     def pricing_table():
         """Prices for the public pages (landing, sign-up)."""
-        out = {}
+        fr = bl.PLANS["free"]
+        out = {"free": {"monthly": bl.rupiah(0), "yearly": bl.rupiah(0), "sites": fr["sites"], "contacts": fr["contacts"],
+                        "every": fr["interval"] // 60, "monthly_was": None, "yearly_was": None, "sale_pct": 0}}
         for p in bl.PAID:
             fm, m, s = pr.sale_price(store, p, "monthly")
             fy, y, _ = pr.sale_price(store, p, "yearly")
@@ -940,7 +1013,8 @@ def build_app(store, engine, notifier, billing=None):
             **dict(inv), "total_fmt": bl.rupiah(inv["total"]), "amount_fmt": bl.rupiah(inv["amount"]),
             "discount_fmt": bl.rupiah(inv["discount"]), "plan_name": bl.PLAN_NAMES.get(inv["plan"], inv["plan"]),
             "promo_fmt": bl.rupiah(inv["promo_amount"]) if inv["promo_amount"] else "",
-            "subtotal_fmt": bl.rupiah(max(inv["amount"] - inv["discount"] - inv["promo_amount"], 0)),
+            "subtotal_fmt": bl.rupiah(max(inv["amount"] - inv["discount"] - inv["promo_amount"] - inv["credit_amount"], 0)),
+            "credit_fmt": bl.rupiah(inv["credit_amount"]) if inv["credit_amount"] else "",
             "vat_fmt": bl.rupiah(inv["vat_amount"]), "vat_base_fmt": bl.rupiah(inv["vat_base"]),
             "vat_rate_fmt": f"{inv['vat_rate']:g}%", "vat_eff": (f"{inv['vat_rate'] * 11 / 12:g}%" if inv["vat_dpp"] == "11/12" else ""),
             "status_label": t(lang, "inv_" + inv["status"]), "kind_label": t(lang, "kind_" + inv["kind"]),
@@ -1061,6 +1135,9 @@ def build_app(store, engine, notifier, billing=None):
                      pause=fmt_date(sub["period_end"] + bl.GRACE_DAYS * bl.DAY, lang))
         elif st == "paused":
             line = t(lang, "bill_paused_since", date=fmt_date(sub["period_end"] + bl.GRACE_DAYS * bl.DAY, lang))
+        elif sub["plan"] == "free":
+            lim = bl.limits(sub)
+            line = t(lang, "bill_free_line", sites=lim["sites"])
         elif sub["period_end"] is None:
             line = t(lang, "bill_no_expiry")
         else:
@@ -1077,6 +1154,10 @@ def build_app(store, engine, notifier, billing=None):
                 scheduled = (sub["next_plan"] or sub["plan"]) == plan and (sub["next_cycle"] or cur_cycle) == cycle
                 pv["action"] = None if scheduled else "switch"
                 pv["label"] = t(lang, "switch_at_renewal", plan=pv["name"], cycle=t(lang, "cyc_" + cycle).lower())
+            elif sub["plan"] == "free" and not sub["trial_used"]:
+                pv["action"] = "trial"
+                pv["label"] = t(lang, "start_trial_of", plan=pv["name"], n=bl.TRIAL_DAYS)
+                pv["note"] = t(lang, "trial_from_free_note")
             else:
                 kind = q[0]
                 pv["action"] = "pay"
@@ -1098,6 +1179,7 @@ def build_app(store, engine, notifier, billing=None):
             status_line=line, limits=plan_view(sub["plan"], lang, sub)["limits"],
             next_plan=nxt, options=options, invoices=[invoice_view(i, lang) for i in store.invoices_for(user["id"])],
             unpaid=store.unpaid_invoice(user["id"]), promo=promo_state(sub, lang),
+            credit=bl.rupiah(sub["credit"]) if sub["credit"] else None,
         )
 
     def promo_state(sub, lang):
@@ -1141,6 +1223,10 @@ def build_app(store, engine, notifier, billing=None):
         if plan not in bl.PAID or cycle not in bl.CYCLES:
             raise web.HTTPBadRequest()
         sub = store.subscription(user["id"])
+        if data.get("action") == "trial":
+            if bl.start_trial(store, user["id"], plan, cycle):
+                redirect("/app/billing", msg="msg_trial_started", ok="1")
+            redirect("/app/billing")
         if data.get("action") == "keep":
             store.update_subscription(user["id"], next_plan=None, next_cycle=None)
             redirect("/app/billing", msg="saved", ok="1")
@@ -1391,7 +1477,7 @@ def build_app(store, engine, notifier, billing=None):
                           render=render, form=form, check_csrf=check_csrf,
                           redirect=redirect, safe_next=safe_next, fmt_date=fmt_date, fmt_time=fmt_time, ago=ago,
                           invoice_view=invoice_view, bank_accounts=bank_accounts, qris_info=qris_info,
-                          user_limits=user_limits, intervals=INTERVALS)
+                          user_limits=user_limits, intervals=INTERVALS, lifecycle=lifecycle, env=env)
 
     app = web.Application(middlewares=[session_mw], client_max_size=cfg.PROOF_MAX_BYTES + 256 * 1024)
     app.add_routes([
@@ -1412,7 +1498,7 @@ def build_app(store, engine, notifier, billing=None):
         web.post(r"/app/contacts/people/{id:\d+}", person_action),
         web.post(r"/app/contacts/people/{id:\d+}/{action:delete}", person_action),
         web.get("/app/settings", settings_page),
-        web.post("/app/settings/{which:profile|password}", settings_post),
+        web.post("/app/settings/{which:profile|password|emails}", settings_post),
         web.post("/app/settings/alerts", alerts_save),
         web.post("/app/settings/kyc", kyc_save),
         web.post("/app/billing/promo", billing_promo),
@@ -1436,9 +1522,15 @@ def build_app(store, engine, notifier, billing=None):
         web.post("/app/admin/banks", admin_banks),
         web.get("/app/admin/claim", admin_claim), web.post("/app/admin/claim", admin_claim),
         web.post("/webhooks/apicoid", apicoid_webhook),
+        web.get(r"/r/{code}", referral_link),
+        web.get(r"/e/{id:\d+}", email_click),
+        web.get("/email/unsubscribe", unsubscribe), web.post("/email/unsubscribe", unsubscribe),
+        web.get("/app/referral", referral_page),
         web.static("/static", HERE / "static"),
     ])
     app.add_routes(admin_mod.routes(ctx))
+    from . import growth_admin
+    app.add_routes(growth_admin.routes(ctx))
     try:
         from . import media as media_mod
         media_mod.backfill(store)
@@ -1454,4 +1546,5 @@ def build_app(store, engine, notifier, billing=None):
 
 _MSG_KEYS = {"site_added", "saved", "pw_changed", "msg_invoice_made", "msg_switch_set", "msg_cancelled",
              "msg_proof_sent", "adm_approved", "adm_rejected", "adm_saved", "adm_deleted", "adm_deleted_article", "media_uploaded", "media_deleted",
-             "promo_created", "promo_applied", "promo_applied_inv", "kyc_saved", "inc_note_saved", "inc_ack_done"}
+             "promo_created", "promo_applied", "promo_applied_inv", "kyc_saved", "inc_note_saved", "inc_ack_done",
+             "msg_trial_started", "lc_test_sent", "lc_test_failed"}

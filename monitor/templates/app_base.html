@@ -14,6 +14,7 @@
       <a href="/app/incidents" {% if page in ('incidents', 'incident') %}aria-current="page"{% endif %}>{{ ic.icon('alert-triangle') }}{{ tr('incidents') }}</a>
       <a href="/app/contacts" {% if page == 'contacts' %}aria-current="page"{% endif %}>{{ ic.icon('users') }}{{ tr('alert_contacts') }}</a>
       <a href="/app/billing" {% if page == 'billing' %}aria-current="page"{% endif %}>{{ ic.icon('calendar') }}{{ tr('billing') }}{% if bill and bill.tone == 'err' %}<span class="nav-badge red" aria-label="{{ tr('bn_unpaid_short') }}">!</span>{% endif %}</a>
+      <a href="/app/referral" {% if page == 'referral' %}aria-current="page"{% endif %}>{{ ic.icon('gift') }}{{ tr('ref_nav') }}<span class="nav-badge soft">{{ tr('ref_nav_badge') }}</span></a>
     </nav>
     {% if user.is_admin %}
     <nav aria-label="{{ tr('admin') }}" class="admin-nav">
@@ -22,6 +23,8 @@
       <a href="/app/admin/users" {% if page == 'admin_users' %}aria-current="page"{% endif %}>{{ ic.icon('users') }}{{ tr('adm_nav_users') }}</a>
       <a href="/app/admin/billing" {% if page == 'admin_billing' %}aria-current="page"{% endif %}>{{ ic.icon('check-circle') }}{{ tr('adm_nav_payments') }}{% if admin_badge %}<span class="nav-badge">{{ admin_badge }}</span>{% endif %}</a>
       <a href="/app/admin/pricing" {% if page == 'admin_pricing' %}aria-current="page"{% endif %}>{{ ic.icon('chart') }}{{ tr('adm_nav_pricing') }}</a>
+      <a href="/app/admin/referrals" {% if page == 'admin_referrals' %}aria-current="page"{% endif %}>{{ ic.icon('users') }}{{ tr('adm_nav_referrals') }}</a>
+      <a href="/app/admin/emails" {% if page == 'admin_emails' %}aria-current="page"{% endif %}>{{ ic.icon('mail') }}{{ tr('adm_nav_emails') }}</a>
       <a href="/app/admin/settings" {% if page == 'admin_settings' %}aria-current="page"{% endif %}>{{ ic.icon('settings') }}{{ tr('adm_nav_settings') }}</a>
       <span class="nav-label sub">{{ ic.icon('globe', 14) }}{{ tr('adm_section_site') }}</span>
       <a href="/app/admin/articles" {% if page == 'admin_articles' %}aria-current="page"{% endif %}>{{ ic.icon('chart') }}{{ tr('adm_nav_articles') }}</a>

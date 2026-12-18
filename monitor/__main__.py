@@ -13,6 +13,7 @@ from aiohttp import web
 
 from . import settings as cfg
 from .billing import Billing
+from .lifecycle import Lifecycle
 from .db import Store
 from .engine import Engine, Notifier, SafeResolver
 from .web import build_app
@@ -38,7 +39,8 @@ async def serve():
         notifier = Notifier(api_session, store)
         engine = Engine(store, check_session, notifier, api_session)
         billing = Billing(store, notifier)
-        runner = web.AppRunner(build_app(store, engine, notifier, billing), access_log=None)
+        lifecycle = Lifecycle(store, notifier)
+        runner = web.AppRunner(build_app(store, engine, notifier, billing, lifecycle), access_log=None)
         await runner.setup()
         await web.TCPSite(runner, "0.0.0.0", cfg.PORT).start()
         channels = [c for c in ("whatsapp", "telegram", "email") if notifier.enabled(c)]
@@ -47,7 +49,7 @@ async def serve():
         log.info("Billing: bank transfer to %d account(s) · admins: %s", len(cfg.BANK_ACCOUNTS),
                  ", ".join(cfg.ADMIN_EMAILS) or "NONE (set ADMIN_EMAILS)")
         tasks = [asyncio.create_task(c) for c in (
-            engine.scheduler(), engine.ssl_loop(), engine.prune_loop(), engine.telegram_listener(), billing.loop())]
+            engine.scheduler(), engine.ssl_loop(), engine.prune_loop(), engine.telegram_listener(), billing.loop(), lifecycle.loop())]
         stop = asyncio.Event()
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGINT, signal.SIGTERM):

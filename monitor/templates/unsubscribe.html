@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>{{ tr('unsub_title') }} · {{ app_name }}</title>
+<link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main class="auth">
+  <a class="brand" href="/" aria-label="{{ app_name }}"><img src="/static/img/favicon.svg" width="30" height="30" alt=""><span class="wm"><span class="wm-di">di</span>Pantau</span></a>
+  <div class="card">
+    <h1>{{ tr('unsub_title') }}</h1>
+    {% if done == 'out' %}<div class="alert ok" role="status">{{ tr('unsub_done', email=email) }}</div>
+    {% elif done == 'in' %}<div class="alert ok" role="status">{{ tr('unsub_back', email=email) }}</div>{% endif %}
+    <p class="muted">{{ tr('unsub_p') }}</p>
+    <form method="post" action="{{ action }}" class="stack">
+      {% if optout %}
+        <input type="hidden" name="action" value="in">
+        <button class="btn ghost" type="submit">{{ tr('unsub_resub') }}</button>
+      {% else %}
+        <input type="hidden" name="action" value="out">
+        <button class="btn" type="submit">{{ tr('unsub_btn') }}</button>
+      {% endif %}
+    </form>
+    <p class="small muted"><a href="/app">{{ tr('dashboard') }}</a></p>
+  </div>
+</main>
+</body>
+</html>
