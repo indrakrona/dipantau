@@ -1,0 +1,53 @@
+{% extends "app_base.html" %}
+{% import "_icons.html" as ic %}
+{% block title %}{{ tr('add_site') }} · {{ app_name }}{% endblock %}
+{% block main %}
+<div class="topbar">
+  <div class="title"><h1>{{ tr('add_site') }}</h1><span class="small muted">{{ tr('sites_used', n=used, max=max_sites) }}</span></div>
+</div>
+{% if error %}<div class="alert err" role="alert">{{ error }}</div>{% endif %}
+
+<div class="add-grid">
+  <section class="card panel">
+    <div class="panel-head"><div><h2>{{ tr('new_site_h') }}</h2><p class="small muted">{{ tr('new_site_p') }}</p></div></div>
+    {% if used >= max_sites %}
+    <div class="panel-body"><div class="alert warn">{{ tr('new_site_full', max=max_sites) }} <a href="/app/billing">{{ tr('see_plans') }}</a></div></div>
+    {% else %}
+    <form method="post" action="/app/sites" class="panel-body stack">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="field"><label for="url">{{ tr('site_url') }}</label>
+        <input id="url" name="url" type="url" required autofocus placeholder="https://www.example.co.id" value="{{ values.url or '' }}"></div>
+      <div class="field"><label for="name">{{ tr('site_name') }}</label>
+        <input id="name" name="name" type="text" placeholder="{{ tr('site_name_hint') }}" value="{{ values.name or '' }}"></div>
+      <div class="form-grid tight two">
+        <div class="field"><label for="interval">{{ tr('site_interval') }}</label>
+          <select id="interval" name="interval">
+            {% for m in intervals %}<option value="{{ m }}" {% if values.interval == m|string %}selected{% endif %}>{{ tr('minutes', n=m) }}</option>{% endfor %}
+          </select></div>
+        <div class="field"><label for="keyword">{{ tr('site_keyword') }}</label>
+          <input id="keyword" name="keyword" type="text" value="{{ values.keyword or '' }}" aria-describedby="kw-hint"{% if not keyword_ok %} disabled{% endif %}>
+          <span class="hint" id="kw-hint">{% if keyword_ok %}{{ tr('site_keyword_hint') }}{% else %}{{ tr('keyword_business') }} <a href="/app/billing">{{ tr('upgrade_to', plan='Business') }}</a>{% endif %}</span></div>
+      </div>
+      <div class="quota">
+        <div class="quota-top"><span>{{ tr('hero_quota') }}</span><b>{{ used }} / {{ max_sites }}</b></div>
+        <progress max="{{ max_sites }}" value="{{ used }}" aria-label="{{ tr('sites_used', n=used, max=max_sites) }}"></progress>
+      </div>
+      <div><button class="btn" type="submit">{{ ic.icon('plus', 16) }}{{ tr('start_monitoring') }}</button></div>
+    </form>
+    {% endif %}
+  </section>
+
+  <aside class="card next-card">
+    <img class="next-art" src="/static/img/radar-rings.svg" alt="" width="800" height="800">
+    <h2>{{ tr('next_h') }}</h2>
+    <ol class="next-steps">
+      <li><span class="next-ic">{{ ic.icon('pulse', 18) }}</span><div><strong>{{ tr('next_1_t') }}</strong><span>{{ tr('next_1_s') }}</span></div></li>
+      <li><span class="next-ic">{{ ic.icon('shield-check', 18) }}</span><div><strong>{{ tr('next_2_t') }}</strong><span>{{ tr('next_2_s') }}</span></div></li>
+      <li><span class="next-ic">{{ ic.icon('bell', 18) }}</span><div><strong>{{ tr('next_3_t') }}</strong>
+        <span>{% for k in ['telegram', 'email', 'whatsapp'] %}{% if ladder.minutes[k] is not none %}{{ tr('esc_ch_' ~ k) }} {{ tr('next_after', n=ladder.minutes[k]) }}{% if not loop.last %} · {% endif %}{% endif %}{% endfor %}</span></div></li>
+      <li><span class="next-ic">{{ ic.icon('users', 18) }}</span><div><strong>{{ tr('next_4_t') }}</strong>
+        <span>{% if contacts_count %}{{ tr('next_4_ok', n=contacts_count) }}{% else %}{{ tr('next_4_none') }} <a href="/app/contacts">{{ tr('add_contacts') }}</a>{% endif %}</span></div></li>
+    </ol>
+  </aside>
+</div>
+{% endblock %}

@@ -409,8 +409,32 @@ def build_app(store, engine, notifier, billing=None):
             max_sites=user_limits(user)["sites"] if user["is_admin"] else min(cfg.MAX_SITES_PER_USER, user_limits(user)["sites"]),
             intervals=[m for m in INTERVALS if m * 60 >= max(cfg.MIN_INTERVAL, user_limits(user)["interval"])],
             keyword_ok=user_limits(user)["keyword"], critical_ok=user_limits(user)["critical"],
-            error=error, values=values or {}, open_add=bool(error) or not rows,
+            hero=status_hero(rows, lang),
         )
+
+    def status_hero(rows, lang):
+        active = [r for r in rows if not r["paused"]]
+        down = [r for r in active if r["state"] == "down"]
+        if not rows:
+            return {"tone": "idle", "title": t(lang, "hero_empty_t"), "sub": t(lang, "hero_empty_s")}
+        if down:
+            return {"tone": "down", "title": t(lang, "hero_down_t1" if len(down) == 1 else "hero_down_t", n=len(down)),
+                    "sub": ", ".join(r["name"] for r in down[:3]) + (" …" if len(down) > 3 else "")}
+        if not active:
+            return {"tone": "idle", "title": t(lang, "hero_paused_t"), "sub": t(lang, "hero_paused_s")}
+        return {"tone": "up", "title": t(lang, "hero_up_t1" if len(active) == 1 else "hero_up_t", n=len(active)), "sub": t(lang, "hero_up_s")}
+
+    def site_form_ctx(user):
+        lim = user_limits(user)
+        max_sites = lim["sites"] if user["is_admin"] else min(cfg.MAX_SITES_PER_USER, lim["sites"])
+        return dict(max_sites=max_sites, used=store.count_sites(user["id"]),
+                    intervals=[m for m in INTERVALS if m * 60 >= max(cfg.MIN_INTERVAL, lim["interval"])],
+                    keyword_ok=lim["keyword"], ladder=ladder_view(user), contacts_count=store.count_people(user["id"]))
+
+    async def site_new(request, error=None, values=None, status=200):
+        user = request["user"]
+        return render(request, "site_new.html", status, page="site_new", error=error, values=values or {},
+                      **site_form_ctx(user))
 
     def cause_of(reason):
         """Short cause category for an outage reason, for labels and advice."""
@@ -456,13 +480,13 @@ def build_app(store, engine, notifier, billing=None):
         interval = max(minutes * 60, cfg.MIN_INTERVAL, lim["interval"])
         parsed = urlparse(url)
         if parsed.scheme not in ("http", "https") or not parsed.hostname or len(url) > 500:
-            return await dashboard(request, t(lang, "err_url"), data, 400)
+            return await site_new(request, t(lang, "err_url"), data, 400)
         if not await host_is_public(parsed.hostname):
-            return await dashboard(request, t(lang, "err_private"), data, 400)
+            return await site_new(request, t(lang, "err_private"), data, 400)
         max_sites = min(cfg.MAX_SITES_PER_USER, lim["sites"]) if not user["is_admin"] else lim["sites"]
         if store.count_sites(user["id"]) >= max_sites:
             plan = bl.PLAN_NAMES.get(store.subscription(user["id"])["plan"], "")
-            return await dashboard(request, t(lang, "err_plan_limit", plan=plan, max=max_sites), data, 400)
+            return await site_new(request, t(lang, "err_plan_limit", plan=plan, max=max_sites), data, 400)
         store.add_site(user["id"], (name or parsed.hostname)[:100], url, keyword[:200] or None, interval)
         redirect("/app", msg="site_added", ok="1")
 
@@ -1296,6 +1320,7 @@ def build_app(store, engine, notifier, billing=None):
         web.post("/logout", logout),
         web.get("/app", dashboard),
         web.post("/app/sites", add_site),
+        web.get("/app/sites/new", site_new),
         web.post(r"/app/sites/{id:\d+}/{action:delete|pause|resume|check|critical|normal}", site_action),
         web.get("/app/incidents", incidents_page),
         web.get("/app/contacts", contacts_page),

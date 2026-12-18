@@ -1,0 +1,113 @@
+{% extends "app_base.html" %}
+{% import "_icons.html" as ic %}
+{% import "_ui.html" as ui %}
+{% block title %}{{ tr('ds_title') }} · {{ app_name }}{% endblock %}
+{% block main %}
+<section class="ds-hero">
+  <img class="ds-hero-art" src="/static/img/pulse-band.svg" alt="" width="1600" height="240">
+  <div class="ds-hero-body">
+    {{ ui.brand(app_name, true) }}
+    <h1>{{ tr('ds_title') }}</h1>
+    <p>{{ tr('ds_p') }}</p>
+    <nav class="ds-toc" aria-label="{{ tr('ds_title') }}">
+      {% for k in ['colors', 'type', 'space', 'icons', 'graphics', 'components', 'logo'] %}<a href="#ds-{{ k }}">{{ tr('ds_' ~ k) }}</a>{% endfor %}
+    </nav>
+  </div>
+</section>
+
+<section class="card panel" id="ds-colors">
+  <div class="panel-head"><div><h2>{{ tr('ds_colors') }}</h2><p class="small muted">{{ tr('ds_colors_p') }}</p></div></div>
+  <div class="panel-body">
+    {% for group, items in colors %}
+    <h3 class="ds-h3">{{ tr('ds_cg_' ~ group) }}</h3>
+    <div class="swatches">
+      {% for name, hex, use in items %}
+      <figure class="swatch"><span class="chip sw-{{ name }}"></span>
+        <figcaption><strong>{{ name }}</strong><code>{{ hex }}</code><span>{{ use }}</span></figcaption></figure>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="card panel" id="ds-type">
+  <div class="panel-head"><div><h2>{{ tr('ds_type') }}</h2><p class="small muted">{{ tr('ds_type_p') }}</p></div></div>
+  <div class="panel-body ds-type">
+    <div class="type-row"><span class="type-meta">Space Grotesk 700 · 40/44<br>Display, h1</span><p class="t-display">Website Anda dipantau 24/7</p></div>
+    <div class="type-row"><span class="type-meta">Space Grotesk 600 · 22/28<br>h2, card titles</span><p class="t-h2">Response time, last 24 hours</p></div>
+    <div class="type-row"><span class="type-meta">Plus Jakarta Sans 400 · 16/24<br>Body</span><p class="t-body">We check your websites every minute and alert the right people on WhatsApp, Telegram and e-mail.</p></div>
+    <div class="type-row"><span class="type-meta">Plus Jakarta Sans 600 · 13/18<br>Labels, eyebrow</span><p class="t-label">ALERT CONTACTS · 3 PEOPLE</p></div>
+    <div class="type-row"><span class="type-meta">JetBrains Mono 500 · 13/18<br>Data, codes, URLs</span><p class="t-mono">HTTP 503 · 182 ms · https://example.co.id</p></div>
+  </div>
+</section>
+
+<section class="card panel" id="ds-space">
+  <div class="panel-head"><div><h2>{{ tr('ds_space') }}</h2><p class="small muted">{{ tr('ds_space_p') }}</p></div></div>
+  <div class="panel-body ds-space">
+    <div class="space-col">
+      {% for n, px in spaces %}<div class="space-row"><code>space-{{ n }}</code><span class="space-bar sp-{{ n }}"></span><span class="small muted">{{ px }}px</span></div>{% endfor %}
+    </div>
+    <div class="radius-col">
+      {% for n, px in radii %}<div class="radius-box rd-{{ n }}"><code>radius-{{ n }}</code><span class="small muted">{{ px }}</span></div>{% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="card panel" id="ds-icons">
+  <div class="panel-head"><div><h2>{{ tr('ds_icons') }}</h2><p class="small muted">{{ tr('ds_icons_p', n=ic.ICONS|length) }}</p></div></div>
+  <div class="panel-body icon-grid">
+    {% for name in ic.ICONS|sort %}<figure class="icon-tile">{{ ic.icon(name, 24) }}<figcaption>{{ name }}</figcaption></figure>{% endfor %}
+  </div>
+</section>
+
+<section class="card panel" id="ds-graphics">
+  <div class="panel-head"><div><h2>{{ tr('ds_graphics') }}</h2><p class="small muted">{{ tr('ds_graphics_p') }}</p></div></div>
+  <div class="panel-body graphics-grid">
+    {% for g in graphics %}
+    <figure class="graphic {{ g.cls }}">
+      <div class="graphic-art"><img src="/static/img/{{ g.file }}" alt="" loading="lazy"></div>
+      <figcaption><strong>{{ tr('ds_g_' ~ g.key) }}</strong><span>{{ tr('ds_g_' ~ g.key ~ '_p') }}</span>
+        <a href="/static/img/{{ g.file }}" download>{{ ic.icon('upload', 14, 'flip') }}{{ g.file }}</a></figcaption>
+    </figure>
+    {% endfor %}
+    <figure class="graphic wide night">
+      <div class="graphic-art ecg-demo">{% include "_ecg.html" %}</div>
+      <figcaption><strong>{{ tr('ds_g_ecg') }}</strong><span>{{ tr('ds_g_ecg_p') }}</span></figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="card panel" id="ds-components">
+  <div class="panel-head"><div><h2>{{ tr('ds_components') }}</h2><p class="small muted">{{ tr('ds_components_p') }}</p></div></div>
+  <div class="panel-body stack ds-comp">
+    <div class="comp-row"><span class="comp-lbl">{{ tr('ds_buttons') }}</span>
+      <button class="btn" type="button">{{ ic.icon('plus', 16) }}Primary</button>
+      <button class="btn ghost" type="button">Secondary</button>
+      <button class="btn dark" type="button">Dark</button>
+      <button class="btn sm" type="button">Small</button>
+      <button class="btn ghost sm danger" type="button">Delete</button></div>
+    <div class="comp-row"><span class="comp-lbl">{{ tr('ds_status') }}</span>
+      <span class="pill up">Up</span><span class="pill down">Down</span><span class="pill paused">Paused</span><span class="pill warn">Unpaid</span>
+      <span class="badge">Most popular</span><span class="badge soft">Current plan</span><span class="badge crit">Critical</span></div>
+    <div class="comp-row"><span class="comp-lbl">{{ tr('ds_causes') }}</span>
+      {% for c in ['timeout', 'ssl', 'dns', 'connect', 'http5xx', 'http4xx', 'keyword'] %}<span class="cause-chip {{ c }}">{{ tr('cause_' ~ c) }}</span>{% endfor %}</div>
+    <div class="comp-col"><span class="comp-lbl">{{ tr('ds_alerts') }}</span>
+      <div class="alert ok">Saved.</div><div class="alert info">Manual payments need verification.</div>
+      <div class="alert warn">Your trial ends in 3 days.</div><div class="alert err">That promo code isn't valid.</div></div>
+    <div class="comp-col"><span class="comp-lbl">{{ tr('ds_stats') }}</span>
+      <div class="stats"><div class="card stat"><span class="lbl">{{ ic.icon('globe', 16) }}Websites monitored</span><span class="v">12</span></div>
+        <div class="card stat"><span class="lbl">{{ ic.icon('alert-triangle', 16) }}Down now</span><span class="v bad">1</span></div>
+        <div class="card stat"><span class="lbl">{{ ic.icon('uptime', 16) }}Average uptime</span><span class="v">99.98%</span></div></div></div>
+  </div>
+</section>
+
+<section class="card panel" id="ds-logo">
+  <div class="panel-head"><div><h2>{{ tr('ds_logo') }}</h2><p class="small muted">{{ tr('ds_logo_p') }}</p></div></div>
+  <div class="panel-body logo-grid">
+    <figure class="logo-tile light">{{ ui.brand(app_name, false) }}<figcaption>{{ tr('ds_logo_light') }}</figcaption></figure>
+    <figure class="logo-tile night">{{ ui.brand(app_name, true) }}<figcaption>{{ tr('ds_logo_dark') }}</figcaption></figure>
+    <figure class="logo-tile light"><img src="/static/img/app-icon.svg" alt="" width="96" height="96"><figcaption>{{ tr('ds_logo_icon') }} · <a href="/static/img/app-icon.svg" download>app-icon.svg</a></figcaption></figure>
+    <figure class="logo-tile light"><img src="/static/img/favicon.svg" alt="" width="48" height="48"><figcaption>Favicon · <a href="/static/img/favicon.svg" download>favicon.svg</a></figcaption></figure>
+  </div>
+</section>
+{% endblock %}

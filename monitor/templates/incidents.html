@@ -40,7 +40,7 @@
   </table>
   </div>
   {% else %}
-  <p class="empty">{{ tr('no_incidents') }}</p>
+  <div class="empty empty-art"><img src="/static/img/radar-rings.svg" alt="" width="160" height="160"><strong>{{ tr('inc_empty_h') }}</strong><span>{{ tr('no_incidents') }}</span></div>
   {% endif %}
 </section>
 {% endblock %}

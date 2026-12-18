@@ -20,6 +20,20 @@
 </div>
 {% endfor %}
 
+<section class="status-hero {{ hero.tone }}" aria-label="{{ tr('hero_label') }}">
+  {% include "_ecg.html" %}
+  <div class="status-hero-body">
+    <span class="eyebrow">{{ ic.icon('pulse', 16) }}{{ tr('hero_eyebrow') }}</span>
+    <h2>{{ hero.title }}</h2>
+    <p>{{ hero.sub }}</p>
+  </div>
+  <dl class="status-hero-facts">
+    <div><dt>{{ tr('stat_uptime') }}</dt><dd>{{ stat_uptime }}</dd></div>
+    <div><dt>{{ tr('stat_resp') }}</dt><dd>{{ stat_resp }}</dd></div>
+    <div><dt>{{ tr('hero_quota') }}</dt><dd>{{ stat_sites }}<small> / {{ max_sites }}</small></dd></div>
+  </dl>
+</section>
+
 {% if contacts_count == 0 %}
 <div class="alert info">{{ tr('no_contacts_warn') }} <a href="/app/contacts">{{ tr('add_contacts') }}</a></div>
 {% endif %}
@@ -31,27 +45,6 @@
   <div class="card stat"><span class="lbl">{{ ic.icon('clock', 16) }}{{ tr('stat_resp') }}</span><span class="v">{{ stat_resp }}</span></div>
 </div>
 
-<details class="add" {% if open_add %}open{% endif %}>
-  <summary>{{ ic.icon('plus', 18) }}{{ tr('add_site') }} <span class="small muted">· {{ tr('sites_used', n=stat_sites, max=max_sites) }}</span></summary>
-  {% if error %}<div class="panel-body"><div class="alert err" role="alert">{{ error }}</div></div>{% endif %}
-  <form method="post" action="/app/sites">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <div class="form-grid">
-      <div class="field"><label for="url">{{ tr('site_url') }}</label>
-        <input id="url" name="url" type="url" required placeholder="https://www.example.co.id" value="{{ values.url or '' }}"></div>
-      <div class="field"><label for="name">{{ tr('site_name') }}</label>
-        <input id="name" name="name" type="text" placeholder="{{ tr('site_name_hint') }}" value="{{ values.name or '' }}"></div>
-      <div class="field"><label for="keyword">{{ tr('site_keyword') }}</label>
-        <input id="keyword" name="keyword" type="text" value="{{ values.keyword or '' }}" aria-describedby="kw-hint"{% if not keyword_ok %} disabled{% endif %}>
-        <span class="hint" id="kw-hint">{% if keyword_ok %}{{ tr('site_keyword_hint') }}{% else %}{{ tr('keyword_business') }} <a href="/app/billing">{{ tr('upgrade_to', plan='Business') }}</a>{% endif %}</span></div>
-      <div class="field"><label for="interval">{{ tr('site_interval') }}</label>
-        <select id="interval" name="interval">
-          {% for m in intervals %}<option value="{{ m }}" {% if values.interval == m|string %}selected{% endif %}>{{ tr('minutes', n=m) }}</option>{% endfor %}
-        </select></div>
-    </div>
-    <div class="form-actions"><button class="btn" type="submit">{{ tr('add_site') }}</button></div>
-  </form>
-</details>
 
 <section class="card panel" id="sites">
   <div class="panel-head"><h2>{{ tr('websites') }}</h2></div>
@@ -84,7 +77,7 @@
   </table>
   </div>
   {% else %}
-  <div class="empty"><img src="/static/img/empty-state-sites.svg" alt="" width="400" height="300"><strong>{{ tr('empty_sites_h') }}</strong><span>{{ tr('no_sites') }}</span></div>
+  <div class="empty"><img src="/static/img/empty-state-sites.svg" alt="" width="400" height="300"><strong>{{ tr('empty_sites_h') }}</strong><span>{{ tr('no_sites') }}</span><a class="btn" href="/app/sites/new">{{ ic.icon('plus', 16) }}{{ tr('add_site') }}</a></div>
   {% endif %}
 </section>
 

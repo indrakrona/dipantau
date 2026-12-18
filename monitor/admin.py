@@ -271,6 +271,32 @@ def routes(c):
             raise web.HTTPNotFound()
         c.redirect(back, msg="adm_saved", ok="1")
 
+    # design system reference ----------------------------------------------------
+    DS_COLORS = (
+        ("brand", (("pulse", "#3DD68C", "Brand, primary buttons, live line"), ("pulse-strong", "#0D7A4F", "Links, text on light"),
+                   ("pulse-soft", "#DCF6E9", "Tints, success"), ("night", "#0E1726", "Sidebar, dark surfaces, ink"),
+                   ("night-raised", "#1C2A40", "Cards on night"))),
+        ("surface", (("surface", "#F5F8F6", "Page background"), ("surface-raised", "#FFFFFF", "Cards"),
+                     ("surface-sunken", "#EAF0EC", "Inputs, table heads"), ("line", "#DCE3DF", "Borders"),
+                     ("ink-muted", "#4A5568", "Secondary text"))),
+        ("status", (("up", "#0D7A4F", "Up, delivered"), ("down", "#B42318", "Down, unpaid, errors"),
+                    ("warn", "#8A4B00", "Warnings, DNS/SSL"), ("info", "#1F55C8", "Info, notes"), ("paused", "#556070", "Paused, scheduled"))),
+    )
+    DS_GRAPHICS = (
+        {"key": "pulse", "file": "pulse-band.svg", "cls": "wide night"},
+        {"key": "bars", "file": "uptime-bars.svg", "cls": "wide night"},
+        {"key": "radar", "file": "radar-rings.svg", "cls": "night"},
+        {"key": "dots", "file": "dot-grid.svg", "cls": "night"},
+        {"key": "phone", "file": "phone-alert.svg", "cls": "light"},
+        {"key": "empty", "file": "empty-state-sites.svg", "cls": "light"},
+    )
+
+    async def design_page(request):
+        need_admin(request)
+        return c.render(request, "admin_design.html", page="admin_design", colors=DS_COLORS, graphics=DS_GRAPHICS,
+                        spaces=[(1, 4), (2, 8), (3, 12), (4, 16), (5, 24), (6, 32), (7, 48), (8, 64), (9, 96)],
+                        radii=[("sm", "6px"), ("md", "10px"), ("lg", "14px"), ("xl", "22px"), ("pill", "999px")])
+
     # pricing: list prices, plan sales, promo codes -----------------------------
     def parse_date(raw, end=False):
         raw = (raw or "").strip()
@@ -399,5 +425,6 @@ def routes(c):
         web.post("/app/admin/settings/{which:billing|platform|escalation}", settings_save),
         web.get("/app/admin/log", activity),
         web.get("/app/admin/pricing", pricing_page),
+        web.get("/app/admin/design", design_page),
         web.post("/app/admin/pricing/{action:sale|promo|pause|resume|delete}", pricing_save),
     ]
