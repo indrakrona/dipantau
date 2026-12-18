@@ -84,6 +84,7 @@
           <div class="price-m"><p class="price">{% if pr.monthly_was %}<span class="price-was">{{ pr.monthly_was }}</span>{% endif %}{{ pr.monthly }}<small> {{ tr('per_month') }}</small></p></div>
           <div class="price-y"><p class="price">{% if pr.yearly_was %}<span class="price-was">{{ pr.yearly_was }}</span>{% endif %}{{ pr.yearly }}<small> {{ tr('per_year') }}</small></p>
             <p class="small save-line">{{ tr('approx_month', v=pr.per_month_yearly) }} · <strong>{{ tr('save_pct', n=pr.save) }}</strong></p></div>
+          {% if vat_on %}<p class="small muted vat-note">{{ tr('excl_vat') }}</p>{% endif %}
           <ul class="ticks">{% for item in tr('p_' ~ p[1] ~ '_i') %}<li>{{ tick }}{{ item }}</li>{% endfor %}</ul>
           {% if allow_signup %}
           <a class="btn{{ '' if p[2] else ' ghost' }} price-m" href="/signup?plan={{ p[1] }}&amp;cycle=monthly">{{ tr('start_trial_plan') }}</a>

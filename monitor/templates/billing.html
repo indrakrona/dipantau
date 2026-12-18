@@ -56,6 +56,7 @@
       {% if p.was %}<p class="sale-line"><span class="sale-tag">{{ p.sale_label }}</span> <span class="small muted">{{ p.sale_ends }}</span></p>{% endif %}
       <p class="price">{% if p.was %}<span class="price-was">{{ p.was }}</span>{% endif %}{{ p.price }}<small> {{ tr('per_year') if cycle == 'yearly' else tr('per_month') }}</small></p>
       {% if cycle == 'yearly' %}<p class="small save-line">{{ tr('approx_month', v=p.per_month_yearly) }} · <strong>{{ tr('save_pct', n=p.save) }}</strong></p>{% endif %}
+      {% if vat_on %}<p class="small muted vat-note">{{ tr('excl_vat') }}</p>{% endif %}
       <p class="small muted">{{ p.limits }}</p>
       {% if p.action %}
       <form method="post" action="/app/billing/choose" class="stack">

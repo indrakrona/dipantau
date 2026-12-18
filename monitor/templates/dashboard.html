@@ -46,20 +46,44 @@
 </div>
 
 
+{% macro sorth(key, label, cls='') -%}
+{%- set active = tv.sort == key -%}
+{%- set nd = 'desc' if (active and tv.dir == 'asc') else 'asc' -%}
+<th scope="col" class="sortable {{ cls }}{{ ' sorted' if active }}" {% if active %}aria-sort="{{ 'ascending' if tv.dir == 'asc' else 'descending' }}"{% endif %}>
+  <a href="/app?{{ {'q': tv.q, 'status': tv.status, 'sort': key, 'dir': nd}|urlencode }}#sites" data-sort="{{ key }}" title="{{ tr('sort_by', col=label) }}">{{ label }}<span class="sort-ic" aria-hidden="true">{% if active %}{{ '▲' if tv.dir == 'asc' else '▼' }}{% else %}↕{% endif %}</span></a>
+</th>
+{%- endmacro %}
 <section class="card panel" id="sites">
-  <div class="panel-head"><h2>{{ tr('websites') }}</h2></div>
+  <div class="panel-head sites-head"><div><h2>{{ tr('websites') }}</h2>
+    <p class="small muted" data-count-line data-shown="{{ tr('sites_shown', n='{n}', total='{total}') }}" data-total="{{ tr('sites_total', n='{n}') }}">{% if tv.filtered %}{{ tr('sites_shown', n=tv.rows|length, total=rows|length) }}{% else %}{{ tr('sites_total', n=rows|length) }}{% endif %}{% if tv.counts.critical %}<span> · {{ tr('pinned_note', n=tv.counts.critical) }}</span>{% endif %}</p></div>
+  {% if rows %}
+  <form class="site-filter" method="get" action="/app#sites" role="search" data-site-filter>
+    <label class="sr-only" for="site-q">{{ tr('filter_search') }}</label>
+    <div class="search-box">{{ ic.icon('search', 16) }}<input id="site-q" name="q" type="search" value="{{ tv.q }}" placeholder="{{ tr('filter_search') }}" autocomplete="off"></div>
+    <input type="hidden" name="sort" value="{{ tv.sort }}"><input type="hidden" name="dir" value="{{ tv.dir }}">
+    <div class="filter-chips" role="radiogroup" aria-label="{{ tr('col_status') }}">
+      {% for k in ['all', 'down', 'up', 'paused', 'critical'] %}{% if k == 'all' or tv.counts[k] %}
+      <label class="fchip {{ k }}"><input type="radio" name="status" value="{{ k }}" {% if tv.status == k %}checked{% endif %}><span>{{ tr('filter_' ~ k) }} <b>{{ tv.counts[k] }}</b></span></label>
+      {% endif %}{% endfor %}
+    </div>
+    <noscript><button class="btn ghost sm" type="submit">{{ tr('filter_apply') }}</button></noscript>
+    {% if tv.filtered %}<a class="small" href="/app?sort={{ tv.sort }}&amp;dir={{ tv.dir }}#sites" data-filter-reset>{{ tr('filter_reset') }}</a>{% endif %}
+  </form>
+  {% endif %}
+  </div>
   {% if rows %}
   <div class="scroll">
-  <table class="data">
+  <table class="data sites-table">
     <thead><tr>
-      <th scope="col">{{ tr('col_site') }}</th><th scope="col">{{ tr('col_status') }}</th>
-      <th scope="col" class="r">{{ tr('col_uptime') }}</th><th scope="col" class="r">{{ tr('col_resp') }}</th>
-      <th scope="col">{{ tr('col_ssl') }}</th><th scope="col">{{ tr('col_last') }}</th><th scope="col">{{ tr('col_actions') }}</th>
+      {{ sorth('name', tr('col_site')) }}{{ sorth('status', tr('col_status')) }}
+      {{ sorth('uptime', tr('col_uptime'), 'r') }}{{ sorth('resp', tr('col_resp'), 'r') }}
+      {{ sorth('ssl', tr('col_ssl')) }}{{ sorth('last', tr('col_last')) }}<th scope="col">{{ tr('col_actions') }}</th>
     </tr></thead>
     <tbody>
-    {% for r in rows %}
-    <tr {% if r.state == 'down' %}class="is-down"{% endif %}>
-      <th scope="row"><span class="site-name">{{ r.name }}{% if r.critical %} <span class="badge crit" title="{{ tr('esc_critical_tip') }}">{{ tr('esc_critical') }}</span>{% endif %}</span><a class="sub" href="{{ r.url }}" rel="noopener noreferrer" target="_blank">{{ r.url }}</a></th>
+    {% for r in tv.rows %}
+    {% if not r.critical and loop.index0 > 0 and loop.previtem.critical %}<tr class="pin-divider" aria-hidden="true"><td colspan="7"></td></tr>{% endif %}
+    <tr class="{{ 'is-down' if r.state == 'down' }}{{ ' is-pinned' if r.critical }}" data-row data-search="{{ (r.name ~ ' ' ~ r.url)|lower }}" data-state="{{ r.state }}" data-critical="{{ 1 if r.critical else 0 }}" data-paused="{{ 1 if r.paused else 0 }}">
+      <th scope="row"><span class="site-name">{% if r.critical %}<span class="pin" title="{{ tr('pinned') }}">{{ ic.icon('shield-check', 14) }}</span>{% endif %}{{ r.name }}{% if r.critical %} <span class="badge crit" title="{{ tr('esc_critical_tip') }}">{{ tr('esc_critical') }}</span>{% endif %}</span><a class="sub" href="{{ r.url }}" rel="noopener noreferrer" target="_blank">{{ r.url }}</a></th>
       <td><span class="pill {{ r.state }}">{{ r.state_label }}</span></td>
       <td class="r">{{ r.uptime }}</td>
       <td class="r">{{ r.resp }}</td>
@@ -73,6 +97,7 @@
       </div></td>
     </tr>
     {% endfor %}
+    <tr class="no-match" data-no-match {% if tv.rows %}hidden{% endif %}><td colspan="7"><div class="empty slim">{{ ic.icon('search', 22) }}<strong>{{ tr('filter_none_h') }}</strong><span>{{ tr('filter_none') }}</span></div></td></tr>
     </tbody>
   </table>
   </div>

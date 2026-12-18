@@ -4,6 +4,7 @@
 {% block main %}
 <div class="topbar">
   <div class="title"><h1>{{ tr('incidents') }}</h1><span class="small muted">{{ tr('inc_sub') }}</span></div>
+  {% if incidents %}<a class="btn ghost sm" href="/app/incidents.csv{{ '' if show == 'all' else '?show=' ~ show }}" download>{{ ic.icon('upload', 16, 'flip') }}{{ tr('rep_export_csv') }}</a>{% endif %}
 </div>
 <div class="stats">
   <div class="card stat"><span class="lbl">{{ ic.icon('alert-triangle', 16) }}{{ tr('inc_30d') }}</span><span class="v{{ ' bad' if stats.ongoing }}">{{ stats.count }}</span>{% if stats.ongoing %}<span class="small txt-down">{{ tr('inc_ongoing_n', n=stats.ongoing) }}</span>{% endif %}</div>

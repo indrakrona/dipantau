@@ -356,3 +356,47 @@ document.querySelectorAll('[data-count]').forEach(function (el) {
   document.addEventListener('click', function (e) { if (menu.open && !menu.contains(e.target)) menu.open = false; });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && menu.open) { menu.open = false; menu.querySelector('summary').focus(); } });
 })();
+
+// Websites table: instant search and status filter (the URL keeps them, so the 60s refresh and sort links do too).
+(function () {
+  var f = document.querySelector('[data-site-filter]');
+  if (!f) return;
+  var q = f.querySelector('input[name=q]'), rows = [].slice.call(document.querySelectorAll('.sites-table tr[data-row]'));
+  var none = document.querySelector('[data-no-match]'), divider = document.querySelector('.sites-table .pin-divider');
+  var line = document.querySelector('[data-count-line]'), total = rows.length, base = line ? line.getAttribute('data-base') : null;
+  var status = function () { var c = f.querySelector('input[name=status]:checked'); return c ? c.value : 'all'; };
+  var apply = function () {
+    var term = q.value.trim().toLowerCase(), st = status(), shown = 0, pinned = 0, normal = 0;
+    rows.forEach(function (r) {
+      var ok = (!term || r.getAttribute('data-search').indexOf(term) !== -1) &&
+        (st === 'all' || (st === 'critical' && r.getAttribute('data-critical') === '1') ||
+         (st === 'paused' && r.getAttribute('data-paused') === '1') || r.getAttribute('data-state') === st);
+      r.hidden = !ok;
+      if (ok) { shown++; if (r.getAttribute('data-critical') === '1') pinned++; else normal++; }
+    });
+    if (none) none.hidden = shown > 0;
+    if (divider) divider.hidden = !(pinned && normal);
+    var p = new URLSearchParams(location.search);
+    if (term) p.set('q', q.value.trim()); else p.delete('q');
+    if (st !== 'all') p.set('status', st); else p.delete('status');
+    var url = location.pathname + (p.toString() ? '?' + p.toString() : '') + location.hash;
+    history.replaceState(null, '', url);
+    document.querySelectorAll('.sites-table th.sortable a').forEach(function (a) {
+      var u = new URL(a.href, location.href);
+      if (term) u.searchParams.set('q', q.value.trim()); else u.searchParams.delete('q');
+      u.searchParams.set('status', st);
+      a.href = u.pathname + u.search + u.hash;
+    });
+    if (line) {
+      var tpl = (term || st !== 'all') ? line.getAttribute('data-shown') : line.getAttribute('data-total');
+      if (tpl) line.firstChild.nodeValue = tpl.replace('{n}', shown).replace('{total}', total);
+    }
+  };
+  var timer;
+  q.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(apply, 120); });
+  f.addEventListener('change', apply);
+  f.addEventListener('submit', function (e) { e.preventDefault(); apply(); });
+  // Don't let the auto-refresh wipe a search that is being typed.
+  var meta = document.querySelector('meta[http-equiv=refresh]');
+  q.addEventListener('focus', function () { if (meta) { meta.remove(); meta = null; setTimeout(function () { location.reload(); }, 60000); } });
+})();

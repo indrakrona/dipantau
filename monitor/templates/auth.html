@@ -33,7 +33,7 @@
             <span class="small muted">{{ tr('limits_line2', sites=pr.sites, contacts=pr.contacts, every=(tr('every_1') if pr.every == 1 else tr('every_n', n=pr.every))) }}</span>
           </span></label>
         {% endfor %}
-        <p class="small muted">{{ tr('signup_trial_note', n=trial_days) }}</p>
+        <p class="small muted">{{ tr('signup_trial_note', n=trial_days) }}{% if vat_on %} {{ tr('excl_vat_long') }}{% endif %}</p>
         <div class="field"><label for="promo">{{ tr('promo_signup') }}</label>
           <input id="promo" name="promo" type="text" maxlength="32" autocapitalize="characters" value="{{ values.promo or '' }}"></div>
       </fieldset>

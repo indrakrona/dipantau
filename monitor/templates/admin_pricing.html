@@ -45,6 +45,21 @@
   </section>
 </div>
 
+<section class="card panel" id="vat">
+  <div class="panel-head"><div><h2>{{ tr('vat_h') }}</h2><p class="small muted">{{ tr('vat_p') }}</p></div>
+    <span class="pill {{ 'up' if vat.enabled else 'paused' }}">{{ tr('vat_on') if vat.enabled else tr('vat_off') }}</span></div>
+  <form method="post" action="/app/admin/pricing/vat" class="panel-body stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label class="check"><input type="checkbox" name="enabled" value="1" {% if vat.enabled %}checked{% endif %}><span><strong>{{ tr('vat_enable') }}</strong><span class="small muted">{{ tr('vat_enable_p') }}</span></span></label>
+    <div class="form-grid tight two">
+      <div class="field"><label for="vat-rate">{{ tr('vat_rate') }}</label><input id="vat-rate" name="rate" type="text" inputmode="decimal" value="{{ '%g'|format(vat.rate) }}"></div>
+      <label class="check"><input type="checkbox" name="dpp" value="1" {% if vat.dpp == '11/12' %}checked{% endif %}><span><strong>{{ tr('vat_dpp') }}</strong><span class="small muted">{{ tr('vat_dpp_p') }}</span></span></label>
+    </div>
+    <p class="small muted">{{ tr('vat_example', price='Rp 200.000', base='Rp 183.333', vat='Rp 22.000', total='Rp 222.000') }}</p>
+    <div><button class="btn" type="submit">{{ tr('save') }}</button></div>
+  </form>
+</section>
+
 <section class="card panel" id="promos">
   <div class="panel-head"><div><h2>{{ tr('promo_h') }}</h2><p class="small muted">{{ tr('promo_p') }}</p></div></div>
   {% if promos %}

@@ -5,7 +5,11 @@
 <nav class="crumbs small"><a href="/app/incidents">{{ ic.icon('arrow-right', 14, 'back') }}{{ tr('incidents') }}</a></nav>
 <div class="topbar">
   <div class="title"><h1>{{ inc.site }}</h1><span class="small muted"><a href="{{ inc.url }}" target="_blank" rel="noopener noreferrer">{{ inc.url }}</a></span></div>
-  <span class="pill lg {{ 'down' if inc.ongoing else 'up' }}">{{ tr('ongoing') if inc.ongoing else tr('resolved') }}</span>
+  <div class="topbar-actions">
+    <span class="pill lg {{ 'down' if inc.ongoing else 'up' }}">{{ tr('ongoing') if inc.ongoing else tr('resolved') }}</span>
+    <a class="btn sm" href="/app/incidents/{{ inc.id }}/report.pdf" download>{{ ic.icon('upload', 16, 'flip') }}{{ tr('rep_pdf') }}</a>
+    <a class="btn ghost sm" href="/app/incidents/{{ inc.id }}/report.csv" download>{{ ic.icon('upload', 16, 'flip') }}CSV</a>
+  </div>
 </div>
 {% if msg %}<div class="alert ok" role="status">{{ msg }}</div>{% endif %}
 {% if inc.ongoing and not inc.acked_at %}

@@ -343,7 +343,7 @@ def routes(c):
                            "cycles_fmt": ", ".join(t(lang, "cyc_" + x) for x in p["cycles"].split(",") if x) or t(lang, "promo_all_cycles"),
                            "period": " – ".join(x for x in (date_str(p["starts"]), date_str(p["ends"])) if x) or t(lang, "promo_no_end"),
                            "link": f"{cfg.BASE_URL}/daftar?promo={p['code']}"})
-        return c.render(request, "admin_pricing.html", page="admin_pricing", s=bl.current_settings(),
+        return c.render(request, "admin_pricing.html", page="admin_pricing", s=bl.current_settings(), vat=store.vat_config(),
                         sales=sale_rows, promos=promos, plans=bl.PAID, plan_names=bl.PLAN_NAMES, cycles=list(bl.CYCLES),
                         notice=request.query.get("notice"), form=dict(request.query))
 
@@ -366,6 +366,19 @@ def routes(c):
             pr.save_sales(store, out)
             log(request, "pricing_sale", ", ".join(f"{p}={v['pct']}%" for p, v in out.items()))
             c.redirect("/app/admin/pricing#sale", msg="adm_saved", ok="1")
+        if action == "vat":
+            import json
+            raw = (data.get("rate") or "").replace(",", ".").strip()
+            try:
+                rate = float(raw)
+            except ValueError:
+                rate = -1
+            if not 0 < rate <= 30:
+                c.redirect("/app/admin/pricing#vat", notice=t(lang, "vat_err_rate"))
+            cfgv = {"enabled": bool(data.get("enabled")), "rate": rate, "dpp": "11/12" if data.get("dpp") else "full"}
+            store.set_setting("cfg_vat", json.dumps(cfgv))
+            log(request, "pricing_vat", f"{'on' if cfgv['enabled'] else 'off'} {rate:g}% dpp={cfgv['dpp']}")
+            c.redirect("/app/admin/pricing#vat", msg="adm_saved", ok="1")
         if action == "promo":
             code = re.sub(r"[^A-Z0-9_-]", "", data.get("code", "").strip().upper())[:32]
             kind = data.get("kind") if data.get("kind") in ("percent", "fixed") else "percent"
@@ -426,5 +439,5 @@ def routes(c):
         web.get("/app/admin/log", activity),
         web.get("/app/admin/pricing", pricing_page),
         web.get("/app/admin/design", design_page),
-        web.post("/app/admin/pricing/{action:sale|promo|pause|resume|delete}", pricing_save),
+        web.post("/app/admin/pricing/{action:sale|promo|pause|resume|delete|vat}", pricing_save),
     ]

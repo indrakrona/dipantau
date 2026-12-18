@@ -20,6 +20,7 @@ from . import admin as admin_mod
 from . import content_admin, mcp, public
 from . import escalation as esc
 from . import pricing as pr
+from . import report
 from . import geo, legal, site
 from . import billing as bl
 from . import settings as cfg
@@ -171,6 +172,7 @@ def build_app(store, engine, notifier, billing=None):
             plan_prices={"p_basic": bl.rupiah(bl.PLANS["basic"]["monthly"]),
                          "p_business": bl.rupiah(bl.PLANS["business"]["monthly"])},
             pricing=pricing_table(), trial_days=bl.TRIAL_DAYS,
+            vat_on=store.vat_config()["enabled"],
             admin_badge=store.metrics_review() if user and user["is_admin"] else 0,
             msg_badge=store.count_new_messages() if user and user["is_admin"] else 0,
             notif_badge=store.unread_notifications(user["id"]) if user and request.path.startswith("/app") else 0,
@@ -381,8 +383,41 @@ def build_app(store, engine, notifier, billing=None):
                 "last": ago(last["ts"], lang) if last else "–",
                 "paused": bool(s["paused"]), "keyword": s["keyword"],
                 "interval_min": s["interval"] // 60,
+                # raw values for sorting
+                "resp_raw": (100000 + last["status_code"] if last and last["status_code"] and last["status_code"] >= 400
+                             else last["response_ms"] if last else None),
+                "ssl_raw": sslrow["expires"] if sslrow and sslrow["expires"] else None,
+                "last_raw": last["ts"] if last else None,
             })
         return rows
+
+    SITE_SORTS = ("name", "status", "uptime", "resp", "ssl", "last")
+    STATE_RANK = {"down": 0, "pending": 1, "up": 2, "paused": 3}
+
+    def table_view(rows, query):
+        """Filter and sort the websites table. Critical websites stay pinned on top."""
+        q = (query.get("q") or "").strip().lower()[:100]
+        status = query.get("status") if query.get("status") in ("up", "down", "paused", "critical") else "all"
+        sort = query.get("sort") if query.get("sort") in SITE_SORTS else "status"
+        direction = "desc" if query.get("dir") == "desc" else "asc"
+        out = [r for r in rows if not q or q in r["name"].lower() or q in r["url"].lower()]
+        if status == "critical":
+            out = [r for r in out if r["critical"]]
+        elif status == "paused":
+            out = [r for r in out if r["paused"]]
+        elif status in ("up", "down"):
+            out = [r for r in out if r["state"] == status]
+        keyf = {"name": lambda r: r["name"].lower(), "status": lambda r: STATE_RANK.get(r["state"], 9),
+                "uptime": lambda r: r["uptime_raw"], "resp": lambda r: r["resp_raw"],
+                "ssl": lambda r: r["ssl_raw"], "last": lambda r: r["last_raw"]}[sort]
+        present = sorted([r for r in out if keyf(r) is not None], key=lambda r: (keyf(r), r["name"].lower()),
+                         reverse=direction == "desc")
+        out = present + sorted([r for r in out if keyf(r) is None], key=lambda r: r["name"].lower())  # blanks last
+        out = [r for r in out if r["critical"]] + [r for r in out if not r["critical"]]  # stable: pinned first
+        counts = {"all": len(rows), "up": sum(r["state"] == "up" for r in rows), "down": sum(r["state"] == "down" for r in rows),
+                  "paused": sum(r["paused"] for r in rows), "critical": sum(r["critical"] for r in rows)}
+        return {"rows": out, "q": q if query.get("q") else "", "status": status, "sort": sort, "dir": direction,
+                "counts": counts, "filtered": bool(q) or status != "all"}
 
     async def dashboard(request, error=None, values=None, status=200):
         user = request["user"]
@@ -410,6 +445,7 @@ def build_app(store, engine, notifier, billing=None):
             intervals=[m for m in INTERVALS if m * 60 >= max(cfg.MIN_INTERVAL, user_limits(user)["interval"])],
             keyword_ok=user_limits(user)["keyword"], critical_ok=user_limits(user)["critical"],
             hero=status_hero(rows, lang),
+            tv=table_view(rows, request.query),
         )
 
     def status_hero(rows, lang):
@@ -461,6 +497,7 @@ def build_app(store, engine, notifier, billing=None):
         return {
             "id": i["id"], "site": i["site_name"], "url": i["site_url"], "reason": i["reason"],
             "started": fmt_time(i["started"]), "ongoing": i["ended"] is None,
+            "ended": fmt_time(i["ended"]) if i["ended"] else "",
             "duration": fmt_duration(end - i["started"], lang), "seconds": end - i["started"],
             "cause": cause_of(i["reason"]), "sent": [c for c in ("telegram", "email", "whatsapp") if c in (i["sent"] or "")],
             "acked": bool(i["acked_at"]), "has_note": bool(i["note"]),
@@ -535,8 +572,14 @@ def build_app(store, engine, notifier, billing=None):
 
     async def incident_page(request):
         user = request["user"]
+        v, events, channels = incident_data(user, int(request.match_info["id"]))
+        return render(request, "incident.html", page="incident", inc=v, events=events, channels=channels,
+                      location=t(user["lang"], "inc_location"))
+
+    def incident_data(user, incident_id, max_checks=60):
+        """Everything shown about one incident: summary, timeline events and per-channel alert stats."""
         lang = user["lang"]
-        inc = store.incident_for(int(request.match_info["id"]), user["id"])
+        inc = store.incident_for(incident_id, user["id"])
         if not inc:
             raise web.HTTPNotFound()
         now = time.time()
@@ -557,7 +600,7 @@ def build_app(store, engine, notifier, billing=None):
                            "detail": e["detail"], "ok": e["ok"], "failed": e["failed"],
                            "after": fmt_duration(e["ts"] - inc["started"], lang)})
         # failed checks between alerts give the rhythm of the outage; keep the timeline readable
-        for c in failed[:60]:
+        for c in failed[:max_checks]:
             events.append({"ts": c["ts"], "time": fmt_time(c["ts"]), "kind": "check", "detail": c["error"],
                            "code": c["status_code"], "ms": round(c["response_ms"]) if c["response_ms"] else None,
                            "after": fmt_duration(c["ts"] - inc["started"], lang)})
@@ -581,9 +624,39 @@ def build_app(store, engine, notifier, billing=None):
             month_downtime=fmt_duration(store.downtime_since(inc["site_id"], month_start), lang),
             uptime30=f"{up30:.2f}%" if up30 is not None else "–",
             acked_at=fmt_time(inc["acked_at"]) if inc["acked_at"] else None, acked_by=inc["acked_by"], note=inc["note"] or "",
+            started_ts=inc["started"], ended_ts=inc["ended"], site_id=inc["site_id"],
         )
-        return render(request, "incident.html", page="incident", inc=v, events=events, channels=channels,
-                      location=t(lang, "inc_location"))
+        return v, events, channels
+
+    async def incident_report(request):
+        user = request["user"]
+        lang = user["lang"]
+        fmt = request.match_info["fmt"]
+        v, events, channels = incident_data(user, int(request.match_info["id"]), max_checks=1000)
+        slug = re.sub(r"[^a-z0-9]+", "-", v["site"].lower()).strip("-")[:40] or "site"
+        day = dt.datetime.fromtimestamp(v["started_ts"], cfg.TZ).strftime("%Y%m%d")
+        name = f"dipantau-incident-{v['id']}-{slug}-{day}.{fmt}"
+        if fmt == "csv":
+            body, ctype = report.incident_csv(v, events, lang).encode("utf-8-sig"), "text/csv; charset=utf-8"
+        else:
+            body, ctype = report.incident_pdf(v, events, channels, lang, t(lang, "inc_location"),
+                                              user, site.profile(store)), "application/pdf"
+        return web.Response(body=body, content_type=ctype.split(";")[0], charset="utf-8" if fmt == "csv" else None,
+                            headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
+
+    async def incidents_csv(request):
+        user = request["user"]
+        lang = user["lang"]
+        rows = [incident_view(i, lang) for i in store.incidents_for(user["id"], 5000)]
+        show = request.query.get("show")
+        if show == "ongoing":
+            rows = [r for r in rows if r["ongoing"]]
+        elif show == "resolved":
+            rows = [r for r in rows if not r["ongoing"]]
+        body = report.incidents_csv(rows, lang).encode("utf-8-sig")
+        name = f"dipantau-incidents-{dt.datetime.now(cfg.TZ).strftime('%Y%m%d')}.csv"
+        return web.Response(body=body, content_type="text/csv", charset="utf-8",
+                            headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
 
     async def incident_action(request):
         user = request["user"]
@@ -864,6 +937,9 @@ def build_app(store, engine, notifier, billing=None):
             **dict(inv), "total_fmt": bl.rupiah(inv["total"]), "amount_fmt": bl.rupiah(inv["amount"]),
             "discount_fmt": bl.rupiah(inv["discount"]), "plan_name": bl.PLAN_NAMES.get(inv["plan"], inv["plan"]),
             "promo_fmt": bl.rupiah(inv["promo_amount"]) if inv["promo_amount"] else "",
+            "subtotal_fmt": bl.rupiah(max(inv["amount"] - inv["discount"] - inv["promo_amount"], 0)),
+            "vat_fmt": bl.rupiah(inv["vat_amount"]), "vat_base_fmt": bl.rupiah(inv["vat_base"]),
+            "vat_rate_fmt": f"{inv['vat_rate']:g}%", "vat_eff": (f"{inv['vat_rate'] * 11 / 12:g}%" if inv["vat_dpp"] == "11/12" else ""),
             "status_label": t(lang, "inv_" + inv["status"]), "kind_label": t(lang, "kind_" + inv["kind"]),
             "cycle_label": t(lang, "cyc_yearly" if inv["months"] >= 12 else "cyc_monthly"),
             "created_fmt": fmt_date(inv["created"], lang), "due_fmt": fmt_date(inv["due"], lang),
@@ -1079,7 +1155,11 @@ def build_app(store, engine, notifier, billing=None):
         if sub["on_trial"] and (plan != sub["plan"] or cycle != bl.cycle_of(sub)):
             store.update_subscription(user["id"], plan=plan, cycle=cycle)  # trial continues on the new choice
         promo = pr.for_new_invoice(store, user["id"], plan, cycle, amount, user["lang"])
-        inv_id = store.create_invoice(user["id"], plan, kind, amount, discount, time.time() + 3 * bl.DAY,
+        due = time.time() + 3 * bl.DAY
+        sub = store.subscription(user["id"])
+        if sub["on_trial"] and sub["period_end"] and sub["period_end"] > time.time():
+            due = sub["period_end"]  # pay by the last day of the free trial
+        inv_id = store.create_invoice(user["id"], plan, kind, amount, discount, due,
                                       months=bl.CYCLES[cycle], promo=promo)
         redirect(f"/app/billing/invoices/{inv_id}", msg="msg_invoice_made", ok="1")
 
@@ -1333,6 +1413,8 @@ def build_app(store, engine, notifier, billing=None):
         web.post("/app/settings/alerts", alerts_save),
         web.post("/app/settings/kyc", kyc_save),
         web.post("/app/billing/promo", billing_promo),
+        web.get(r"/app/incidents/{id:\d+}/report.{fmt:pdf|csv}", incident_report),
+        web.get("/app/incidents.csv", incidents_csv),
         web.get(r"/app/incidents/{id:\d+}", incident_page),
         web.post(r"/app/incidents/{id:\d+}/{action:ack|note}", incident_action),
         web.get("/app/notifications", notifications_page),

@@ -374,7 +374,9 @@ class Store:
                                 ("incidents", "acked_by", "TEXT"), ("incidents", "note", "TEXT"),
                                 ("subscriptions", "promo_code", "TEXT"), ("subscriptions", "promo_left", "INTEGER NOT NULL DEFAULT 0"),
                                 ("invoices", "promo_code", "TEXT"), ("invoices", "promo_amount", "INTEGER NOT NULL DEFAULT 0"),
-                                ("invoices", "promo_label", "TEXT")):
+                                ("invoices", "promo_label", "TEXT"),
+                                ("invoices", "vat_amount", "INTEGER NOT NULL DEFAULT 0"), ("invoices", "vat_rate", "REAL NOT NULL DEFAULT 0"),
+                                ("invoices", "vat_base", "INTEGER NOT NULL DEFAULT 0"), ("invoices", "vat_dpp", "TEXT")):
             if col not in {r["name"] for r in self.db.execute(f"PRAGMA table_info({table})")}:
                 self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
                 if table == "incidents" and col == "sent":
@@ -919,13 +921,35 @@ class Store:
         month = time.strftime("%Y%m", time.localtime(now))
         seq = self._one("SELECT COUNT(*) AS n FROM invoices WHERE number LIKE ?", (f"DPT-{month}-%",))["n"] + 1
         number = f"DPT-{month}-{seq:04d}"
-        total = max(amount - discount - promo_off, 0) + code
+        net = max(amount - discount - promo_off, 0)
+        base, vat, rate, dpp = self.vat_for(net)
+        total = net + vat + code
         cur = self._run(
             "INSERT INTO invoices (number, user_id, plan, kind, months, amount, discount, unique_code, total, status, created, due, "
-            "promo_amount, promo_label, promo_code) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "promo_amount, promo_label, promo_code, vat_amount, vat_rate, vat_base, vat_dpp) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (number, user_id, plan, kind, months, amount, discount, code, total, "open", now, due,
-             promo_off, promo_label, promo_code))
+             promo_off, promo_label, promo_code, vat, rate, base, dpp))
         return cur.lastrowid
+
+    VAT_DEFAULT = {"enabled": True, "rate": 12.0, "dpp": "11/12"}
+
+    def vat_config(self):
+        import json
+        try:
+            c = {**self.VAT_DEFAULT, **json.loads(self.get_setting("cfg_vat") or "{}")}
+        except ValueError:
+            c = dict(self.VAT_DEFAULT)
+        if c.get("dpp") not in ("11/12", "full"):
+            c["dpp"] = "11/12"
+        return c
+
+    def vat_for(self, net):
+        """(tax base, VAT amount, rate, dpp mode) for a net amount. Indonesian PPN: 12% x (11/12 x price) by default."""
+        c = self.vat_config()
+        if not c["enabled"] or net <= 0:
+            return 0, 0, 0.0, None
+        base = round(net * 11 / 12) if c["dpp"] == "11/12" else net
+        return base, round(base * c["rate"] / 100), float(c["rate"]), c["dpp"]
 
     def reprice_invoice(self, invoice_id, promo):
         """Apply a (new) promo to an unpaid invoice that has no receipt yet."""
@@ -933,9 +957,11 @@ class Store:
         if not inv:
             return
         off, label, code = promo
-        total = max(inv["amount"] - inv["discount"] - off, 0) + inv["unique_code"]
-        self._run("UPDATE invoices SET promo_amount=?, promo_label=?, promo_code=?, total=? WHERE id=?",
-                  (off, label, code, total, invoice_id))
+        net = max(inv["amount"] - inv["discount"] - off, 0)
+        base, vat, rate, dpp = self.vat_for(net)
+        total = net + vat + inv["unique_code"]
+        self._run("UPDATE invoices SET promo_amount=?, promo_label=?, promo_code=?, total=?, vat_amount=?, vat_rate=?, "
+                  "vat_base=?, vat_dpp=? WHERE id=?", (off, label, code, total, vat, rate, base, dpp, invoice_id))
 
     # promo codes -------------------------------------------------------------
     def promo_by_code(self, code):
