@@ -59,6 +59,13 @@
     <p class="small muted">{{ tr('lg_tracking_p') }}</p>
     <div class="field"><label for="ga4">{{ tr('lg_ga') }}</label><input id="ga4" name="ga4" type="text" class="mono" placeholder="G-XXXXXXXXXX" value="{{ lg.tracking.ga4 }}" pattern="[Gg]-[A-Za-z0-9]{4,12}"></div>
     <div class="field"><label for="meta_pixel">{{ tr('lg_px') }}</label><input id="meta_pixel" name="meta_pixel" type="text" class="mono" inputmode="numeric" placeholder="123456789012345" value="{{ lg.tracking.meta_pixel }}" pattern="[0-9 ]{8,24}"></div>
+    <div class="field"><label for="capi_token">{{ tr('lg_capi') }}</label>
+      <input id="capi_token" name="capi_token" type="password" class="mono" autocomplete="off" placeholder="{{ tr('lg_capi_set') if capi_set else 'EAAG…' }}">
+      <span class="hint">{{ tr('lg_capi_hint') }}</span>
+      {% if capi_set %}<label class="check"><input type="checkbox" name="capi_clear" value="1"><span>{{ tr('lg_capi_clear') }}</span></label>{% endif %}</div>
+    <div class="field"><label for="capi_test">{{ tr('lg_capi_test') }}</label><input id="capi_test" name="capi_test" type="text" class="mono" placeholder="TEST12345" value="{{ capi_test }}"><span class="hint">{{ tr('lg_capi_test_hint') }}</span></div>
+    {% if px_stats %}<table class="data small"><thead><tr><th scope="col">{{ tr('lg_px_event') }}</th><th scope="col">{{ tr('lg_px_total') }}</th><th scope="col">Browser</th><th scope="col">Server</th></tr></thead>
+      <tbody>{% for name, r in px_stats.items() %}<tr><td class="mono">{{ name }}</td><td>{{ r.n }}</td><td>{{ r.browser }}</td><td>{{ r.server }}{% if r.error %} <span class="pill down" title="{{ r.error }}">!</span>{% endif %}</td></tr>{% endfor %}</tbody></table>{% endif %}
     <span class="hint">{{ tr('lg_tracking_hint') }}</span>
     <div class="row"><button class="btn" type="submit">{{ tr('save') }}</button></div>
   </form>

@@ -351,6 +351,12 @@ class Lifecycle:
 
     async def run_once(self, now=None):
         now = now or time.time()
+        try:
+            from . import metapixel
+            metapixel.check_activations(self.store)
+            await metapixel.flush(self.store)
+        except Exception:
+            log.exception("Meta conversion events failed")
         for r, sites in referral.check_activations(self.store):
             ref = self.store.user(r["referrer_id"])
             if ref:

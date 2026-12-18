@@ -169,6 +169,12 @@ def apply_payment(store, invoice, now=None, reviewer=None):
     log.info("Invoice %s paid: %s %s until %s", invoice["number"], invoice["plan"], cycle, fmt_date(end, "en"))
     speed_up_sites(store, invoice["user_id"])
     try:
+        from . import metapixel
+        net = invoice["amount"] - invoice["discount"] - invoice["promo_amount"] - invoice["credit_amount"]
+        metapixel.track(store, invoice["user_id"], "Subscribe", value=max(int(net), 0))  # net of VAT and unique code
+    except Exception:
+        log.exception("Meta conversion event after payment failed")
+    try:
         from . import referral
         referral.on_paid(store, invoice["user_id"], now)
         referral.on_payment(store, store.invoice(invoice["id"]) or invoice, now)
@@ -194,6 +200,8 @@ def start_trial(store, user_id, plan, cycle, now=None):
     store.update_subscription(user_id, plan=plan, cycle=cycle, on_trial=1, period_start=None,
                               period_end=now + TRIAL_DAYS * DAY, trial_used=1, next_plan=None, next_cycle=None)
     speed_up_sites(store, user_id)
+    from . import metapixel
+    metapixel.track(store, user_id, "StartTrial", value=PLANS[plan]["monthly"])
     return True
 
 

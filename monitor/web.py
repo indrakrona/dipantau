@@ -25,6 +25,7 @@ from . import usecases
 from . import geo, legal, site
 from . import billing as bl
 from . import lifecycle as lc
+from . import metapixel
 from . import referral as rf
 from . import settings as cfg
 from .engine import build_alert, fmt_date, fmt_time, host_is_public
@@ -192,7 +193,13 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
             cookie_consent=legal.consent_value(request) or {}, cookie_version=int(lg["banner"].get("version") or 1),
             cookie_text=lg["banner"].get("text_" + lang) or "",
             tracking=lg["tracking"] if not request.path.startswith("/app") else {},
+            px_events="",
         )
+        if user and request.path.startswith("/app") and lg["tracking"].get("meta_pixel"):
+            evs = metapixel.browser_events(store, user["id"])
+            if evs:  # the pixel loads in the dashboard only to fire these, and only with marketing consent
+                ctx.update(tracking={"meta_pixel": lg["tracking"]["meta_pixel"]}, px_events=json.dumps(evs))
+                request["px_allow"] = True
         resp = web.Response(text=env.get_template(template).render(**ctx), content_type="text/html", status=status)
         resp.headers["Content-Language"] = lang
         if not user:
@@ -236,7 +243,7 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
         if cfg.BASE_URL.startswith("https://"):
             # HSTS: browsers always use HTTPS for 6 months (covers www). Not on the preload list, so it stays reversible.
             resp.headers.setdefault("Strict-Transport-Security", "max-age=15768000; includeSubDomains")
-        sx, cx, ix = ([], [], []) if request.path.startswith("/app") else legal.csp_extra(store)
+        sx, cx, ix = ([], [], []) if request.path.startswith("/app") and not request.get("px_allow") else legal.csp_extra(store)
         resp.headers.setdefault(
             "Content-Security-Policy",
             f"default-src 'self'; img-src 'self' data: {' '.join(ix)}; style-src 'self'; connect-src 'self' {' '.join(cx)}; "
@@ -368,6 +375,10 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
         inviter = rf.referrer_for(store, ref_code, email)
         if inviter:
             rf.on_signup(store, inviter, user_id, plan)
+        if metapixel.capture(store, user_id, request):
+            metapixel.track(store, user_id, "CompleteRegistration", url=cfg.BASE_URL + "/signup")
+            if plan in bl.PAID:
+                metapixel.track(store, user_id, "StartTrial", value=bl.PLANS[plan]["monthly"], url=cfg.BASE_URL + "/signup")
         if lifecycle:
             asyncio.create_task(lifecycle.welcome(user_id))
         resp = start_session(user_id, "/app")

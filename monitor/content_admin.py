@@ -405,7 +405,9 @@ def routes(c):
         recent = [dict(r, when=c.fmt_time(r["ts"], admin["lang"])) for r in store.recent_consents(15)]
         upd = {k: (c.fmt_date(lg[k]["updated"], admin["lang"]) if lg[k].get("updated") else None) for k in ("privacy", "cookies", "referral")}
         custom = {k: {lang: (lg[k].get(lang) or "") != legal.DEFAULTS[k][lang] for lang in ("id", "en")} for k in ("privacy", "cookies", "referral")}
-        return c.render(request, "admin_legal.html", page="admin_legal", lg=lg, stats=st, total=sum(st.values()),
+        return c.render(request, "admin_legal.html", page="admin_legal", lg=lg,
+                        capi_set=bool(store.get_setting("meta_capi_token")), capi_test=store.get_setting("meta_capi_test_code") or "",
+                        px_stats=store.px_stats(), stats=st, total=sum(st.values()),
                         recent=recent, updated=upd, custom=custom, cats=legal.categories(store))
 
     async def legal_save(request):
@@ -443,6 +445,12 @@ def routes(c):
                 c.redirect("/app/admin/legal#tracking", notice=t(lang, "lg_err_ga"))
             if px and not legal.PIXEL_RE.match(px):
                 c.redirect("/app/admin/legal#tracking", notice=t(lang, "lg_err_px"))
+            token = (data.get("capi_token") or "").strip()
+            if token:
+                store.set_setting("meta_capi_token", token[:400])
+            if data.get("capi_clear") == "1":
+                store.set_setting("meta_capi_token", "")
+            store.set_setting("meta_capi_test_code", re.sub(r"[^A-Za-z0-9]", "", data.get("capi_test") or "")[:32])
             before = legal.categories(store)
             lg["tracking"] = {"ga4": ga, "meta_pixel": px}
             legal.save(store, lg)

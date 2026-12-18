@@ -179,6 +179,20 @@ CREATE TABLE IF NOT EXISTS email_sends (
     clicks INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_email_sends ON email_sends(key, sent);
+CREATE TABLE IF NOT EXISTS px_events (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,                 -- CompleteRegistration, StartTrial, SiteActivated, Subscribe
+    event_id TEXT NOT NULL UNIQUE,      -- shared by browser pixel and Conversions API (deduplication)
+    value INTEGER,                      -- IDR, for StartTrial / Subscribe
+    url TEXT,
+    created REAL NOT NULL,
+    browser_sent REAL,
+    server_sent REAL,
+    server_tries INTEGER NOT NULL DEFAULT 0,
+    server_error TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_px_user ON px_events(user_id, name);
 CREATE TABLE IF NOT EXISTS app_settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -461,7 +475,9 @@ class Store:
                                 ("users", "ref_code", "TEXT"), ("users", "referred_by", "INTEGER"),
                                 ("users", "email_optout", "INTEGER NOT NULL DEFAULT 0"),
                                 ("invoices", "credit_amount", "INTEGER NOT NULL DEFAULT 0"),
-                                ("users", "payout", "TEXT")):
+                                ("users", "payout", "TEXT"),
+                                ("users", "px_consent", "INTEGER NOT NULL DEFAULT 0"), ("users", "px_fbp", "TEXT"),
+                                ("users", "px_fbc", "TEXT"), ("users", "px_ip", "TEXT"), ("users", "px_ua", "TEXT")):
             if col not in {r["name"] for r in self.db.execute(f"PRAGMA table_info({table})")}:
                 self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
                 added.add(col)
@@ -1610,6 +1626,52 @@ class Store:
                         user_id, since),
             "referrals": q("SELECT COUNT(*) FROM referrals WHERE referrer_id=?", user_id),
         }
+
+    # Meta Pixel / Conversions API -----------------------------------------------------
+    def set_px_user(self, user_id, consent, fbp, fbc, ip, ua):
+        self._run("UPDATE users SET px_consent=?, px_fbp=?, px_fbc=?, px_ip=?, px_ua=? WHERE id=?",
+                  (int(consent), fbp or None, fbc or None, ip or None, ua or None, user_id))
+
+    def px_user(self, user_id):
+        return self._one("SELECT id, email, px_consent, px_fbp, px_fbc, px_ip, px_ua FROM users WHERE id=?", (user_id,))
+
+    def add_px_event(self, user_id, name, event_id, value, url):
+        self._run("INSERT INTO px_events (user_id, name, event_id, value, url, created) VALUES (?,?,?,?,?,?)",
+                  (user_id, name, event_id, value, url, time.time()))
+
+    def take_px_browser(self, user_id):
+        """Events not yet fired in this person's browser (last 7 days); marked as fired."""
+        rows = self._all("SELECT * FROM px_events WHERE user_id=? AND browser_sent IS NULL AND created>? ORDER BY id",
+                         (user_id, time.time() - 7 * 86400))
+        if rows:
+            self._run(f"UPDATE px_events SET browser_sent=? WHERE id IN ({','.join('?' * len(rows))})",
+                      (time.time(), *[r["id"] for r in rows]))
+        return rows
+
+    def px_server_queue(self, limit=100):
+        return self._all("SELECT * FROM px_events WHERE server_sent IS NULL AND server_tries<5 AND created>? ORDER BY id LIMIT ?",
+                         (time.time() - 7 * 86400, limit))
+
+    def mark_px_server(self, ids, ok, error=None):
+        if not ids:
+            return
+        marks = ",".join("?" * len(ids))
+        if ok:
+            self._run(f"UPDATE px_events SET server_sent=?, server_error=NULL WHERE id IN ({marks})", (time.time(), *ids))
+        else:
+            self._run(f"UPDATE px_events SET server_tries=server_tries+1, server_error=? WHERE id IN ({marks})", (error, *ids))
+
+    def px_activation_candidates(self):
+        """Consenting accounts with a website that answered a check and no SiteActivated event yet."""
+        return [r["id"] for r in self._all(
+            "SELECT u.id FROM users u WHERE u.px_consent=1 AND u.disabled=0 "
+            "AND NOT EXISTS (SELECT 1 FROM px_events e WHERE e.user_id=u.id AND e.name='SiteActivated') "
+            "AND EXISTS (SELECT 1 FROM sites s JOIN checks c ON c.site_id=s.id WHERE s.user_id=u.id AND c.ok=1)")]
+
+    def px_stats(self):
+        return {r["name"]: dict(r) for r in self._all(
+            "SELECT name, COUNT(*) AS n, SUM(browser_sent IS NOT NULL) AS browser, SUM(server_sent IS NOT NULL) AS server, "
+            "MAX(server_error) AS error FROM px_events GROUP BY name")}
 
     def count_new_messages(self):
         return self._one("SELECT COUNT(*) FROM contact_messages WHERE status='new'")[0]

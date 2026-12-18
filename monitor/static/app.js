@@ -315,6 +315,12 @@ document.querySelectorAll('[data-count]').forEach(function (el) {
       if (!window._fbq) window._fbq = f;
       f.push = f; f.loaded = true; f.version = '2.0'; f.queue = [];
       f('init', px); f('track', 'PageView');
+      // conversion events queued by the server (sign-up, trial, first site, payment): same event id as the Conversions API
+      try {
+        JSON.parse(dlg.getAttribute('data-px-events') || '[]').forEach(function (e) {
+          f(e.custom ? 'trackCustom' : 'track', e.name, e.params || {}, { eventID: e.id });
+        });
+      } catch (err) { /* ignore malformed */ }
       loadScript('https://connect.facebook.net/en_US/fbevents.js');
     }
   };
