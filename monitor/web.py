@@ -1,6 +1,7 @@
 """Web interface: landing page, accounts, client dashboard."""
 
 import asyncio
+import os
 import datetime as dt
 import hashlib
 import hmac
@@ -25,7 +26,7 @@ from . import usecases
 from . import geo, legal, site
 from . import billing as bl
 from . import lifecycle as lc
-from . import ga, metapixel
+from . import ga, metapixel, proofs
 from . import referral as rf
 from . import settings as cfg
 from .engine import build_alert, fmt_date, fmt_time, host_is_public, wa_lang, alert_lang
@@ -1456,16 +1457,20 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
             elif part.name in ("csrf", "sender", "bank", "note"):
                 fields[part.name] = (await part.text())[:300].strip()
         check_csrf(request, fields)
-        ext = next((e for m, e in MAGIC.items() if blob.startswith(m)), None)
-        if blob[:4] == b"RIFF" and blob[8:12] == b"WEBP":
-            ext = "webp"
-        if too_big or not ext:
+        if too_big or not blob:
             return await invoice_page(request, t(lang, "err_proof_file"), 400)
         if not fields.get("sender"):
             return await invoice_page(request, t(lang, "err_proof_sender"), 400)
+        try:  # decode and re-save images (drops EXIF/GPS and anything hidden), refuse PDFs with active content
+            blob, ext = await asyncio.to_thread(proofs.clean, blob)
+        except proofs.Rejected as e:
+            log.warning("Receipt refused for invoice %s: %s", inv["number"], e.reason)
+            return await invoice_page(request, t(lang, e.reason), 400)
+        fields = {k: re.sub(r"[\x00-\x1f\x7f]+", " ", v).strip() for k, v in fields.items()}  # one-line values
         PROOF_DIR.mkdir(parents=True, exist_ok=True)
         name = f"{inv['id']}-{secrets.token_hex(8)}.{ext}"
         (PROOF_DIR / name).write_bytes(blob)
+        os.chmod(PROOF_DIR / name, 0o600)
         store.set_invoice(inv["id"], status="review", proof_file=name, proof_sender=fields["sender"][:100],
                           proof_bank=fields.get("bank", "")[:60], proof_note=fields.get("note", "")[:300],
                           proof_at=time.time(), review_note=None)
@@ -1488,7 +1493,8 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
         ctype = {"jpg": "image/jpeg", "png": "image/png", "pdf": "application/pdf", "webp": "image/webp"}[ext]
         return web.Response(body=path.read_bytes(), content_type=ctype, headers={
             "Content-Disposition": f'inline; filename="{inv["number"]}.{ext}"',
-            "Content-Security-Policy": "default-src 'none'; img-src 'self'; sandbox",
+            "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
+            "Cross-Origin-Resource-Policy": "same-origin", "X-Robots-Tag": "noindex",
             "Cache-Control": "private, no-store"})
 
     # admin -----------------------------------------------------------------

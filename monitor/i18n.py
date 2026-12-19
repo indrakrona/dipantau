@@ -1869,6 +1869,9 @@ S = {
     'set_wa_en': ('English WhatsApp templates approved', 'Template WhatsApp bahasa Inggris disetujui'),
     'set_wa_en_p': ('Tick once Meta approves the English versions of dipantau_site_down and dipantau_site_up. Users who chose English then get WhatsApp alerts in English.', 'Centang setelah Meta menyetujui versi bahasa Inggris dari dipantau_site_down dan dipantau_site_up. Pengguna yang memilih bahasa Inggris lalu menerima notifikasi WhatsApp dalam bahasa Inggris.'),
     'plans_swipe': ('Swipe to compare plans', 'Geser untuk membandingkan paket'),
+    # receipt checks
+    'err_proof_pdf_active': ("This PDF contains scripts, attachments or automatic actions, so we can't accept it. Send a screenshot or photo of the transfer instead.", 'PDF ini berisi skrip, lampiran, atau aksi otomatis sehingga tidak bisa kami terima. Kirim tangkapan layar atau foto bukti transfer saja.'),
+    'err_proof_pdf_locked': ('This PDF is password-protected. Send it without a password, or a screenshot of the transfer.', 'PDF ini dilindungi kata sandi. Kirim tanpa kata sandi, atau tangkapan layar bukti transfer.'),
 }
 
 

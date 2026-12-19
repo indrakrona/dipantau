@@ -6,3 +6,4 @@ geoip2fast>=1.2,<2
 Pillow>=10,<14
 fpdf2>=2.7,<3
 cryptography>=42
+pypdf>=4,<7
