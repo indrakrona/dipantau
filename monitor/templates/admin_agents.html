@@ -1,0 +1,78 @@
+{% extends "app_base.html" %}
+{% block title %}{{ tr('ag_title') }} · {{ app_name }}{% endblock %}
+{% block main %}
+<div class="topbar">
+  <div class="title"><h1>{{ tr('ag_title') }}</h1><span class="small muted">{{ tr('ag_p') }}</span></div>
+</div>
+<div class="stats">
+  <div class="card stat stat-hero"><span class="lbl">{{ ic.icon('users', 16) }}{{ tr('ag_k_accounts') }}</span><span class="v">{{ u.accounts }}</span><span class="small">{{ tr('ag_k_accounts_s', n=u.connections|selectattr('revoked','none')|list|length) }}</span></div>
+  <div class="card stat"><span class="lbl">{{ ic.icon('uptime', 16) }}{{ tr('ag_k_active') }}</span><span class="v">{{ u.active_7d }}</span><span class="small muted">{{ tr('ag_k_active_s') }}</span></div>
+  <div class="card stat"><span class="lbl">{{ ic.icon('chart', 16) }}{{ tr('ag_k_calls') }}</span><span class="v">{{ u.calls_30d }}</span><span class="small muted">{{ tr('ag_k_calls_s', n=u.users_30d) }}</span></div>
+  <div class="card stat"><span class="lbl">{{ ic.icon('alert-triangle', 16) }}{{ tr('ag_k_err') }}</span><span class="v">{{ u.errors_30d }}</span><span class="small muted">{{ tr('ag_k_err_s', p=((u.errors_30d / u.calls_30d * 100)|round(1) if u.calls_30d else 0)) }}</span></div>
+</div>
+
+<div class="ag-grid">
+  <section class="card panel">
+    <div class="panel-head"><div><h2>{{ tr('ag_chart_h') }}</h2><p class="small muted">{{ tr('ag_chart_p') }}</p></div></div>
+    <div class="panel-body">
+      {% if u.calls_30d %}
+      <svg class="ag-bars" viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="{{ tr('ag_chart_h') }}">
+        {% for b in u.bars %}<g><title>{{ b.day }}: {{ tr('ag_bar_t', n=b.n, u=b.u) }}</title><rect class="hitbox" x="{{ loop.index0 * 10 }}" y="0" width="10" height="100"/>{% if b.n %}<rect x="{{ loop.index0 * 10 + 1 }}" y="{{ 100 - [b.h, 2]|max }}" width="8" height="{{ [b.h, 2]|max }}" rx="1"/>{% endif %}</g>{% endfor %}
+      </svg>
+      <div class="ag-axis small muted"><span>{{ u.bars[0].day }}</span><span>{{ u.bars[-1].day }}</span></div>
+      {% else %}<p class="empty">{{ tr('ag_none_calls') }}</p>{% endif %}
+    </div>
+  </section>
+  <section class="card panel">
+    <div class="panel-head"><div><h2>{{ tr('ag_apps_h') }}</h2><p class="small muted">{{ tr('ag_apps_p') }}</p></div></div>
+    <div class="panel-body">
+      {% if u.apps %}<ul class="ag-list">
+        {% for a in u.apps %}<li><div class="ag-row"><strong>{{ a.app }}</strong><span class="small muted">{{ tr('ag_app_s', a=a.accounts, n=a.calls or 0) }}</span></div>
+          <span class="ag-meter"><span class="w-{{ [((a.w + 2) // 5) * 5, 5]|max }}"></span></span></li>{% endfor %}
+      </ul>{% else %}<p class="empty">{{ tr('ag_none_apps') }}</p>{% endif %}
+    </div>
+  </section>
+</div>
+
+<section class="card panel">
+  <div class="panel-head"><div><h2>{{ tr('ag_conn_h') }}</h2><p class="small muted">{{ tr('ag_conn_p') }}</p></div></div>
+  <nav class="tabs ag-tabs" aria-label="{{ tr('ag_conn_h') }}">
+    <a href="/app/admin/agents" {% if show != 'all' %}aria-current="page"{% endif %}>{{ tr('ag_show_live') }}</a>
+    <a href="/app/admin/agents?show=all" {% if show == 'all' %}aria-current="page"{% endif %}>{{ tr('ag_show_all') }}</a>
+  </nav>
+  {% if u.connections %}<div class="scroll"><table class="data">
+    <thead><tr><th scope="col">{{ tr('ag_col_account') }}</th><th scope="col">{{ tr('ag_col_app') }}</th><th scope="col">{{ tr('ag_col_access') }}</th><th scope="col">{{ tr('ag_col_connected') }}</th><th scope="col">{{ tr('ag_col_last') }}</th><th scope="col" class="ag-num">{{ tr('ag_col_calls') }}</th><th scope="col">{{ tr('ag_col_status') }}</th></tr></thead>
+    <tbody>{% for x in u.connections %}<tr>
+      <td><a href="/app/admin/users/{{ x.user_id }}">{{ x.user_name or x.user_email }}</a><div class="sub">{{ x.user_email }}</div></td>
+      <td>{{ x.seen_app if x.kind == 'key' and x.seen_app and x.seen_app != 'API key' else x.app }}<div class="sub">{{ tr('ag_via_oauth') if x.kind == 'oauth' else tr('ag_via_key', name=x.app) }}</div></td>
+      <td>{{ tr('ag_rw') if 'write' in x.scope else tr('ag_ro') }}</td>
+      <td class="muted">{{ x.created_fmt }}</td>
+      <td class="muted">{{ x.used_fmt or tr('ag_never') }}</td>
+      <td class="ag-num">{{ x.calls_30d }}{% if x.errors_30d %}<div class="sub warn">{{ tr('ag_err_n', n=x.errors_30d) }}</div>{% endif %}</td>
+      <td><span class="pill {{ 'up' if x.status == 'active' else ('down' if x.status == 'revoked' else 'paused') }}">{{ tr('ag_st_' + x.status) }}</span></td>
+    </tr>{% endfor %}</tbody>
+  </table></div>{% else %}<p class="empty">{{ tr('ag_none_conn') }}</p>{% endif %}
+</section>
+
+<div class="ag-grid">
+  <section class="card panel">
+    <div class="panel-head"><div><h2>{{ tr('ag_tools_h') }}</h2><p class="small muted">{{ tr('ag_tools_p') }}</p></div></div>
+    <div class="panel-body">
+      {% if u.tools %}<ul class="ag-list">
+        {% for t in u.tools %}<li><div class="ag-row"><span class="mono">{{ t.tool }}</span><span class="small muted">{{ tr('ag_tool_s', n=t.calls, a=t.accounts) }}{% if t.errors %} · <span class="warn">{{ tr('ag_err_n', n=t.errors) }}</span>{% endif %}</span></div>
+          <span class="ag-meter"><span class="w-{{ [((t.w + 2) // 5) * 5, 5]|max }}"></span></span></li>{% endfor %}
+      </ul>{% else %}<p class="empty">{{ tr('ag_none_calls') }}</p>{% endif %}
+    </div>
+  </section>
+  <section class="card panel">
+    <div class="panel-head"><div><h2>{{ tr('ag_recent_h') }}</h2><p class="small muted">{{ tr('ag_recent_p') }}</p></div></div>
+    <div class="panel-body">
+      {% if u.recent %}<ul class="ag-feed">
+        {% for r in u.recent %}<li class="{{ '' if r.ok else 'bad' }}"><span class="ag-what">{% if r.tool == '(connect)' %}{{ tr('ag_ev_connect') }}{% elif r.tool == '(list)' %}{{ tr('ag_ev_list') }}{% else %}<span class="mono">{{ r.tool }}</span>{% if not r.ok %} <span class="warn small">{{ tr('ag_failed') }}</span>{% endif %}{% endif %}</span>
+          <span class="small muted"><a href="/app/admin/users/{{ r.user_id }}">{{ r.user_name or r.user_email }}</a> · {{ r.client }} · {{ r.when }}</span></li>{% endfor %}
+      </ul>{% else %}<p class="empty">{{ tr('ag_none_calls') }}</p>{% endif %}
+    </div>
+  </section>
+</div>
+<p class="small muted ag-note">{{ tr('ag_privacy') }}</p>
+{% endblock %}

@@ -578,7 +578,20 @@ def routes(c):
                 headers={**CORS, "WWW-Authenticate": challenge("invalid_token", "The token is invalid, expired or revoked"),
                          "Content-Type": "application/json"},
                 text=json.dumps({"error": "invalid_token"}))
+        request["mcp_client"] = cred["client_name"] if kind == "oauth" else guess_client(request)
         return user, set(cred["scope"].split()), kind, f"{kind}:{cred['id']}"
+
+    def guess_client(request):
+        """API keys don't say which app uses them; the User-Agent usually does."""
+        ua = (request.headers.get("User-Agent") or "").lower()
+        for needle, name in (("claude-code", "Claude Code"), ("claude", "Claude"), ("anthropic", "Claude"),
+                             ("cursor", "Cursor"), ("chatgpt", "ChatGPT"), ("openai", "OpenAI"), ("windsurf", "Windsurf"),
+                             ("codex", "Codex"), ("vscode", "VS Code"), ("copilot", "GitHub Copilot"), ("gemini", "Gemini"),
+                             ("n8n", "n8n"), ("zapier", "Zapier"), ("make.com", "Make"), ("python", "Script (Python)"),
+                             ("node", "Script (Node.js)"), ("curl", "curl")):
+            if needle in ua:
+                return name
+        return "API key"
 
     def origin_ok(request):
         o = request.headers.get("Origin")
@@ -650,7 +663,22 @@ def routes(c):
                     result.update(ttlMs=3_600_000, cacheScope="public")
             return jresp({"jsonrpc": "2.0", "id": mid, "result": result})
 
+        def track(tool, good=True, t0=None):
+            try:
+                ci = params.get("clientInfo") if isinstance(params.get("clientInfo"), dict) else {}
+                app = request.get("mcp_client")
+                if kind == "key" and app == "API key" and ci.get("name"):
+                    app = str(ci["name"])[:60]
+                store.log_mcp_call(user["id"], cred_key, app, tool, good,
+                                   int((time.monotonic() - t0) * 1000) if t0 else None)
+            except Exception:
+                log.exception("MCP usage log failed")
+
         caps = {"tools": {"listChanged": False}}
+        if method in ("initialize", "server/discover"):
+            track("(connect)")
+        elif method == "tools/list":
+            track("(list)")
         if method == "initialize":
             if modern:
                 return jresp(rpc_error(mid, -32601, "initialize is not used in 2026-07-28; call server/discover"), 404)
@@ -671,6 +699,7 @@ def routes(c):
             if not isinstance(args, dict):
                 return jresp(rpc_error(mid, -32602, "arguments must be an object"), 400)
             if TOOL_SCOPE[name] == "write" and "write" not in scopes:
+                track(name, False)
                 if kind == "oauth":
                     return jresp(rpc_error(mid, -32003, "This connection is read-only; reconnect and allow changes."),
                                  403, {"WWW-Authenticate": challenge("insufficient_scope",
@@ -678,13 +707,17 @@ def routes(c):
                 return ok({"isError": True, "content": [{"type": "text", "text":
                            "This API key is read-only. Create a key with read & write access under "
                            f"{base_url()}/app/mcp to make changes."}]})
+            t0 = time.monotonic()
             try:
                 data = await HANDLERS[name](user, args)
             except ToolError as e:
+                track(name, False, t0)
                 return ok({"isError": True, "content": [{"type": "text", "text": str(e)}]})
             except Exception:
                 log.exception("MCP tool %s failed", name)
+                track(name, False, t0)
                 return ok({"isError": True, "content": [{"type": "text", "text": "Internal error; please try again."}]})
+            track(name, True, t0)
             log.info("MCP %s by user %s via %s", name, user["id"], kind)
             return ok({"content": [{"type": "text", "text": json.dumps(data, ensure_ascii=False, indent=1)}],
                        "structuredContent": data})

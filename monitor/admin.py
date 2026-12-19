@@ -561,6 +561,36 @@ def routes(c):
         log(request, "promo_" + action, p["code"])
         c.redirect("/app/admin/pricing#promos", msg="adm_saved", ok="1")
 
+    # AI agents (MCP) ---------------------------------------------------------
+    async def agents_page(request):
+        admin = need_admin(request)
+        lang = admin["lang"]
+        u = store.mcp_usage()
+        days = [0] * 30
+        users = [0] * 30
+        for r in u["daily"]:
+            if 0 <= r["d"] < 30:
+                days[r["d"]], users[r["d"]] = r["calls"] or 0, r["users"] or 0
+        top = max(days) or 1
+        start = time.time() - 30 * 86400
+        u["bars"] = [{"h": round(v / top * 100) if v else 0, "n": v, "u": users[i],
+                      "day": c.fmt_date(start + (i + 1) * 86400, lang)} for i, v in enumerate(days)]
+        for x in u["connections"]:
+            x["used_fmt"] = c.ago(x["last_used"], lang) if x["last_used"] else None
+            x["created_fmt"] = c.fmt_date(x["created"], lang)
+        for x in u["recent"]:
+            x["when"] = c.ago(x["ts"], lang)
+        amax = max([a["accounts"] for a in u["apps"]] or [1])
+        for a in u["apps"]:
+            a["w"] = round(a["accounts"] / amax * 100)
+        tmax = max([t_["calls"] for t_ in u["tools"]] or [1])
+        for t_ in u["tools"]:
+            t_["w"] = round(t_["calls"] / tmax * 100)
+        show = request.query.get("show", "live")
+        if show != "all":
+            u["connections"] = [x for x in u["connections"] if not x["revoked"]]
+        return c.render(request, "admin_agents.html", page="admin_agents", u=u, show=show)
+
     # activity log -------------------------------------------------------------
     async def activity(request):
         need_admin(request)
@@ -584,6 +614,7 @@ def routes(c):
         web.get("/app/admin/backups/{name}", backup_download),
         web.post("/app/admin/settings/{which:billing|platform|escalation}", settings_save),
         web.get("/app/admin/log", activity),
+        web.get("/app/admin/agents", agents_page),
         web.get("/app/admin/pricing", pricing_page),
         web.get("/app/admin/design", design_page),
         web.post("/app/admin/pricing/{action:sale|promo|pause|resume|delete|vat}", pricing_save),

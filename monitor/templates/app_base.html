@@ -16,6 +16,7 @@
       <a href="/app/admin/billing" {% if page == 'admin_billing' %}aria-current="page"{% endif %}>{{ ic.icon('check-circle') }}{{ tr('adm_nav_payments') }}{% if admin_badge %}<span class="nav-badge">{{ admin_badge }}</span>{% endif %}</a>
       <a href="/app/admin/pricing" {% if page == 'admin_pricing' %}aria-current="page"{% endif %}>{{ ic.icon('chart') }}{{ tr('adm_nav_pricing') }}</a>
       <a href="/app/admin/referrals" {% if page == 'admin_referrals' %}aria-current="page"{% endif %}>{{ ic.icon('gift') }}{{ tr('adm_nav_referrals') }}</a>
+      <a href="/app/admin/agents" {% if page == 'admin_agents' %}aria-current="page"{% endif %}>{{ ic.icon('server') }}{{ tr('ag_nav') }}</a>
       <a href="/app/admin/emails" {% if page == 'admin_emails' %}aria-current="page"{% endif %}>{{ ic.icon('mail') }}{{ tr('adm_nav_emails') }}</a>
       <a href="/app/admin/settings" {% if page == 'admin_settings' %}aria-current="page"{% endif %}>{{ ic.icon('settings') }}{{ tr('adm_nav_settings') }}</a>
       <span class="nav-label sub">{{ ic.icon('globe', 14) }}{{ tr('adm_section_site') }}</span>

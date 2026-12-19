@@ -193,6 +193,19 @@ CREATE TABLE IF NOT EXISTS px_events (
     server_error TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_px_user ON px_events(user_id, name);
+-- MCP usage log for the admin "AI agents" page: which account, which app, which tool. Arguments are never stored.
+CREATE TABLE IF NOT EXISTS mcp_calls (
+    id INTEGER PRIMARY KEY,
+    ts REAL NOT NULL,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    cred TEXT NOT NULL,                     -- 'oauth:<grant id>' | 'key:<key id>'
+    client TEXT NOT NULL,                   -- app name: OAuth client name, or guessed from the request for API keys
+    tool TEXT NOT NULL,                     -- tool name, or '(connect)' / '(list)'
+    ok INTEGER NOT NULL DEFAULT 1,
+    ms INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_mcp_calls_ts ON mcp_calls(ts);
+CREATE INDEX IF NOT EXISTS idx_mcp_calls_user ON mcp_calls(user_id, ts);
 CREATE TABLE IF NOT EXISTS ga_events (
     id INTEGER PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -899,6 +912,7 @@ class Store:
         self._run("DELETE FROM sessions WHERE expires<?", (now,))
         self._run("DELETE FROM wa_messages WHERE created<?", (now - keep_days * 86400,))
         self._run("DELETE FROM oauth_codes WHERE expires<?", (now - 3600,))
+        self._run("DELETE FROM mcp_calls WHERE ts<?", (now - 180 * 86400,))
         self._run("DELETE FROM notifications WHERE created<?", (now - keep_days * 86400,))
         self._run("DELETE FROM oauth_grants WHERE (revoked IS NOT NULL AND revoked<?) OR refresh_expires<?",
                   (now - 30 * 86400, now - 30 * 86400))
@@ -989,6 +1003,50 @@ class Store:
                   "prev_refresh_hash=? WHERE id=?",
                   (_token_hash(access), now + access_ttl, _token_hash(new_refresh), now + refresh_ttl, h, g["id"]))
         return g, (access, new_refresh)
+
+    def log_mcp_call(self, user_id, cred, client, tool, ok=True, ms=None):
+        self._run("INSERT INTO mcp_calls (ts, user_id, cred, client, tool, ok, ms) VALUES (?,?,?,?,?,?,?)",
+                  (time.time(), user_id, cred, (client or "Unknown app")[:80], tool[:60], 1 if ok else 0, ms))
+
+    def mcp_usage(self, now=None):
+        """Everything the admin "AI agents" page shows."""
+        now = now or time.time()
+        d30, d7 = now - 30 * 86400, now - 7 * 86400
+        conns = [dict(r) for r in self._all(
+            "SELECT 'oauth' AS kind, g.id, g.user_id, g.client_name AS app, g.scope, g.created, g.last_used, g.revoked, "
+            "u.name AS user_name, u.email AS user_email FROM oauth_grants g JOIN users u ON u.id=g.user_id "
+            "UNION ALL SELECT 'key', k.id, k.user_id, k.name, k.scope, k.created, k.last_used, k.revoked, u.name, u.email "
+            "FROM api_keys k JOIN users u ON u.id=k.user_id ORDER BY 7 DESC NULLS LAST, 6 DESC")]
+        stats = {r["cred"]: dict(r) for r in self._all(
+            "SELECT cred, SUM(tool NOT LIKE '(%') AS calls, SUM(tool NOT LIKE '(%' AND ok=0) AS errors, "
+            "MAX(ts) AS last, (SELECT client FROM mcp_calls m2 WHERE m2.cred=m.cred ORDER BY ts DESC LIMIT 1) AS seen_app "
+            "FROM mcp_calls m WHERE ts>=? GROUP BY cred", (d30,))}
+        for c in conns:
+            st = stats.get(f"{c['kind']}:{c['id']}", {})
+            c["calls_30d"], c["errors_30d"] = st.get("calls") or 0, st.get("errors") or 0
+            c["seen_app"] = st.get("seen_app")
+            c["status"] = "revoked" if c["revoked"] else ("active" if (c["last_used"] or 0) >= d7 else "idle")
+        live = [c for c in conns if not c["revoked"]]
+        tot = self._one("SELECT SUM(tool NOT LIKE '(%') AS calls, SUM(tool NOT LIKE '(%' AND ok=0) AS errors, "
+                        "COUNT(DISTINCT user_id) AS users FROM mcp_calls WHERE ts>=?", (d30,))
+        return {
+            "connections": conns,
+            "accounts": len({c["user_id"] for c in live}),
+            "active_7d": len({c["user_id"] for c in live if (c["last_used"] or 0) >= d7}),
+            "calls_30d": tot["calls"] or 0, "errors_30d": tot["errors"] or 0, "users_30d": tot["users"] or 0,
+            "apps": [dict(r) for r in self._all(
+                "SELECT client AS app, COUNT(DISTINCT user_id) AS accounts, SUM(tool NOT LIKE '(%') AS calls, MAX(ts) AS last "
+                "FROM mcp_calls WHERE ts>=? GROUP BY client ORDER BY accounts DESC, calls DESC", (d30,))],
+            "tools": [dict(r) for r in self._all(
+                "SELECT tool, COUNT(*) AS calls, SUM(ok=0) AS errors, COUNT(DISTINCT user_id) AS accounts FROM mcp_calls "
+                "WHERE ts>=? AND tool NOT LIKE '(%' GROUP BY tool ORDER BY calls DESC", (d30,))],
+            "daily": [dict(r) for r in self._all(
+                "SELECT CAST((ts - ?) / 86400 AS INTEGER) AS d, SUM(tool NOT LIKE '(%') AS calls, COUNT(DISTINCT user_id) AS users "
+                "FROM mcp_calls WHERE ts>=? GROUP BY d", (d30, d30))],
+            "recent": [dict(r) for r in self._all(
+                "SELECT m.*, u.name AS user_name, u.email AS user_email FROM mcp_calls m JOIN users u ON u.id=m.user_id "
+                "ORDER BY m.ts DESC LIMIT 60")],
+        }
 
     def user_by_access_token(self, token):
         """(user row, grant row) for a live access token on an enabled account, else (None, None)."""
