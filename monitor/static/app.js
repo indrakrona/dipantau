@@ -449,3 +449,17 @@ document.querySelectorAll('[data-count]').forEach(function (el) {
   document.addEventListener('click', function (e) { if (d.open && !d.querySelector('.sheet').contains(e.target) && !d.querySelector('summary').contains(e.target)) d.open = false; });
   d.addEventListener('toggle', function () { document.documentElement.classList.toggle('sheet-open', d.open); });
 })();
+
+// Phones: data tables without their own card layout become stacked cards (labels taken from the header row).
+(function () {
+  var tables = document.querySelectorAll('table.data:not(.cards), .prose table, .legal-body table, table.inv-lines');
+  [].forEach.call(tables, function (t) {
+    if (t.closest('[data-no-cards]')) return;
+    var heads = [].map.call(t.querySelectorAll('thead th'), function (th) { return th.textContent.trim(); });
+    if (!heads.length) return;
+    [].forEach.call(t.querySelectorAll('tbody tr'), function (tr) {
+      [].forEach.call(tr.children, function (td, i) { if (!td.hasAttribute('data-label') && heads[i] !== undefined) td.setAttribute('data-label', heads[i]); });
+    });
+    t.classList.add('auto-cards');
+  });
+})();

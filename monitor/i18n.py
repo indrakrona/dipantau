@@ -1868,6 +1868,7 @@ S = {
     'al_wa_pending': ("English WhatsApp messages are waiting for Meta's approval. Until then WhatsApp alerts arrive in Bahasa Indonesia; Telegram and e-mail are already in English.", 'Pesan WhatsApp berbahasa Inggris masih menunggu persetujuan Meta. Sampai disetujui, notifikasi WhatsApp tetap dalam Bahasa Indonesia; Telegram dan e-mail sudah dalam bahasa Inggris.'),
     'set_wa_en': ('English WhatsApp templates approved', 'Template WhatsApp bahasa Inggris disetujui'),
     'set_wa_en_p': ('Tick once Meta approves the English versions of dipantau_site_down and dipantau_site_up. Users who chose English then get WhatsApp alerts in English.', 'Centang setelah Meta menyetujui versi bahasa Inggris dari dipantau_site_down dan dipantau_site_up. Pengguna yang memilih bahasa Inggris lalu menerima notifikasi WhatsApp dalam bahasa Inggris.'),
+    'plans_swipe': ('Swipe to compare plans', 'Geser untuk membandingkan paket'),
 }
 
 
