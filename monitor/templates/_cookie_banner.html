@@ -20,7 +20,7 @@
 </div>
 
 <dialog class="cookie-dialog" id="cookie-dialog" aria-labelledby="ck-h" data-cookie-dialog
-        data-version="{{ cookie_version }}" data-ga="{{ tracking.ga4 or '' }}" data-px="{{ tracking.meta_pixel or '' }}" data-px-events="{{ px_events or '' }}">
+        data-version="{{ cookie_version }}" data-ga="{{ tracking.ga4 or '' }}" data-px="{{ tracking.meta_pixel or '' }}" data-px-events="{{ px_events or '' }}" data-ga-events="{{ ga_events or '' }}">
   <form method="post" action="/consent" data-consent-form>
     <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="next" value="{{ path }}">
     <div class="ck-head"><h2 id="ck-h">{{ tr('ck_settings') }}</h2>

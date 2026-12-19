@@ -352,7 +352,8 @@ class Lifecycle:
     async def run_once(self, now=None):
         now = now or time.time()
         try:
-            from . import metapixel
+            from . import ga, metapixel
+            ga.check_activations(self.store)
             metapixel.check_activations(self.store)
             await metapixel.flush(self.store)
         except Exception:

@@ -307,6 +307,10 @@ document.querySelectorAll('[data-count]').forEach(function (el) {
       window.dataLayer = window.dataLayer || [];
       window.gtag = function () { window.dataLayer.push(arguments); };
       window.gtag('js', new Date()); window.gtag('config', ga, { anonymize_ip: true });
+      // conversion events queued by the server (sign-up, trial, first site live, payment)
+      try {
+        JSON.parse(dlg.getAttribute('data-ga-events') || '[]').forEach(function (e) { window.gtag('event', e.name, e.params || {}); });
+      } catch (err) { /* ignore malformed */ }
       loadScript('https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(ga));
     }
     if (px && c.marketing && !loaded.px) {

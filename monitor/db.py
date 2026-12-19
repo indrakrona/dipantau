@@ -193,6 +193,15 @@ CREATE TABLE IF NOT EXISTS px_events (
     server_error TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_px_user ON px_events(user_id, name);
+CREATE TABLE IF NOT EXISTS ga_events (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,                 -- sign_up, start_trial, site_activated, purchase
+    params TEXT,
+    created REAL NOT NULL,
+    sent REAL
+);
+CREATE INDEX IF NOT EXISTS idx_ga_user ON ga_events(user_id, sent);
 CREATE TABLE IF NOT EXISTS app_settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -476,7 +485,7 @@ class Store:
                                 ("users", "email_optout", "INTEGER NOT NULL DEFAULT 0"),
                                 ("invoices", "credit_amount", "INTEGER NOT NULL DEFAULT 0"),
                                 ("users", "payout", "TEXT"),
-                                ("users", "px_consent", "INTEGER NOT NULL DEFAULT 0"), ("users", "px_fbp", "TEXT"),
+                                ("users", "px_consent", "INTEGER NOT NULL DEFAULT 0"), ("users", "ga_consent", "INTEGER NOT NULL DEFAULT 0"), ("users", "px_fbp", "TEXT"),
                                 ("users", "px_fbc", "TEXT"), ("users", "px_ip", "TEXT"), ("users", "px_ua", "TEXT")):
             if col not in {r["name"] for r in self.db.execute(f"PRAGMA table_info({table})")}:
                 self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
