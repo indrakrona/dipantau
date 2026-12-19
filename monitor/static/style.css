@@ -1849,3 +1849,15 @@ html.sheet-open { overflow: hidden; }
 .pg-n { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 .dev-legend span.dl-desktop::before { background: var(--pulse-strong); } .dev-legend span.dl-mobile::before { background: var(--night); } .dev-legend span.dl-tablet::before { background: var(--warn); }
 .hbars .hb-v, .fn-top strong { font-family: var(--font-sans); font-variant-numeric: tabular-nums; }
+
+/* Alert language choice (dashboard prompt + settings) */
+.al-prompt { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-4) var(--space-5); border-color: var(--pulse); background: var(--pulse-soft); margin-bottom: var(--space-4); }
+.al-q { display: flex; gap: 12px; align-items: flex-start; flex: 1 1 320px; }
+.al-q h2 { margin: 0; font: 600 16px/22px var(--font-sans); } .al-q p { margin: 2px 0 0; }
+.al-ic { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--surface-raised); color: var(--pulse-strong); flex: none; }
+.al-choice { display: flex; gap: 10px; flex-wrap: wrap; margin: 0; }
+.al-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 200px; padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface-raised); cursor: pointer; text-align: left; font: inherit; color: var(--ink); }
+.al-opt:hover { border-color: var(--pulse-strong); }
+.al-opt.on { border: 2px solid var(--pulse-strong); padding: 9px 13px; }
+.al-opt:focus-visible { outline: var(--border-focus, 2px) solid var(--focus, #2563eb); outline-offset: 2px; }
+@media (max-width: 640px) { .al-opt { min-width: 0; flex: 1 1 140px; } }

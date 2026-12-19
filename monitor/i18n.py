@@ -1856,6 +1856,18 @@ S = {
     'ga_err_property': ("Google Analytics can't find that property ID.", 'Google Analytics tidak menemukan ID properti itu.'),
     'ga_err_api': ("Google Analytics didn't answer as expected. Try again in a few minutes.", 'Google Analytics tidak merespons seperti biasa. Coba lagi beberapa menit lagi.'),
     'ga_err_network': ("Couldn't reach Google Analytics. Try again in a few minutes.", 'Tidak bisa menghubungi Google Analytics. Coba lagi beberapa menit lagi.'),
+    # alert language
+    'al_h': ('Alert language', 'Bahasa notifikasi'),
+    'al_p': ('The language of your alerts on WhatsApp, Telegram and e-mail. The dashboard language is set separately.', 'Bahasa notifikasi Anda di WhatsApp, Telegram, dan e-mail. Bahasa dasbor diatur terpisah.'),
+    'al_default': ("You haven't chosen yet, so alerts use Bahasa Indonesia.", 'Anda belum memilih, jadi notifikasi memakai Bahasa Indonesia.'),
+    'al_id_ex': ('“Website Anda sedang down”', '“Website Anda sedang down”'),
+    'al_en_ex': ('“Your website is down”', '“Your website is down”'),
+    'al_q': ('Which language should your alerts use?', 'Notifikasi mau pakai bahasa apa?'),
+    'al_q_p': ("For WhatsApp, Telegram and e-mail. Until you choose, they're in Bahasa Indonesia. You can change this any time in Settings.", 'Untuk WhatsApp, Telegram, dan e-mail. Sebelum Anda memilih, notifikasi memakai Bahasa Indonesia. Bisa diubah kapan saja di Pengaturan.'),
+    'al_saved': ('Alert language saved.', 'Bahasa notifikasi disimpan.'),
+    'al_wa_pending': ("English WhatsApp messages are waiting for Meta's approval. Until then WhatsApp alerts arrive in Bahasa Indonesia; Telegram and e-mail are already in English.", 'Pesan WhatsApp berbahasa Inggris masih menunggu persetujuan Meta. Sampai disetujui, notifikasi WhatsApp tetap dalam Bahasa Indonesia; Telegram dan e-mail sudah dalam bahasa Inggris.'),
+    'set_wa_en': ('English WhatsApp templates approved', 'Template WhatsApp bahasa Inggris disetujui'),
+    'set_wa_en_p': ('Tick once Meta approves the English versions of dipantau_site_down and dipantau_site_up. Users who chose English then get WhatsApp alerts in English.', 'Centang setelah Meta menyetujui versi bahasa Inggris dari dipantau_site_down dan dipantau_site_up. Pengguna yang memilih bahasa Inggris lalu menerima notifikasi WhatsApp dalam bahasa Inggris.'),
 }
 
 

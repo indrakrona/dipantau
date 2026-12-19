@@ -12,6 +12,19 @@
 
 {% if msg %}<div class="alert {{ 'ok' if msg_ok else 'info' }}" role="status">{{ msg }}</div>{% endif %}
 
+{% if not user.alert_lang %}
+<section class="card al-prompt" aria-labelledby="al-q">
+  <div class="al-q"><span class="al-ic">{{ ic.icon('message', 20) }}</span><div><h2 id="al-q">{{ tr('al_q') }}</h2><p class="small muted">{{ tr('al_q_p') }}</p></div></div>
+  {% set back = 'dashboard' %}
+  <form method="post" action="/app/settings/alert-lang" class="al-choice">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="{{ back }}">
+      <button class="al-opt{{ ' on' if user.alert_lang == 'id' }}" name="alert_lang" value="id" type="submit"><strong>Bahasa Indonesia</strong><span class="small muted">{{ tr('al_id_ex') }}</span></button>
+      <button class="al-opt{{ ' on' if user.alert_lang == 'en' }}" name="alert_lang" value="en" type="submit"><strong>English</strong><span class="small muted">{{ tr('al_en_ex') }}</span></button>
+    </form>
+</section>
+{% endif %}
+
+
 {% for d in down %}
 <div class="down-banner" role="alert">
   {{ ic.icon('alert-triangle', 20) }}

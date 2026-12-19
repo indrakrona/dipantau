@@ -327,6 +327,10 @@ def current_settings():
 def apply_settings(store):
     """Overlay saved admin settings on the environment defaults. Yearly prices default to 10x monthly."""
     global TRIAL_DAYS, GRACE_DAYS
+    if store.get_setting("cfg_wa_en_approved") == "1":  # English WhatsApp templates approved by Meta
+        cfg.WA_TEMPLATE_LANGS = ["id", "en"]
+    elif store.get_setting("cfg_wa_en_approved") == "0":
+        cfg.WA_TEMPLATE_LANGS = ["id"]
     vals = {}
     for key, conv in SETTING_KEYS.items():
         raw = store.get_setting("cfg_" + key)

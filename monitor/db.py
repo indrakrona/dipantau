@@ -485,7 +485,7 @@ class Store:
                                 ("users", "email_optout", "INTEGER NOT NULL DEFAULT 0"),
                                 ("invoices", "credit_amount", "INTEGER NOT NULL DEFAULT 0"),
                                 ("users", "payout", "TEXT"),
-                                ("users", "px_consent", "INTEGER NOT NULL DEFAULT 0"), ("users", "ga_consent", "INTEGER NOT NULL DEFAULT 0"), ("users", "px_fbp", "TEXT"),
+                                ("users", "px_consent", "INTEGER NOT NULL DEFAULT 0"), ("users", "ga_consent", "INTEGER NOT NULL DEFAULT 0"), ("users", "alert_lang", "TEXT"), ("users", "px_fbp", "TEXT"),
                                 ("users", "px_fbc", "TEXT"), ("users", "px_ip", "TEXT"), ("users", "px_ua", "TEXT")):
             if col not in {r["name"] for r in self.db.execute(f"PRAGMA table_info({table})")}:
                 self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")

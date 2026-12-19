@@ -30,6 +30,8 @@
         <span><strong>{{ tr('set_signup') }}</strong><span class="small muted">{{ tr('set_signup_p') }}</span></span></label>
       <label class="check"><input type="checkbox" name="geo_lang" value="1" {% if geo_lang %}checked{% endif %}>
         <span><strong>{{ tr('set_geo_lang') }}</strong><span class="small muted">{{ tr('set_geo_lang_p') }}</span></span></label>
+      <label class="check"><input type="checkbox" name="wa_en" value="1" {% if wa_en %}checked{% endif %}>
+        <span><strong>{{ tr('set_wa_en') }}</strong><span class="small muted">{{ tr('set_wa_en_p') }}</span></span></label>
       <div class="field"><label for="contact_email">{{ tr('set_contact_email') }}</label><input id="contact_email" name="contact_email" type="email" value="{{ s.contact_email }}"></div>
       <div class="field"><label for="contact_whatsapp">{{ tr('set_contact_wa') }}</label><input id="contact_whatsapp" name="contact_whatsapp" type="tel" value="{{ s.contact_whatsapp }}" placeholder="+62 812…"></div>
       <div><button class="btn" type="submit">{{ tr('save') }}</button></div>

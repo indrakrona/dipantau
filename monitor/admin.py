@@ -333,7 +333,7 @@ def routes(c):
         need_admin(request)
         return c.render(
             request, "admin_settings.html", page="admin_settings", s=bl.current_settings(), esc_defaults=esc.defaults(store),
-            geo_lang=store.get_setting("cfg_geo_lang", "1") == "1",
+            geo_lang=store.get_setting("cfg_geo_lang", "1") == "1", wa_en="en" in cfg.WA_TEMPLATE_LANGS,
             banks=(c.bank_accounts() + [{}, {}, {}])[:3],
             qris=c.qris_info(), qris_enabled=store.get_setting("qris_enabled", "1") == "1",
             qris_custom=bool(store.get_setting("qris_file")),
@@ -369,6 +369,7 @@ def routes(c):
         elif which == "platform":
             store.set_setting("cfg_allow_signup", "1" if data.get("allow_signup") else "0")
             store.set_setting("cfg_geo_lang", "1" if data.get("geo_lang") else "0")
+            store.set_setting("cfg_wa_en_approved", "1" if data.get("wa_en") else "0")
             store.set_setting("cfg_contact_email", data.get("contact_email", "")[:200])
             store.set_setting("cfg_contact_whatsapp", re.sub(r"[^0-9+ \-]", "", data.get("contact_whatsapp", ""))[:30])
             bl.apply_settings(store)

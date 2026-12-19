@@ -33,6 +33,19 @@
   </section>
 </div>
 
+<section class="card panel" id="alert-lang">
+  <div class="panel-head"><div><h2>{{ tr('al_h') }}</h2><p class="small muted">{{ tr('al_p') }}{% if not user.alert_lang %} {{ tr('al_default') }}{% endif %}</p></div></div>
+  <div class="panel-body">
+    {% set back = 'settings' %}
+    <form method="post" action="/app/settings/alert-lang" class="al-choice">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="{{ back }}">
+      <button class="al-opt{{ ' on' if user.alert_lang == 'id' }}" name="alert_lang" value="id" type="submit"><strong>Bahasa Indonesia</strong><span class="small muted">{{ tr('al_id_ex') }}</span></button>
+      <button class="al-opt{{ ' on' if user.alert_lang == 'en' }}" name="alert_lang" value="en" type="submit"><strong>English</strong><span class="small muted">{{ tr('al_en_ex') }}</span></button>
+    </form>
+    {% if user.alert_lang == 'en' and not wa_en %}<p class="small muted">{{ ic.icon('info', 14) }} {{ tr('al_wa_pending') }}</p>{% endif %}
+  </div>
+</section>
+
 <section class="card panel" id="emails">
   <div class="panel-head"><div><h2>{{ tr('emails_h') }}</h2><p class="small muted">{{ tr('emails_p') }}</p></div></div>
   <form method="post" action="/app/settings/emails" class="panel-body row">

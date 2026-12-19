@@ -28,7 +28,7 @@ from . import lifecycle as lc
 from . import ga, metapixel
 from . import referral as rf
 from . import settings as cfg
-from .engine import build_alert, fmt_date, fmt_time, host_is_public, wa_lang
+from .engine import build_alert, fmt_date, fmt_time, host_is_public, wa_lang, alert_lang
 from .i18n import LANGS, fmt_duration, sites_label, t
 
 HERE = Path(__file__).parent
@@ -989,13 +989,14 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
         if not notifier.enabled(contact["channel"]):
             redirect("/app/contacts", notice=t(lang, "channel_off", channel=contact["channel"].title()))
         try:
+            alang = alert_lang(user)  # test messages go out in the alert language, like real alerts
             if contact["channel"] == "whatsapp":
                 # WhatsApp only allows approved templates: send the "back online" template with test values.
-                wl = wa_lang(lang)
-                test = build_alert("alert_up", "[TEST]", lang, t(wl, "wa_test_site"), cfg.BASE_URL,
+                wl = wa_lang(alang)
+                test = build_alert("alert_up", "[TEST]", alang, t(wl, "wa_test_site"), cfg.BASE_URL,
                                    duration=t(wl, "wa_test_duration"), time=fmt_time(time.time(), wl))
             else:
-                test = build_alert("alert_test", "[TEST]", lang, cfg.APP_NAME, cfg.BASE_URL, app=cfg.APP_NAME)
+                test = build_alert("alert_test", "[TEST]", alang, cfg.APP_NAME, cfg.BASE_URL, app=cfg.APP_NAME)
             await notifier.send_one(contact, test)
             redirect("/app/contacts", notice=t(lang, "test_sent", target=contact["target"]), ok="1")
         except web.HTTPException:
@@ -1029,7 +1030,7 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
         kyc = kyc_values or kyc_of(request["user"])
         pct = round(100 * sum(1 for v in kyc.values() if v) / len(KYC_FIELDS))
         return render(request, "settings.html", status, page="settings", error=error, kyc=kyc, kyc_pct=pct,
-                      kyc_industries=KYC_INDUSTRIES)
+                      kyc_industries=KYC_INDUSTRIES, wa_en="en" in cfg.WA_TEMPLATE_LANGS)
 
     async def kyc_save(request):
         user = request["user"]
@@ -1052,6 +1053,16 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
             return await settings_page(request, t(lang, "kyc_err_postal"), 400, vals)
         store.set_kyc(user["id"], {k: v for k, v in vals.items() if v})
         redirect("/app/settings#company", msg="saved", ok="1")
+
+    async def alert_lang_save(request):
+        user = request["user"]
+        data = await form(request)
+        check_csrf(request, data)
+        choice = data.get("alert_lang")
+        if choice in ("id", "en"):
+            store.db.execute("UPDATE users SET alert_lang=? WHERE id=?", (choice, user["id"]))
+            store.db.commit()
+        redirect("/app/settings#alert-lang" if data.get("back") == "settings" else "/app", msg="al_saved", ok="1")
 
     async def alerts_save(request):
         user = request["user"]
@@ -1651,6 +1662,7 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
         web.get("/app/settings", settings_page),
         web.post("/app/settings/{which:profile|password|emails}", settings_post),
         web.post("/app/settings/alerts", alerts_save),
+        web.post("/app/settings/alert-lang", alert_lang_save),
         web.post("/app/settings/kyc", kyc_save),
         web.post("/app/billing/promo", billing_promo),
         web.get(r"/app/incidents/{id:\d+}/report.{fmt:pdf|csv}", incident_report),
@@ -1699,7 +1711,7 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
     return app
 
 
-_MSG_KEYS = {"ga_connected", "ga_disconnected", "bk_done", "rst_done", "site_added", "saved", "pw_changed", "msg_invoice_made", "msg_switch_set", "msg_cancelled",
+_MSG_KEYS = {"al_saved", "ga_connected", "ga_disconnected", "bk_done", "rst_done", "site_added", "saved", "pw_changed", "msg_invoice_made", "msg_switch_set", "msg_cancelled",
              "msg_proof_sent", "adm_approved", "adm_rejected", "adm_saved", "adm_deleted", "adm_deleted_article", "media_uploaded", "media_deleted",
              "promo_created", "promo_applied", "ref_payout_requested", "rj_welcome", "promo_applied_inv", "kyc_saved", "inc_note_saved", "inc_ack_done",
              "msg_trial_started", "lc_test_sent", "lc_test_failed"}

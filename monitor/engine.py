@@ -291,6 +291,17 @@ class Notifier:
             s.send_message(msg)
 
 
+def alert_lang(user):
+    """Language for alerts (WhatsApp, Telegram, e-mail): the user's choice, Bahasa Indonesia until they choose."""
+    if not user:
+        return "id"
+    try:
+        chosen = user["alert_lang"]
+    except (KeyError, IndexError):
+        chosen = None
+    return chosen if chosen in ("id", "en") else "id"
+
+
 def wa_lang(lang):
     """The language the WhatsApp template is sent in: the user's own if approved, else the first approved one."""
     langs = cfg.WA_TEMPLATE_LANGS or ["id"]
@@ -444,7 +455,7 @@ class Engine:
 
     async def alert(self, site, key, tag, ts=None, duration_seconds=None, expires=None, channels=None, **kw):
         user = self.store.user(site["user_id"])
-        lang = user["lang"] if user else cfg.DEFAULT_LANG
+        lang = alert_lang(user)
         if ts is not None:
             kw["time"] = fmt_time(ts, lang)
         if duration_seconds is not None:

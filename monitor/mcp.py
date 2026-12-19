@@ -29,7 +29,7 @@ from . import billing as bl
 from . import escalation as esc
 from . import site
 from . import settings as cfg
-from .engine import build_alert, fmt_time, host_is_public, wa_lang
+from .engine import build_alert, fmt_time, host_is_public, wa_lang, alert_lang
 from .i18n import t
 
 log = logging.getLogger("mcp")
@@ -494,7 +494,7 @@ def routes(c):
             raise ToolError(f"No contact channel with id {cid}. Use list_contacts to see the ids.")
         if not notifier.enabled(contact["channel"]):
             raise ToolError(f"{contact['channel'].title()} alerts are not enabled on the platform.")
-        lang = user["lang"]
+        lang = alert_lang(user)
         if contact["channel"] == "whatsapp":
             wl = wa_lang(lang)
             test = build_alert("alert_up", "[TEST]", lang, t(wl, "wa_test_site"), cfg.BASE_URL,
