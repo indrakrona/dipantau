@@ -291,16 +291,24 @@ class Notifier:
             s.send_message(msg)
 
 
-def build_alert(key, tag, lang, site_name, url, **kw):
-    """Assemble the text and WhatsApp template for one alert in the user's language."""
+def wa_lang(lang):
+    """The language the WhatsApp template is sent in: the user's own if approved, else the first approved one."""
+    langs = cfg.WA_TEMPLATE_LANGS or ["id"]
+    return lang if lang in langs else langs[0]
+
+
+def build_alert(key, tag, lang, site_name, url, wa_kw=None, **kw):
+    """Assemble the text and WhatsApp template for one alert in the user's language.
+    wa_kw: the same values formatted in the WhatsApp template language, when that differs from the user's."""
     text = t(lang, key, name=site_name, url=url, **kw)
-    values = {"name": site_name, "url": url, **kw}
+    values = {"name": site_name, "url": url, **kw, **(wa_kw or {})}
     template, fields = WA_TEMPLATES.get(key, (None, ()))
+    wl = wa_lang(lang)
     return Alert(
         subject=f"{tag} {site_name}",
         text=text,
-        wa_template=template,
-        wa_lang=cfg.WA_LANG_ID if lang == "id" else cfg.WA_LANG_EN,
+        wa_template=template or None,
+        wa_lang=cfg.WA_LANG_ID if wl == "id" else cfg.WA_LANG_EN,
         wa_params=[values.get(f, "") for f in fields],
     )
 
@@ -443,7 +451,16 @@ class Engine:
             kw["duration"] = fmt_duration(duration_seconds, lang)
         if expires is not None:
             kw["date"] = fmt_date(expires, lang)
-        alert = build_alert(key, tag, lang, site["name"], site["url"], **kw)
+        wl, wa_kw = wa_lang(lang), None
+        if wl != lang:  # WhatsApp goes out in the template's language: format its values the same way
+            wa_kw = {}
+            if ts is not None:
+                wa_kw["time"] = fmt_time(ts, wl)
+            if duration_seconds is not None:
+                wa_kw["duration"] = fmt_duration(duration_seconds, wl)
+            if expires is not None:
+                wa_kw["date"] = fmt_date(expires, wl)
+        alert = build_alert(key, tag, lang, site["name"], site["url"], wa_kw=wa_kw, **kw)
         lim = billing.limits(self.store.subscription(site["user_id"]))
         # Only as many people as the plan allows (oldest first); each gets the alert on all of their channels.
         contacts = self.store.alert_contacts(site["user_id"], lim["contacts"])

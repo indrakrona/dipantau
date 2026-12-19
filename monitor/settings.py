@@ -61,9 +61,12 @@ WHATSAPP_PHONE_NUMBER_ID = os.getenv("WHATSAPP_PHONE_NUMBER_ID", "")  # optional
 WHATSAPP_NUMBER = os.getenv("WHATSAPP_NUMBER", "")  # shown to users, e.g. +62 853-1387-8834
 WA_TEMPLATE_DOWN = os.getenv("WA_TEMPLATE_DOWN", "dipantau_site_down")
 WA_TEMPLATE_UP = os.getenv("WA_TEMPLATE_UP", "dipantau_site_up")
-WA_TEMPLATE_SSL = os.getenv("WA_TEMPLATE_SSL", "dipantau_ssl_expiry")
+WA_TEMPLATE_SSL = os.getenv("WA_TEMPLATE_SSL", "")  # not approved yet: SSL warnings go by e-mail/Telegram until set
 WA_LANG_ID = os.getenv("WA_LANG_ID", "id")
 WA_LANG_EN = os.getenv("WA_LANG_EN", "en_US")
+# Languages the approved templates exist in. Only Indonesian is approved today, so English users get the
+# Indonesian template (with Indonesian values) instead of Meta answering "template not found".
+WA_TEMPLATE_LANGS = [x.strip() for x in os.getenv("WA_TEMPLATE_LANGS", "id").split(",") if x.strip()]
 
 USER_AGENT = os.getenv("USER_AGENT", "diPantauBot/1.0 (+https://dipantau.com)")
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")

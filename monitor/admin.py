@@ -13,6 +13,7 @@ from aiohttp import web
 
 from . import backup as bk
 from . import billing as bl
+from . import ga_report as gr
 from . import escalation as esc
 from . import pricing as pr
 from . import settings as cfg
@@ -69,6 +70,40 @@ def routes(c):
                                key=lambda u: u["period_end"])
         months = list(reversed(store.revenue_by_month(6)))
         top = max([r["total"] for r in months] or [1])
+        try:
+            ga_days = int(request.query.get("ga", "28"))
+        except ValueError:
+            ga_days = 28
+        ga_days = ga_days if ga_days in gr.PERIODS else 28
+        ga = await gr.report(c.notifier.session, store, ga_days, fresh=request.query.get("refresh") == "1")
+        ga_view = None
+        if ga and not ga.get("error"):
+            k = {x["key"]: x for x in ga["kpis"]}
+            conv = ga["conv"]
+            funnel_top = max([conv[n]["cur"] for n in gr.CONVERSIONS] + [1])
+            ch_top = max([x["sessions"] for x in ga["channels"]] + [1])
+            co_top = max([x["users"] for x in ga["countries"]] + [1])
+            dev_total = sum(x["users"] for x in ga["devices"]) or 1
+            ga_view = {
+                "kpis": [
+                    {"key": "users", "v": gr.compact(k["activeUsers"]["v"]), "delta": k["activeUsers"]["delta"], "icon": "users"},
+                    {"key": "new", "v": gr.compact(k["newUsers"]["v"]), "delta": k["newUsers"]["delta"], "icon": "plus"},
+                    {"key": "sessions", "v": gr.compact(k["sessions"]["v"]), "delta": k["sessions"]["delta"], "icon": "pulse"},
+                    {"key": "views", "v": gr.compact(k["screenPageViews"]["v"]), "delta": k["screenPageViews"]["delta"], "icon": "eye"},
+                    {"key": "duration", "v": gr.duration(k["averageSessionDuration"]["v"]), "delta": k["averageSessionDuration"]["delta"], "icon": "clock"},
+                    {"key": "engaged", "v": f"{k['engagementRate']['v'] * 100:.0f}%", "delta": k["engagementRate"]["delta"], "icon": "check-circle"},
+                ],
+                "chart": gr.chart(ga["daily"]),
+                "funnel": [{"name": n, "cur": conv[n]["cur"], "prev": conv[n]["prev"],
+                            "pct": max(2, int(conv[n]["cur"] * 100 / funnel_top)) if conv[n]["cur"] else 0} for n in gr.CONVERSIONS],
+                "pages": ga["pages"],
+                "channels": [x | {"pct": max(2, int(x["sessions"] * 100 / ch_top))} for x in ga["channels"]],
+                "countries": [x | {"pct": max(2, int(x["users"] * 100 / co_top))} for x in ga["countries"]],
+                "devices": [x | {"pct": round(x["users"] * 100 / dev_total)} for x in ga["devices"]],
+                "sources": ga["sources"], "live": ga["live"],
+                "fetched": c.fmt_time(ga["fetched"], lang),
+                "total_users": int(k["activeUsers"]["v"]),
+            }
         return c.render(
             request, "admin_overview.html", page="admin_overview", m=m, counts=counts, mrr=bl.rupiah(mrr),
             paying=len(paying), rp=bl.rupiah, trials_ending=trials_ending[:6], recent_users=users[:6],
@@ -77,6 +112,8 @@ def routes(c):
                     for r in months],
             channels={ch: c.notifier.enabled(ch) for ch in ("whatsapp", "telegram", "email")},
             banks=len(c.bank_accounts()),
+            ga=ga_view, ga_error=(ga or {}).get("error"), ga_connected=gr.connected(store), ga_days=ga_days,
+            ga_periods=gr.PERIODS,
         )
 
     # users -------------------------------------------------------------------
@@ -235,6 +272,39 @@ def routes(c):
             f"promo uses {before['redemptions']}, to Free {len(to_free)}")
         c.redirect("/app/admin/settings#reset", msg="rst_done", ok="1")
 
+    # Google Analytics connection ----------------------------------------------------
+    async def ga_connect(request):
+        admin = need_admin(request)
+        data = await c.form(request)
+        c.check_csrf(request, data)
+        lang = admin["lang"]
+        if data.get("disconnect") == "1":
+            gr.save(store, clear=True)
+            log(request, "ga_disconnect")
+            c.redirect("/app/admin/settings#ga", msg="ga_disconnected", ok="1")
+        prop = re.sub(r"\D", "", str(data.get("property") or ""))
+        if not prop:
+            c.redirect("/app/admin/settings#ga", notice=t(lang, "ga_err_prop_id"))
+        key_text = ""
+        f = data.get("key_file")
+        if f is not None and hasattr(f, "file"):
+            key_text = f.file.read(20000).decode("utf-8", "replace")
+        key_text = key_text or str(data.get("key_json") or "")
+        sa = None
+        if key_text.strip():
+            try:
+                sa = gr.parse_key(key_text)
+            except ValueError as e:
+                c.redirect("/app/admin/settings#ga", notice=t(lang, str(e)))
+        elif not gr.conf(store).get("sa"):
+            c.redirect("/app/admin/settings#ga", notice=t(lang, "ga_err_json"))
+        gr.save(store, prop=prop, sa=sa)
+        log(request, "ga_connect", None, f"property {prop}")
+        res = await gr.report(c.notifier.session, store, 7, fresh=True)
+        if res and res.get("error"):
+            c.redirect("/app/admin/settings#ga", notice=t(lang, res["error"], email=gr.public_info(store)["email"]))
+        c.redirect("/app/admin/settings#ga", msg="ga_connected", ok="1")
+
     # database backups ------------------------------------------------------------
     async def backup_now(request):
         need_admin(request)
@@ -270,7 +340,7 @@ def routes(c):
             channels={ch: c.notifier.enabled(ch) for ch in ("whatsapp", "telegram", "email")},
             wa_number=cfg.WHATSAPP_NUMBER, tg_bot=cfg.TELEGRAM_BOT_USERNAME, smtp_from=cfg.SMTP_FROM,
             rev=cfg.DEPLOY_REV if hasattr(cfg, "DEPLOY_REV") else "", base_url=cfg.BASE_URL,
-            notice=request.query.get("notice"), reset=store.billing_reset_counts(), backups=[b | {'when': c.fmt_time(b['mtime']), 'kb': max(1, b['size'] // 1024)} for b in bk.listing()[:14]], backup_keep=bk.KEEP, backup_hour=bk.HOUR,
+            notice=request.query.get("notice"), reset=store.billing_reset_counts(), backups=[b | {'when': c.fmt_time(b['mtime']), 'kb': max(1, b['size'] // 1024)} for b in bk.listing()[:14]], backup_keep=bk.KEEP, backup_hour=bk.HOUR, ga_api=gr.public_info(store), ga_tag=__import__('monitor.legal', fromlist=['get']).get(store)['tracking'].get('ga4', ''),
         )
 
     async def settings_save(request):
@@ -486,6 +556,7 @@ def routes(c):
         web.get("/app/admin/settings", settings_page),
         web.post("/app/admin/billing/reset", billing_reset),
         web.post("/app/admin/backups/now", backup_now),
+        web.post("/app/admin/ga", ga_connect),
         web.get("/app/admin/backups/{name}", backup_download),
         web.post("/app/admin/settings/{which:billing|platform|escalation}", settings_save),
         web.get("/app/admin/log", activity),

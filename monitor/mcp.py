@@ -29,7 +29,7 @@ from . import billing as bl
 from . import escalation as esc
 from . import site
 from . import settings as cfg
-from .engine import build_alert, fmt_time, host_is_public
+from .engine import build_alert, fmt_time, host_is_public, wa_lang
 from .i18n import t
 
 log = logging.getLogger("mcp")
@@ -496,8 +496,9 @@ def routes(c):
             raise ToolError(f"{contact['channel'].title()} alerts are not enabled on the platform.")
         lang = user["lang"]
         if contact["channel"] == "whatsapp":
-            test = build_alert("alert_up", "[TEST]", lang, t(lang, "wa_test_site"), cfg.BASE_URL,
-                               duration=t(lang, "wa_test_duration"), time=fmt_time(time.time(), lang))
+            wl = wa_lang(lang)
+            test = build_alert("alert_up", "[TEST]", lang, t(wl, "wa_test_site"), cfg.BASE_URL,
+                               duration=t(wl, "wa_test_duration"), time=fmt_time(time.time(), wl))
         else:
             test = build_alert("alert_test", "[TEST]", lang, cfg.APP_NAME, cfg.BASE_URL, app=cfg.APP_NAME)
         try:

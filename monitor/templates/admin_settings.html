@@ -103,6 +103,25 @@
     </div>
   </section>
 </div>
+<section class="card panel" id="ga">
+  <div class="panel-head"><div><h2>{{ tr('ga_h') }}</h2><p class="small muted">{{ tr('ga_p') }}</p></div>
+    {% if ga_api.connected %}<span class="pill {{ 'warn' if ga_api.error else 'up' }}">{{ tr(ga_api.error, email=ga_api.email) if ga_api.error else tr('adm_channel_on') }}</span>{% endif %}</div>
+  <div class="panel-body stack">
+    <p class="small">{{ tr('ga_tag') }}: <strong class="mono">{{ ga_tag or tr('ga_tag_off') }}</strong></p>
+    {% if ga_api.connected and not ga_api.error %}<p class="small">{{ ic.icon('check-circle', 16) }} {{ tr('ga_status_ok', email=ga_api.email) }}</p>{% endif %}
+    <form method="post" action="/app/admin/ga" enctype="multipart/form-data" class="stack">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label class="field"><span>{{ tr('ga_prop') }}</span><input name="property" inputmode="numeric" autocomplete="off" value="{{ ga_api.property }}" placeholder="570985143" required><small class="muted">{{ tr('ga_prop_help') }}</small></label>
+      <label class="field"><span>{{ tr('ga_key') }}</span><input type="file" name="key_file" accept="application/json,.json">{% if ga_api.email %}<small class="muted">{{ tr('ga_key_keep') }}</small>{% endif %}</label>
+      <details class="ga-paste"><summary class="small">{{ tr('ga_key_or') }}</summary><textarea name="key_json" rows="4" autocomplete="off" spellcheck="false" placeholder='{"type": "service_account", ...}'></textarea></details>
+      <p class="small muted">{{ tr('ga_steps') }}</p>
+      <div class="row-actions"><button class="btn" type="submit">{{ tr('ga_save') }}</button></div>
+    </form>
+    {% if ga_api.property or ga_api.email %}
+    <form method="post" action="/app/admin/ga"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="disconnect" value="1"><button class="btn ghost sm" type="submit">{{ tr('ga_disconnect') }}</button></form>
+    {% endif %}
+  </div>
+</section>
 <section class="card panel" id="backups">
   <div class="panel-head"><div><h2>{{ tr('bk_h') }}</h2><p class="small muted">{{ tr('bk_p', h=backup_hour, n=backup_keep) }}</p></div>
     <form method="post" action="/app/admin/backups/now"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn ghost sm" type="submit">{{ ic.icon('refresh', 16) }}{{ tr('bk_now') }}</button></form></div>
