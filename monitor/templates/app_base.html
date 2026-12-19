@@ -145,6 +145,10 @@
       <span class="bb-ic">{{ ic.icon('alert-triangle' if bill.tone != 'info' else 'info', 22) }}</span>
       <span class="bb-txt">{% if bill.title %}<strong>{{ bill.title }}</strong>{% endif %}{{ bill.text }}</span>
       <a class="btn sm{{ ' danger-solid' if bill.tone == 'err' else (' dark' if bill.tone == 'warn' else '') }}" href="{{ bill.link }}">{{ bill.action }}</a></div>{% endif %}
+    {% if panel == 'user' and user and not email_verified %}<div class="ev-banner" role="status">
+      <span class="bb-ic">{{ ic.icon('mail', 22) }}</span>
+      <span class="bb-txt"><strong>{{ tr('ev_banner_t') }}</strong> {{ tr('ev_banner', email=user.email) }}</span>
+      <form method="post" action="/app/verify-email/resend"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm dark" type="submit">{{ tr('ev_banner_btn') }}</button></form></div>{% endif %}
     {% block main %}{% endblock %}
   </main>
 </div>

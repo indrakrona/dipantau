@@ -328,6 +328,22 @@ def routes(c):
         return web.FileResponse(p, headers={"Content-Disposition": f'attachment; filename="{p.name}"',
                                             "Content-Type": "application/gzip", "Cache-Control": "no-store"})
 
+    async def turnstile_save(request):
+        need_admin(request)
+        data = await c.form(request)
+        c.check_csrf(request, data)
+        from . import abuse
+        if data.get("clear"):
+            abuse.save_turnstile(store, clear=True)
+            log(request, "turnstile", "removed")
+        else:
+            site = (data.get("site") or "").strip()
+            if not re.fullmatch(r"[0-9A-Za-z_\-]{10,100}", site):
+                c.redirect("/app/admin/settings#turnstile", notice=t(request["user"]["lang"], "ts_bad_site"))
+            abuse.save_turnstile(store, site=site, secret=data.get("secret") or None)
+            log(request, "turnstile", "keys saved" if abuse.turnstile(store)["on"] else "site key saved, secret missing")
+        c.redirect("/app/admin/settings#turnstile", ok="1", notice=t(request["user"]["lang"], "ts_saved"))
+
     # settings ----------------------------------------------------------------
     async def settings_page(request):
         need_admin(request)
@@ -340,7 +356,7 @@ def routes(c):
             channels={ch: c.notifier.enabled(ch) for ch in ("whatsapp", "telegram", "email")},
             wa_number=cfg.WHATSAPP_NUMBER, tg_bot=cfg.TELEGRAM_BOT_USERNAME, smtp_from=cfg.SMTP_FROM,
             rev=cfg.DEPLOY_REV if hasattr(cfg, "DEPLOY_REV") else "", base_url=cfg.BASE_URL,
-            notice=request.query.get("notice"), reset=store.billing_reset_counts(), backups=[b | {'when': c.fmt_time(b['mtime']), 'kb': max(1, b['size'] // 1024)} for b in bk.listing()[:14]], backup_keep=bk.KEEP, backup_hour=bk.HOUR, ga_api=gr.public_info(store), ga_tag=__import__('monitor.legal', fromlist=['get']).get(store)['tracking'].get('ga4', ''),
+            notice=request.query.get("notice"), reset=store.billing_reset_counts(), backups=[b | {'when': c.fmt_time(b['mtime']), 'kb': max(1, b['size'] // 1024)} for b in bk.listing()[:14]], backup_keep=bk.KEEP, backup_hour=bk.HOUR, ga_api=gr.public_info(store), caps=__import__('monitor.abuse', fromlist=['caps']).caps(store), ts={k: v for k, v in __import__('monitor.abuse', fromlist=['turnstile']).turnstile(store).items() if k != 'secret'}, ga_tag=__import__('monitor.legal', fromlist=['get']).get(store)['tracking'].get('ga4', ''),
         )
 
     async def settings_save(request):
@@ -370,6 +386,12 @@ def routes(c):
             store.set_setting("cfg_allow_signup", "1" if data.get("allow_signup") else "0")
             store.set_setting("cfg_geo_lang", "1" if data.get("geo_lang") else "0")
             store.set_setting("cfg_wa_en_approved", "1" if data.get("wa_en") else "0")
+            for key in ("wa_daily_cap", "test_daily_cap"):
+                if key in data:
+                    raw = re.sub(r"\D", "", data.get(key, ""))
+                    if not raw or not 0 <= int(raw) <= 1000:
+                        c.redirect(back, notice=t(lang, "adm_bad_value", field=t(lang, "set_" + key)))
+                    store.set_setting("cfg_" + key, str(int(raw)))
             store.set_setting("cfg_contact_email", data.get("contact_email", "")[:200])
             store.set_setting("cfg_contact_whatsapp", re.sub(r"[^0-9+ \-]", "", data.get("contact_whatsapp", ""))[:30])
             bl.apply_settings(store)
@@ -558,6 +580,7 @@ def routes(c):
         web.post("/app/admin/billing/reset", billing_reset),
         web.post("/app/admin/backups/now", backup_now),
         web.post("/app/admin/ga", ga_connect),
+        web.post("/app/admin/turnstile", turnstile_save),
         web.get("/app/admin/backups/{name}", backup_download),
         web.post("/app/admin/settings/{which:billing|platform|escalation}", settings_save),
         web.get("/app/admin/log", activity),

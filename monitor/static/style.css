@@ -1977,3 +1977,11 @@ html.sheet-open { overflow: hidden; }
   details.add > summary .small { flex-basis: 100%; padding-left: 26px; }
   details.add > summary .small::first-letter { visibility: hidden; }
 }
+
+/* daily caps (admin) */
+.cap-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-3); }
+/* e-mail verification banner (user panel) */
+.ev-banner { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: 12px var(--space-4); border-radius: var(--radius-lg); font-size: 14px; line-height: 22px; background: var(--warn-soft); color: var(--warn); margin-bottom: var(--space-4); }
+.ev-banner .bb-txt { flex: 1 1 260px; }
+.ev-banner form { margin: 0; }
+.cf-turnstile { min-height: 65px; }

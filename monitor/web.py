@@ -26,7 +26,7 @@ from . import usecases
 from . import geo, legal, site
 from . import billing as bl
 from . import lifecycle as lc
-from . import ga, metapixel, proofs
+from . import abuse, ga, metapixel, proofs
 from . import referral as rf
 from . import settings as cfg
 from .engine import build_alert, fmt_date, fmt_time, host_is_public, wa_lang, alert_lang
@@ -88,6 +88,11 @@ class LoginLimiter:
 
     def clear(self, request, email):
         self.fails.pop(self._key(request, email), None)
+
+    def ip_failed(self, request):
+        """Any failed login from this IP in the window (then the human check is shown on the login form)."""
+        now, ip = time.time(), client_ip(request) + "|"
+        return any(k.startswith(ip) and any(now - x < self.window for x in v) for k, v in self.fails.items())
 
 
 def safe_next(value, default="/app"):
@@ -159,6 +164,14 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
         user = request.get("user")
         anon_csrf = request.get("anon_csrf")
         ctx.setdefault("notice", request.query.get("notice"))
+        if template in ("auth.html", "contact.html"):  # bot protection on public forms
+            tsc = abuse.turnstile(store)
+            if template == "auth.html" and ctx.get("mode") == "login":
+                ctx.setdefault("human_check", limiter.ip_failed(request))
+            ctx.update(form_stamp=abuse.stamp(store), ts_site=tsc["site"] if tsc["on"] else "")
+            ctx["ts_page"] = bool(ctx["ts_site"]) and (template == "contact.html" or ctx.get("mode") == "signup" or ctx.get("human_check"))
+            if ctx["ts_page"]:
+                request["turnstile"] = True
         ctx.update(
             lang=lang,
             tr=lambda key, **kw: t(lang, key, **kw),
@@ -174,6 +187,7 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
             msg=t(lang, request.query["msg"]) if request.query.get("msg") in _MSG_KEYS else None,
             msg_ok=request.query.get("ok") == "1",
             bill=bill_banner(user, lang) if user and request.path.startswith("/app") else None,
+            email_verified=abuse.is_verified(user) if user else True,
             plan_prices={"p_basic": bl.rupiah(bl.PLANS["basic"]["monthly"]),
                          "p_business": bl.rupiah(bl.PLANS["business"]["monthly"])},
             pricing=pricing_table(), trial_days=bl.TRIAL_DAYS,
@@ -250,10 +264,13 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
             # HSTS: browsers always use HTTPS for 6 months (covers www). Not on the preload list, so it stays reversible.
             resp.headers.setdefault("Strict-Transport-Security", "max-age=15768000; includeSubDomains")
         sx, cx, ix = ([], [], []) if request.path.startswith("/app") and not request.get("px_allow") else legal.csp_extra(store)
+        fx = ""
+        if request.get("turnstile"):  # Cloudflare Turnstile widget (script + its iframe)
+            sx, cx, fx = list(sx) + ["https://challenges.cloudflare.com"], list(cx) + ["https://challenges.cloudflare.com"], "frame-src https://challenges.cloudflare.com; "
         resp.headers.setdefault(
             "Content-Security-Policy",
             f"default-src 'self'; img-src 'self' data: {' '.join(ix)}; style-src 'self'; connect-src 'self' {' '.join(cx)}; "
-            f"font-src 'self'; script-src 'self' {' '.join(sx)}; form-action 'self'; frame-ancestors 'none'".replace("  ", " "),
+            f"font-src 'self'; script-src 'self' {' '.join(sx)}; {fx}form-action 'self'; frame-ancestors 'none'".replace("  ", " "),
         )
         if request.path.startswith("/app"):
             resp.headers.setdefault("Cache-Control", "no-store")
@@ -302,6 +319,9 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
         if limiter.blocked(request, email):
             return render(request, "auth.html", 429, mode="login", error=t(lang, "err_locked"),
                           values={"email": email}, next=data.get("next", ""))
+        if limiter.ip_failed(request) and not await abuse.turnstile_ok(notifier.session, store, data.get("cf-turnstile-response"), client_ip(request)):
+            return render(request, "auth.html", 400, mode="login", error=t(lang, "err_human"),
+                          values={"email": email}, next=data.get("next", ""))
         user = store.user_by_email(email)
         if user and user["disabled"]:
             user = None  # disabled accounts cannot log in; same message as a wrong password
@@ -348,6 +368,13 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
         lang = lang_of(request)
         if not cfg.ALLOW_SIGNUP:
             raise web.HTTPForbidden()
+        ip = client_ip(request)
+        if abuse.looks_like_bot(store, data):
+            log.info("Sign-up dropped as a bot (trap) from %s", ip)
+            redirect("/signup?sent=1")  # say nothing useful to a bot
+        if abuse.signups.full(ip):
+            return render(request, "auth.html", 429, mode="signup", error=t(lang, "err_signup_rate"),
+                          values={"plan": "free", "cycle": "monthly"}, next="", invite=None)
         email, name = data.get("email", "").lower(), data.get("name", "")
         password, company = data.get("password", ""), data.get("company", "")
         plan = data.get("plan") if data.get("plan") in bl.SIGNUP_PLANS else "free"
@@ -370,12 +397,16 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
             error = t(lang, "err_password")
         elif store.user_by_email(email):
             error = t(lang, "err_exists")
+        elif not await abuse.turnstile_ok(notifier.session, store, data.get("cf-turnstile-response"), ip):
+            error = t(lang, "err_human")
         if error:
             return render(request, "auth.html", 400, mode="signup", error=error,
                           values={"email": email, "name": name, "company": company, "plan": plan, "cycle": cycle,
                                   "promo": promo_code, "ref": ref_code}, next="", invite=invite_view(ref_code, lang))
         user_id = store.create_user(email, name[:100], company[:100], password, lang,
-                                    is_admin=email in cfg.ADMIN_EMAILS, plan=plan, cycle=cycle)
+                                    is_admin=email in cfg.ADMIN_EMAILS, plan=plan, cycle=cycle, verified=False)
+        abuse.signups.add(ip)
+        asyncio.create_task(send_verify(store.user(user_id)))
         if promo:
             pr.attach(store, user_id, promo)
         inviter = rf.referrer_for(store, ref_code, email)
@@ -394,6 +425,40 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
         resp = start_session(user_id, "/app")
         resp.del_cookie(rf.COOKIE)
         raise resp
+
+    # e-mail verification ---------------------------------------------------------
+    async def send_verify(user):
+        if not user or abuse.is_verified(user):
+            return
+        lang = user["lang"]
+        kw = dict(app=cfg.APP_NAME, name=(user["name"] or "").split(" ")[0], link=abuse.verify_url(store, user),
+                  days=abuse.VERIFY_DAYS)
+        if billing:
+            await billing.email(user["email"], t(lang, "ev_mail_s", **kw), t(lang, "ev_mail_t", **kw))
+        else:
+            log.info("Verification link for %s: %s", user["email"], kw["link"])
+
+    async def verify_email(request):
+        u = abuse.check_verify(store, request.query.get("u"), request.query.get("e"), request.query.get("t"))
+        if not u:
+            lang = lang_of(request)
+            return render(request, "message.html", 400, title=t(lang, "ev_bad_h"), text=t(lang, "ev_bad_p"),
+                          link="/app", link_text=t(lang, "dashboard"))
+        abuse.mark_verified(store, u["id"])
+        log.info("E-mail verified: %s", u["email"])
+        redirect("/app", msg="ev_done", ok="1")
+
+    async def verify_resend(request):
+        user = request["user"]
+        data = await form(request)
+        check_csrf(request, data)
+        if abuse.is_verified(user):
+            redirect("/app")
+        if abuse.resends.full(user["id"]):
+            redirect("/app", notice=t(user["lang"], "ev_resend_wait"))
+        abuse.resends.add(user["id"])
+        await send_verify(user)
+        redirect("/app", msg="ev_resent", ok="1")
 
     # e-mail links -------------------------------------------------------------
     async def email_click(request):
@@ -989,6 +1054,9 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
             raise web.HTTPNotFound()
         if not notifier.enabled(contact["channel"]):
             redirect("/app/contacts", notice=t(lang, "channel_off", channel=contact["channel"].title()))
+        why = abuse.allow_test(store, user, contact["channel"])
+        if why:
+            redirect("/app/contacts", notice=t(lang, why, n=abuse.caps(store)["test" if why == "cap_test_reached" else "wa"]))
         try:
             alang = alert_lang(user)  # test messages go out in the alert language, like real alerts
             if contact["channel"] == "whatsapp":
@@ -1669,6 +1737,8 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
         web.post("/app/settings/{which:profile|password|emails}", settings_post),
         web.post("/app/settings/alerts", alerts_save),
         web.post("/app/settings/alert-lang", alert_lang_save),
+        web.get("/verify-email", verify_email),
+        web.post("/app/verify-email/resend", verify_resend),
         web.post("/app/settings/kyc", kyc_save),
         web.post("/app/billing/promo", billing_promo),
         web.get(r"/app/incidents/{id:\d+}/report.{fmt:pdf|csv}", incident_report),
@@ -1717,7 +1787,7 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
     return app
 
 
-_MSG_KEYS = {"al_saved", "ga_connected", "ga_disconnected", "bk_done", "rst_done", "site_added", "saved", "pw_changed", "msg_invoice_made", "msg_switch_set", "msg_cancelled",
+_MSG_KEYS = {"ev_done", "ev_resent", "al_saved", "ga_connected", "ga_disconnected", "bk_done", "rst_done", "site_added", "saved", "pw_changed", "msg_invoice_made", "msg_switch_set", "msg_cancelled",
              "msg_proof_sent", "adm_approved", "adm_rejected", "adm_saved", "adm_deleted", "adm_deleted_article", "media_uploaded", "media_deleted",
              "promo_created", "promo_applied", "ref_payout_requested", "rj_welcome", "promo_applied_inv", "kyc_saved", "inc_note_saved", "inc_ack_done",
              "msg_trial_started", "lc_test_sent", "lc_test_failed"}

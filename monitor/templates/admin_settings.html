@@ -32,6 +32,10 @@
         <span><strong>{{ tr('set_geo_lang') }}</strong><span class="small muted">{{ tr('set_geo_lang_p') }}</span></span></label>
       <label class="check"><input type="checkbox" name="wa_en" value="1" {% if wa_en %}checked{% endif %}>
         <span><strong>{{ tr('set_wa_en') }}</strong><span class="small muted">{{ tr('set_wa_en_p') }}</span></span></label>
+      <div class="cap-grid">
+        <div class="field"><label for="wa_daily_cap">{{ tr('set_wa_daily_cap') }}</label><input id="wa_daily_cap" name="wa_daily_cap" type="number" min="0" max="1000" inputmode="numeric" value="{{ caps.wa }}"><span class="hint">{{ tr('set_wa_daily_cap_p') }}</span></div>
+        <div class="field"><label for="test_daily_cap">{{ tr('set_test_daily_cap') }}</label><input id="test_daily_cap" name="test_daily_cap" type="number" min="0" max="1000" inputmode="numeric" value="{{ caps.test }}"><span class="hint">{{ tr('set_test_daily_cap_p') }}</span></div>
+      </div>
       <div class="field"><label for="contact_email">{{ tr('set_contact_email') }}</label><input id="contact_email" name="contact_email" type="email" value="{{ s.contact_email }}"></div>
       <div class="field"><label for="contact_whatsapp">{{ tr('set_contact_wa') }}</label><input id="contact_whatsapp" name="contact_whatsapp" type="tel" value="{{ s.contact_whatsapp }}" placeholder="+62 812…"></div>
       <div><button class="btn" type="submit">{{ tr('save') }}</button></div>
@@ -122,6 +126,20 @@
     {% if ga_api.property or ga_api.email %}
     <form method="post" action="/app/admin/ga"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="disconnect" value="1"><button class="btn ghost sm" type="submit">{{ tr('ga_disconnect') }}</button></form>
     {% endif %}
+  </div>
+</section>
+<section class="card panel" id="turnstile">
+  <div class="panel-head"><div><h2>{{ tr('ts_h') }}</h2><p class="small muted">{{ tr('ts_p') }}</p></div>
+    <span class="pill {{ 'up' if ts.on else 'paused' }}">{{ tr('adm_channel_on') if ts.on else tr('adm_channel_off') }}</span></div>
+  <div class="panel-body stack">
+    <form method="post" action="/app/admin/turnstile" class="stack">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="field"><label for="ts_site">{{ tr('ts_site') }}</label><input id="ts_site" name="site" type="text" autocomplete="off" spellcheck="false" value="{{ ts.site }}" placeholder="0x4AAAAAAA…" required></div>
+      <div class="field"><label for="ts_secret">{{ tr('ts_secret') }}</label><input id="ts_secret" name="secret" type="password" autocomplete="new-password" spellcheck="false" placeholder="{{ tr('ts_secret_keep') if ts.has_secret else '0x4AAAAAAA…' }}"><span class="hint">{{ tr('ts_secret_help') }}</span></div>
+      <p class="small muted">{{ tr('ts_steps') }}</p>
+      <div class="row-actions"><button class="btn" type="submit">{{ tr('ts_save') }}</button></div>
+    </form>
+    {% if ts.site or ts.has_secret %}<form method="post" action="/app/admin/turnstile"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="clear" value="1"><button class="btn ghost sm" type="submit">{{ tr('ts_clear') }}</button></form>{% endif %}
   </div>
 </section>
 <section class="card panel" id="backups">

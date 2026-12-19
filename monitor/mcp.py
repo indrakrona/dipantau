@@ -494,6 +494,10 @@ def routes(c):
             raise ToolError(f"No contact channel with id {cid}. Use list_contacts to see the ids.")
         if not notifier.enabled(contact["channel"]):
             raise ToolError(f"{contact['channel'].title()} alerts are not enabled on the platform.")
+        from . import abuse
+        why = abuse.allow_test(store, user, contact["channel"])
+        if why:
+            raise ToolError(t("en", why, n=abuse.caps(store)["test" if why == "cap_test_reached" else "wa"]))
         lang = alert_lang(user)
         if contact["channel"] == "whatsapp":
             wl = wa_lang(lang)

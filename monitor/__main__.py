@@ -42,6 +42,13 @@ async def serve():
         notifier = Notifier(api_session, store)
         engine = Engine(store, check_session, notifier, api_session)
         billing = Billing(store, notifier)
+
+        def on_cap(user, kind, cap):
+            from .i18n import t as _t
+            kw = dict(app=cfg.APP_NAME, user=user["name"], email=user["email"], n=cap, kind=kind,
+                      link=f"{cfg.BASE_URL}/app/admin/users/{user['id']}")
+            asyncio.create_task(billing.tell_admins(_t("id", "cap_admin_s", **kw), _t("id", "cap_admin_t", **kw)))
+        engine.on_cap = on_cap
         lifecycle = Lifecycle(store, notifier)
         runner = web.AppRunner(build_app(store, engine, notifier, billing, lifecycle), access_log=None)
         await runner.setup()

@@ -202,6 +202,13 @@ CREATE TABLE IF NOT EXISTS ga_events (
     sent REAL
 );
 CREATE INDEX IF NOT EXISTS idx_ga_user ON ga_events(user_id, sent);
+CREATE TABLE IF NOT EXISTS send_counts (
+    user_id INTEGER NOT NULL,
+    day TEXT NOT NULL,                  -- Jakarta date
+    kind TEXT NOT NULL,                 -- wa, test, hit:wa, hit:test
+    n INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, day, kind)
+);
 CREATE TABLE IF NOT EXISTS app_settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -485,11 +492,13 @@ class Store:
                                 ("users", "email_optout", "INTEGER NOT NULL DEFAULT 0"),
                                 ("invoices", "credit_amount", "INTEGER NOT NULL DEFAULT 0"),
                                 ("users", "payout", "TEXT"),
-                                ("users", "px_consent", "INTEGER NOT NULL DEFAULT 0"), ("users", "ga_consent", "INTEGER NOT NULL DEFAULT 0"), ("users", "alert_lang", "TEXT"), ("users", "px_fbp", "TEXT"),
+                                ("users", "px_consent", "INTEGER NOT NULL DEFAULT 0"), ("users", "ga_consent", "INTEGER NOT NULL DEFAULT 0"), ("users", "alert_lang", "TEXT"), ("users", "email_verified_at", "REAL"), ("users", "px_fbp", "TEXT"),
                                 ("users", "px_fbc", "TEXT"), ("users", "px_ip", "TEXT"), ("users", "px_ua", "TEXT")):
             if col not in {r["name"] for r in self.db.execute(f"PRAGMA table_info({table})")}:
                 self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
                 added.add(col)
+        if "email_verified_at" in added:  # accounts made before e-mail verification existed count as verified
+            self.db.execute("UPDATE users SET email_verified_at=created")
         if "trial_used" in added:  # everyone before the Free plan already had their trial
             self.db.execute("UPDATE subscriptions SET trial_used=1")
         self.db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_ref ON users(ref_code)")
@@ -556,10 +565,10 @@ class Store:
         return cur
 
     # users -----------------------------------------------------------------
-    def create_user(self, email, name, company, password, lang, is_admin=False, plan="business", cycle="monthly"):
+    def create_user(self, email, name, company, password, lang, is_admin=False, plan="business", cycle="monthly", verified=True):
         cur = self._run(
-            "INSERT INTO users (email, name, company, password_hash, lang, is_admin, created) VALUES (?,?,?,?,?,?,?)",
-            (email.lower(), name, company, hash_password(password), lang, int(is_admin), time.time()),
+            "INSERT INTO users (email, name, company, password_hash, lang, is_admin, created, email_verified_at) VALUES (?,?,?,?,?,?,?,?)",
+            (email.lower(), name, company, hash_password(password), lang, int(is_admin), time.time(), time.time() if verified else None),
         )
         self._backfill_subscriptions(plan, cycle)
         return cur.lastrowid

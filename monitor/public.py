@@ -162,6 +162,9 @@ def routes(c):
         ip = c.client_ip(request)
         if store.recent_messages_from(ip, time.time() - 3600) >= 5:
             return await contact_page(request, t(lang, "ct_err_rate"), values, 429)
+        from . import abuse
+        if not await abuse.turnstile_ok(c.notifier.session, store, data.get("cf-turnstile-response"), ip):
+            return await contact_page(request, t(lang, "err_human"), values, 400)
         if values["topic"] not in TOPICS:
             values["topic"] = "other"
         mid = store.add_message(ip=ip, **values)

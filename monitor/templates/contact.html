@@ -40,6 +40,7 @@
       <div class="field"><label for="ct-message">{{ tr('ct_message') }}</label>
         <textarea id="ct-message" name="message" rows="6" required minlength="10" maxlength="2000" aria-describedby="ct-hint">{{ values.message or '' }}</textarea>
         <span class="hint" id="ct-hint">{{ tr('ct_message_hint') }}</span></div>
+      {% if ts_site %}<div class="cf-turnstile" data-sitekey="{{ ts_site }}" data-language="{{ lang }}" data-size="flexible"></div>{% endif %}
       <div class="row-between"><span class="small muted">{{ tr('ct_privacy') }} <a href="/privasi">{{ tr('privacy_title') }}</a></span><button class="btn lg" type="submit">{{ ic.icon('send', 18) }}{{ tr('ct_send') }}</button></div>
     </form>
     {% endif %}

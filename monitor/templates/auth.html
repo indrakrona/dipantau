@@ -16,6 +16,8 @@
     <form method="post" action="/{{ mode }}" class="stack">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       {% if mode == 'login' %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+      {% if mode == 'signup' %}<input type="hidden" name="fs" value="{{ form_stamp }}">
+      <div class="hp" aria-hidden="true"><label for="website">Website</label><input id="website" name="website" type="text" tabindex="-1" autocomplete="off"></div>{% endif %}
       {% if mode == 'signup' %}
       <div class="field"><label for="name">{{ tr('your_name') }}</label>
         <input id="name" name="name" type="text" autocomplete="name" required value="{{ values.name or '' }}"></div>
@@ -54,6 +56,7 @@
                autocomplete="{{ 'new-password' if mode == 'signup' else 'current-password' }}">
         {% if mode == 'signup' %}<span class="hint">{{ tr('password_hint') }}</span>{% endif %}</div>
       {% if mode == 'signup' %}<p class="small muted signup-legal">{{ tr('signup_legal_a') }} <a href="/privasi" target="_blank" rel="noopener">{{ tr('privacy_title') }}</a> {{ tr('signup_legal_b') }} <a href="/cookie" target="_blank" rel="noopener">{{ tr('cookies_title') }}</a>{{ tr('signup_legal_c') }}</p>{% endif %}
+      {% if ts_site and (mode == 'signup' or human_check) %}<div class="cf-turnstile" data-sitekey="{{ ts_site }}" data-language="{{ lang }}" data-size="flexible"></div>{% endif %}
       <button class="btn" type="submit">{{ tr('login') if mode == 'login' else tr('signup') }}</button>
     </form>
     {% endif %}

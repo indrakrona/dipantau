@@ -332,6 +332,7 @@ class Engine:
         self.check_session = check_session  # uses SafeResolver
         self.api_session = api_session      # Telegram API etc.
         self.notifier = notifier
+        self.on_cap = None  # set by __main__: tell the admins once when an account hits a daily cap
         self.sem = asyncio.Semaphore(cfg.MAX_CONCURRENT_CHECKS)
         self.running = set()
 
@@ -481,9 +482,41 @@ class Engine:
             contacts = [c for c in contacts if c["channel"] in channels]
         if lim.get("routing"):  # Managed: a person may opt out of some channels
             contacts = [c for c in contacts if c["channel"] not in (c["channels_off"] or "").split(",")]
+        contacts = self.gate(user, contacts)
         if not contacts:
             return []
         return await self.notifier.send_all(contacts, alert)
+
+    def gate(self, user, contacts):
+        """Costly channels need a verified e-mail, and WhatsApp has a daily cap per account."""
+        from . import abuse
+        if not abuse.is_verified(user):
+            return [c for c in contacts if c["channel"] not in ("whatsapp", "email")]
+        wa = [c for c in contacts if c["channel"] == "whatsapp"]
+        if not wa:
+            return contacts
+        cap = abuse.caps(self.store)["wa"]
+        allowed = min(len(wa), max(0, cap - abuse.used(self.store, user["id"], "wa")))
+        if allowed:
+            abuse.take(self.store, user["id"], "wa", cap, allowed)
+        if allowed < len(wa):
+            skip = {id(c) for c in wa[allowed:]}
+            contacts = [c for c in contacts if id(c) not in skip]
+            self.cap_hit(user, "wa", cap)
+        return contacts
+
+    def cap_hit(self, user, kind, cap):
+        from . import abuse
+        if not abuse.first_hit_today(self.store, user["id"], kind):
+            return
+        lang = user["lang"]
+        self.store.add_notification(user["id"], None, "limit", t(lang, f"cap_{kind}_note", n=cap))
+        log.warning("Daily %s cap (%d) reached for %s", kind, cap, user["email"])
+        if self.on_cap:
+            try:
+                self.on_cap(user, kind, cap)
+            except Exception:
+                log.exception("cap notice failed")
 
     async def ssl_loop(self, every=6 * 3600):
         await asyncio.sleep(20)
