@@ -16,14 +16,14 @@
 
 
 {# ---------- Website analytics (Google Analytics 4) ---------- #}
-<section class="wa" id="analytics" aria-labelledby="wa-h">
-  <header class="wa-head">
-    <div class="wa-title">
-      <h2 id="wa-h">{{ tr('an_h') }}</h2>
-      {% if ga %}<span class="wa-live{{ ' on' if ga.live }}">{% if ga.live %}<span class="wa-dot" aria-hidden="true"></span>{% endif %}{{ tr('an_live', n=ga.live) }}</span>{% endif %}
+<section class="an" id="analytics" aria-labelledby="an-h">
+  <header class="an-head">
+    <div class="an-title">
+      <h2 id="an-h">{{ tr('an_h') }}</h2>
+      {% if ga %}<span class="an-live{{ ' on' if ga.live }}">{% if ga.live %}<span class="an-dot" aria-hidden="true"></span>{% endif %}{{ tr('an_live', n=ga.live) }}</span>{% endif %}
     </div>
     {% if ga_connected %}
-    <nav class="wa-tools" aria-label="{{ tr('an_period') }}">
+    <nav class="an-tools" aria-label="{{ tr('an_period') }}">
       <div class="seg" role="group">
         {% for d in ga_periods %}<a href="?ga={{ d }}#analytics" {% if d == ga_days %}aria-current="true"{% endif %}>{{ tr('an_days', n=d) }}</a>{% endfor %}
       </div>
@@ -34,33 +34,33 @@
   </header>
 
   {% if not ga_connected %}
-  <div class="card wa-empty">
-    <div class="wa-empty-ic">{{ ic.icon('chart', 22) }}</div>
+  <div class="card an-empty">
+    <div class="an-empty-ic">{{ ic.icon('chart', 22) }}</div>
     <div><strong>{{ tr('an_connect_h') }}</strong><p class="small muted">{{ tr('an_connect_p') }}</p></div>
     <a class="btn" href="/app/admin/settings#ga">{{ tr('an_connect_btn') }}</a>
   </div>
   {% elif ga_error %}
   <div class="alert warn" role="status">{{ ic.icon('alert-triangle', 18) }} {{ tr(ga_error, email='') }} <a href="/app/admin/settings#ga">{{ tr('an_fix') }}</a></div>
   {% else %}
-  <div class="wa-kpis">
+  <div class="an-kpis">
     {% for k in ga.kpis %}
-    <div class="card wa-kpi">
+    <div class="card an-kpi">
       <span class="lbl">{{ ic.icon(k.icon, 15) }}{{ tr('an_k_' ~ k.key) }}</span>
       <span class="v">{{ k.v }}</span>
-      {% if k.delta is none %}<span class="wa-delta flat">{{ tr('an_new_period') }}</span>
-      {% else %}<span class="wa-delta {{ 'up' if k.delta >= 0.5 else ('down' if k.delta <= -0.5 else 'flat') }}" title="{{ tr('an_vs_prev', n=ga_days) }}">{{ '+' if k.delta > 0 else '' }}{{ '%.0f'|format(k.delta) }}%</span>{% endif %}
+      {% if k.delta is none %}<span class="an-delta flat">{{ tr('an_new_period') }}</span>
+      {% else %}<span class="an-delta {{ 'up' if k.delta >= 0.5 else ('down' if k.delta <= -0.5 else 'flat') }}" title="{{ tr('an_vs_prev', n=ga_days) }}">{{ '+' if k.delta > 0 else '' }}{{ '%.0f'|format(k.delta) }}%</span>{% endif %}
     </div>
     {% endfor %}
   </div>
 
-  <div class="wa-main">
-    <section class="card panel wa-chart">
+  <div class="an-main">
+    <section class="card panel an-chart">
       <div class="panel-head"><h3>{{ tr('an_traffic') }}</h3>
-        <span class="wa-legend"><span class="lg-users">{{ tr('an_k_users') }}</span><span class="lg-sessions">{{ tr('an_k_sessions') }}</span></span></div>
+        <span class="an-legend"><span class="lg-users">{{ tr('an_k_users') }}</span><span class="lg-sessions">{{ tr('an_k_sessions') }}</span></span></div>
       <div class="panel-body">
         {% set ch = ga.chart %}
         {% if ch and ga.total_users %}
-        <svg class="wa-svg" viewBox="0 0 {{ ch.w }} {{ ch.h }}" role="img" aria-label="{{ tr('an_traffic') }}, {{ tr('an_days', n=ga_days) }}" preserveAspectRatio="none">
+        <svg class="an-svg" viewBox="0 0 {{ ch.w }} {{ ch.h }}" role="img" aria-label="{{ tr('an_traffic') }}, {{ tr('an_days', n=ga_days) }}" preserveAspectRatio="none">
           {% for g in ch.grid %}<line class="g" x1="{{ ch.pad }}" x2="{{ ch.right }}" y1="{{ g.y }}" y2="{{ g.y }}"/><text class="gl" x="{{ ch.pad - 6 }}" y="{{ g.y + 3 }}" text-anchor="end">{{ g.v }}</text>{% endfor %}
           <path class="area" d="{{ ch.area }}"/>
           <path class="l-sessions" d="{{ ch.sessions }}"/>
@@ -68,10 +68,10 @@
           {% for t in ch.ticks %}<text class="tl" x="{{ t.x }}" y="{{ ch.h - 4 }}" text-anchor="middle">{{ t.label }}</text>{% endfor %}
           {% for d in ch.dots %}<g class="hit"><rect x="{{ d.x - ch.colw / 2 }}" y="0" width="{{ ch.colw }}" height="{{ ch.bottom }}"/><line x1="{{ d.x }}" x2="{{ d.x }}" y1="10" y2="{{ ch.bottom }}"/><circle cx="{{ d.x }}" cy="{{ d.y }}" r="3.5"/><title>{{ d.d }} · {{ tr('an_k_users') }} {{ d.users }} · {{ tr('an_k_sessions') }} {{ d.sessions }}</title></g>{% endfor %}
         </svg>
-        {% else %}<p class="wa-none">{{ ic.icon('clock', 18) }} {{ tr('an_no_data') }}</p>{% endif %}
+        {% else %}<p class="an-none">{{ ic.icon('clock', 18) }} {{ tr('an_no_data') }}</p>{% endif %}
       </div>
     </section>
-    <section class="card panel wa-funnel">
+    <section class="card panel an-funnel">
       <div class="panel-head"><h3>{{ tr('an_conv') }}</h3></div>
       <div class="panel-body">
         <ol class="fn">
@@ -85,7 +85,7 @@
     </section>
   </div>
 
-  <div class="wa-grid">
+  <div class="an-grid">
     <section class="card panel">
       <div class="panel-head"><h3>{{ tr('an_pages') }}</h3></div>
       <div class="panel-body">
@@ -99,7 +99,7 @@
       <div class="panel-head"><h3>{{ tr('an_channels') }}</h3></div>
       <div class="panel-body">
         <ul class="hbars">{% for x in ga.channels %}<li><span class="hb-l">{{ x.name }}</span><span class="hb-v">{{ x.sessions }}</span><span class="meter"><span class="fill w-{{ (x.pct // 5) * 5 }}"></span></span></li>{% else %}<li class="small muted">{{ tr('an_no_data') }}</li>{% endfor %}</ul>
-        {% if ga.sources %}<p class="wa-sub small muted">{{ tr('an_sources') }}: {% for x in ga.sources %}<span class="chip">{{ x.name }} <b>{{ x.sessions }}</b></span>{% endfor %}</p>{% endif %}
+        {% if ga.sources %}<p class="an-sub small muted">{{ tr('an_sources') }}: {% for x in ga.sources %}<span class="chip">{{ x.name }} <b>{{ x.sessions }}</b></span>{% endfor %}</p>{% endif %}
       </div>
     </section>
     <section class="card panel">
@@ -115,7 +115,7 @@
       </div>
     </section>
   </div>
-  <p class="wa-foot small muted">{{ tr('an_foot', t=ga.fetched) }}</p>
+  <p class="an-foot small muted">{{ tr('an_foot', t=ga.fetched) }}</p>
   {% endif %}
 </section>
 
