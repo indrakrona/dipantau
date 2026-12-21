@@ -485,16 +485,30 @@ document.querySelectorAll("form[data-pw-match]").forEach(function (f) {
   if (!menus.length) return;
   function place(d) {
     var pop = d.querySelector('.pop'), r = d.querySelector('summary').getBoundingClientRect();
-    pop.style.position = 'fixed'; pop.style.right = 'auto'; pop.style.top = '0'; pop.style.left = '0';
-    var w = pop.offsetWidth, h = pop.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
-    var left = Math.min(Math.max(8, r.right - w), vw - w - 8);
-    var top = r.bottom + 6;
-    if (top + h > vh - 8) top = Math.max(8, r.top - h - 6);
+    var vw = window.innerWidth, vh = window.innerHeight, gap = 6, edge = 8;
+    pop.style.maxHeight = 'none';
+    if (vw < 900) {  // phones: a sheet above the bottom tab bar, easy to reach with a thumb
+      var bar = document.querySelector('.mtab'), bh = bar && bar.offsetParent !== null ? bar.offsetHeight : 0;
+      pop.classList.add('sheet'); pop.classList.remove('up');
+      pop.style.left = edge + 'px'; pop.style.top = 'auto'; pop.style.bottom = (bh + edge) + 'px';
+      pop.style.maxHeight = (vh - bh - 2 * edge - 40) + 'px';
+      return;
+    }
+    pop.classList.remove('sheet'); pop.style.bottom = 'auto';
+    var w = pop.offsetWidth, h = pop.offsetHeight;
+    var below = vh - r.bottom - gap - edge, above = r.top - gap - edge;
+    // Open downward unless there is clearly more room above; scroll inside the menu if it is still too tall.
+    var up = h > below && above > below;
+    var room = up ? above : below;
+    if (h > room) pop.style.maxHeight = room + 'px';
+    var top = up ? r.top - gap - Math.min(h, room) : r.bottom + gap;
+    var left = Math.min(Math.max(edge, r.right - w), vw - w - edge);
+    pop.classList.toggle('up', up);
     pop.style.left = left + 'px'; pop.style.top = top + 'px';
-    pop.style.maxHeight = (vh - 16) + 'px';
   }
   menus.forEach(function (d) {
     d.addEventListener('toggle', function () { if (d.open) place(d); });
+    d.addEventListener('click', function (e) { if (e.target === d) d.open = false; });  // tap on the dimmed backdrop (phones)
   });
   function close() { menus.forEach(function (d) { if (d.open) d.open = false; }); }
   window.addEventListener('resize', close);
