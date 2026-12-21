@@ -506,6 +506,7 @@ document.querySelectorAll("form[data-pw-match]").forEach(function (f) {
     pop.classList.toggle('up', up);
     pop.style.left = left + 'px'; pop.style.top = top + 'px';
   }
+  window.dpPlace = place;
   menus.forEach(function (d) {
     d.addEventListener('toggle', function () {
       var cell = d.closest('td, th');
@@ -527,4 +528,87 @@ document.querySelectorAll('form[data-autosubmit]').forEach(function (f) {
 });
 document.querySelectorAll('[data-open-add]').forEach(function (a) {
   a.addEventListener('click', function () { var d = document.getElementById('add-user'); if (d) { d.open = true; } });
+});
+
+// Overview: tick websites, then act on them together (reports, check now, pause, resume).
+(function () {
+  var all = document.querySelector('[data-sel-all]'), menu = document.querySelector('[data-bulk]');
+  if (!all || !menu) return;
+  var boxes = [].slice.call(document.querySelectorAll('.sites-table input[data-sel]'));
+  var count = menu.querySelector('[data-bulk-n]'), title = menu.querySelector('[data-bulk-title]');
+  var names = menu.querySelector('[data-bulk-names]'), body = menu.querySelector('[data-bulk-body]');
+  var noneTitle = title.textContent, noneText = names.textContent;
+  var refresh = document.querySelector('meta[http-equiv=refresh]');
+  function chosen() { return boxes.filter(function (b) { return b.checked; }); }
+  function update() {
+    var sel = chosen(), n = sel.length, ids = sel.map(function (b) { return b.value; }).join(',');
+    boxes.forEach(function (b) { b.closest('tr').classList.toggle('is-sel', b.checked); });
+    var visible = boxes.filter(function (b) { return !b.closest('tr').hidden; });
+    var on = visible.filter(function (b) { return b.checked; }).length;
+    all.checked = visible.length > 0 && on === visible.length;
+    all.indeterminate = on > 0 && on < visible.length;
+    count.hidden = !n; count.textContent = n;
+    menu.classList.toggle('has-sel', n > 0);
+    body.hidden = !n;
+    if (!n) { title.textContent = noneTitle; names.textContent = noneText; }
+    else {
+      title.textContent = n === 1 ? title.getAttribute('data-one') : title.getAttribute('data-many').replace('{n}', n);
+      var list = sel.map(function (b) { return b.getAttribute('data-name'); });
+      names.textContent = list.slice(0, 3).join(', ') + (list.length > 3 ? ' +' + (list.length - 3) : '');
+    }
+    if (n && refresh) { refresh.remove(); refresh = null; }  // don't lose the selection to the auto-refresh
+    // A period is offered when at least one chosen website was already being watched before it ended.
+    var first = sel.map(function (b) { return b.getAttribute('data-first'); }).sort()[0] || '';
+    menu.querySelectorAll('[data-rm-kind]').forEach(function (it) {
+      var ok = first && first < it.getAttribute('data-end');
+      it.querySelector('.rm-on').hidden = !ok; it.querySelector('.rm-off').hidden = !!ok;
+      it.querySelectorAll('a[data-href]').forEach(function (a) { a.href = a.getAttribute('data-href') + '?sites=' + ids; });
+    });
+    menu.querySelectorAll('[data-rm-sites]').forEach(function (i) { i.value = ids; });
+    menu.querySelectorAll('[data-bulk-ids]').forEach(function (i) { i.value = ids; });
+    menu.querySelectorAll('.rm-form input[type=date]').forEach(function (i) {
+      i.min = first;
+      if (i.name === 'from' && first && (!i.value || i.value < first)) {
+        var d = new Date(i.max); d.setDate(d.getDate() - 6);
+        var wk = d.toISOString().slice(0, 10); i.value = wk < first ? first : wk;
+      }
+      if (i.name === 'until' && !i.value) i.value = i.max;
+    });
+  }
+  boxes.forEach(function (b) { b.addEventListener('change', update); });
+  all.addEventListener('change', function () {
+    boxes.forEach(function (b) { if (!b.closest('tr').hidden) b.checked = all.checked; });
+    update();
+  });
+  menu.querySelector('[data-bulk-clear]').addEventListener('click', function () {
+    boxes.forEach(function (b) { b.checked = false; }); update(); menu.open = false;
+  });
+  update();
+})();
+
+// Report menus: check the date range before asking for it, and close the menu once a download starts.
+document.querySelectorAll('[data-rm-form]').forEach(function (f) {
+  var err = f.querySelector('[data-rm-err]');
+  f.addEventListener('submit', function (e) {
+    var a = f.elements.from.value, b = f.elements.until.value;
+    var days = (new Date(b) - new Date(a)) / 864e5 + 1;
+    var msg = !a || !b || a > b ? err.getAttribute('data-bad') : days > 366 ? err.getAttribute('data-long') : '';
+    err.textContent = msg;
+    if (msg) { e.preventDefault(); return; }
+    var d = f.closest('details[data-float]'); setTimeout(function () { if (d) d.open = false; }, 300);
+  });
+  f.addEventListener('input', function () { err.textContent = ''; });
+});
+document.querySelectorAll('.rm-pop a[download]').forEach(function (a) {
+  a.addEventListener('click', function () { var d = a.closest('details[data-float]'); setTimeout(function () { if (d) d.open = false; }, 200); });
+});
+
+// Opening the date range makes the menu taller: place it again so it stays on screen.
+document.querySelectorAll('.rm-custom').forEach(function (c) {
+  c.addEventListener('toggle', function () {
+    var d = c.closest('details[data-float]');
+    if (!d || !d.open || !window.dpPlace) return;
+    window.dpPlace(d);
+    if (c.open) { var pop = d.querySelector('.pop'); pop.scrollTop = pop.scrollHeight; var f = c.querySelector('input[type=date]'); if (f) f.focus({ preventScroll: true }); }
+  });
 });

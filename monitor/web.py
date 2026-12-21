@@ -751,6 +751,8 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
                 "ssl": ssl_text, "ssl_note": ssl_note, "ssl_warn": ssl_warn,
                 "last": ago(last["ts"], lang) if last else "–",
                 "paused": bool(s["paused"]), "keyword": s["keyword"],
+                "first": perf.to_date(s["created"]).isoformat(),
+                "rp_from": max(perf.to_date(s["created"]), perf.today() - dt.timedelta(days=7)).isoformat(),
                 "interval_min": s["interval"] // 60,
                 # raw values for sorting
                 "resp_raw": (100000 + last["status_code"] if last and last["status_code"] and last["status_code"] >= 400
@@ -814,7 +816,9 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
             intervals=[m for m in INTERVALS if m * 60 >= max(cfg.MIN_INTERVAL, user_limits(user)["interval"])],
             keyword_ok=user_limits(user)["keyword"], critical_ok=user_limits(user)["critical"],
             hero=status_hero(rows, lang),
-            tv=table_view(rows, request.query),
+            tv=table_view(rows, request.query), rp_menu=perf.menu(lang),
+            rp_max=(perf.today() - dt.timedelta(days=1)).isoformat(),
+            rp_min=min((r["first"] for r in rows), default=None),
         )
 
     def status_hero(rows, lang):
@@ -921,6 +925,25 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
             raise web.HTTPNotFound()
         redirect("/app")
 
+    async def sites_bulk(request):
+        user = request["user"]
+        data = await form(request)
+        check_csrf(request, data)
+        action = data.get("action")
+        if action not in ("check", "pause", "resume"):
+            raise web.HTTPNotFound()
+        try:
+            ids = {int(x) for x in (data.get("ids") or "").split(",") if x.strip()}
+        except ValueError:
+            raise web.HTTPBadRequest()
+        mine = [s for s in store.sites_for(user["id"]) if s["id"] in ids]
+        for s in mine:
+            if action == "check":
+                store.schedule(s["id"], 0)
+            else:
+                store.set_paused(s["id"], user["id"], action == "pause")
+        redirect("/app#sites", msg="bulk_" + action, ok="1")
+
     async def incidents_page(request):
         user = request["user"]
         lang = user["lang"]
@@ -1013,60 +1036,71 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
         return web.Response(body=body, content_type=ctype.split(";")[0], charset="utf-8" if fmt == "csv" else None,
                             headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
 
-    # performance reports -------------------------------------------------------
-    async def reports_page(request):
-        user = request["user"]
-        lang = user["lang"]
-        kind = request.query.get("kind") if request.query.get("kind") in perf.KINDS else "monthly"
-        sites = store.sites_for(user["id"])
-        sid = request.query.get("site")
-        site_sel = next((s for s in sites if str(s["id"]) == sid), None)
-        first = perf.first_day_for(store, user["id"])
-        more = request.query.get("more") == "1"
-        tabs = []
-        for k in perf.KINDS:
-            done, cur = perf.periods(k, first)
-            tabs.append({"kind": k, "n": len(done), "next": perf.fmt_day(perf.unlock_day(k, cur), lang)})
-        done, cur = perf.periods(kind, first, more=more)
-        qs = f"?site={site_sel['id']}" if site_sel else ""
-        rows = [{"label": perf.label(kind, p, lang), "range": perf.range_text(kind, p, lang), "key": perf.key_of(kind, p),
-                 "pdf": f"/app/reports/{kind}/{perf.key_of(kind, p)}.pdf{qs}", "csv": f"/app/reports/{kind}/{perf.key_of(kind, p)}.csv{qs}"}
-                for p in done]
-        current = {"label": perf.label(kind, cur, lang), "range": perf.range_text(kind, cur, lang),
-                   "unlock": perf.fmt_day(perf.unlock_day(kind, cur), lang)}
-        can_more = not more and len(done) >= perf.LIST_LIMIT[kind] and len(perf.periods(kind, first, more=True)[0]) > len(done)
-        return render(request, "reports.html", page="reports", kind=kind, tabs=tabs, rows=rows, current=current,
-                      sites=sites, site_sel=site_sel, first=perf.fmt_day(first, lang) if first else None,
-                      more=more, can_more=can_more)
+    # performance reports (built on request, never stored) ----------------------
+    def report_sites(user, raw):
+        """The websites named in ?sites=1,2 (all must be the user's), or None for all of them."""
+        if not raw:
+            return None
+        try:
+            ids = {int(x) for x in raw.split(",") if x.strip()}
+        except ValueError:
+            raise web.HTTPNotFound()
+        chosen = [s for s in store.sites_for(user["id"]) if s["id"] in ids]
+        if not ids or len(chosen) != len(ids):
+            raise web.HTTPNotFound()
+        return chosen
 
     async def report_download(request):
         user = request["user"]
+        lang = user["lang"]
         kind, key, fmt = request.match_info["kind"], request.match_info["key"], request.match_info["fmt"]
-        if kind not in perf.KINDS:
-            raise web.HTTPNotFound()
-        start = perf.parse_key(kind, key)
-        if not start or perf.key_of(kind, start) != key:
-            raise web.HTTPNotFound()
-        first = perf.first_day_for(store, user["id"])
-        if not perf.is_available(kind, start, first):
-            redirect(f"/app/reports?kind={kind}", notice=t(user["lang"], "pr_not_yet",
-                                                           date=perf.fmt_day(perf.unlock_day(kind, start), user["lang"])))
-        site_id, site_row = None, None
-        if request.query.get("site"):
-            match = [s for s in store.sites_for(user["id"]) if str(s["id"]) == request.query["site"]]
-            if not match:
+        chosen = report_sites(user, request.query.get("sites") or request.query.get("site") or "")
+        pool = chosen or store.sites_for(user["id"])
+        first = perf.to_date(min(s["created"] for s in pool)) if pool else None
+        end = None
+        if kind == "custom":
+            rng = perf.parse_custom(key)
+            if not rng:
                 raise web.HTTPNotFound()
-            site_id, site_row = match[0]["id"], match[0]
-        name = perf.filename(kind, start, site_row) + "." + fmt
-        if fmt == "csv":
-            text = perf.to_csv(store, user, kind, start, site_id)  # the store is one SQLite connection: stay on this thread
-            body, ctype = text.encode("utf-8-sig"), "text/csv"
+            start, end = rng
+            if end > perf.today():
+                redirect("/app#sites", notice=t(lang, "rm_err_future"))
+            if (end - start).days > perf.MAX_CUSTOM_DAYS:
+                redirect("/app#sites", notice=t(lang, "rm_err_long", n=perf.MAX_CUSTOM_DAYS))
+            if not first or end <= first:
+                redirect("/app#sites", notice=t(lang, "rm_err_before", date=perf.fmt_day(first, lang) if first else "-"))
+        elif kind in perf.KINDS:
+            start = perf.parse_key(kind, key)
+            if not start or perf.key_of(kind, start) != key:
+                raise web.HTTPNotFound()
+            if not perf.is_available(kind, start, first):
+                cur = perf.period_start(kind, perf.today())
+                redirect("/app#sites", notice=t(lang, "pr_not_yet", date=perf.fmt_day(perf.unlock_day(kind, cur), lang)))
         else:
-            body = perf.to_pdf(store, user, kind, start, site.profile(store), site_id)
-            ctype = "application/pdf"
+            raise web.HTTPNotFound()
+        site_ids = [s["id"] for s in chosen] if chosen else None
+        name = perf.filename(kind, start, chosen, end) + "." + fmt
+        # The store is one SQLite connection, so the report is built on this thread (well under a second).
+        if fmt == "csv":
+            body, ctype = perf.to_csv(store, user, kind, start, site_ids, end).encode("utf-8-sig"), "text/csv"
+        else:
+            body, ctype = perf.to_pdf(store, user, kind, start, site.profile(store), site_ids, end), "application/pdf"
         log.info("Performance report %s %s (%s) for user %s", kind, key, fmt, user["id"])
         return web.Response(body=body, content_type=ctype, charset="utf-8" if fmt == "csv" else None,
                             headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
+
+    async def report_custom(request):
+        """The date-range form in the report menus (works without JavaScript too)."""
+        q = request.query
+        try:
+            a, b = dt.date.fromisoformat(q.get("from", "")), dt.date.fromisoformat(q.get("until", ""))
+        except ValueError:
+            redirect("/app#sites", notice=t(request["user"]["lang"], "rm_err_dates"))
+        if b < a:
+            a, b = b, a
+        fmt = "csv" if q.get("fmt") == "csv" else "pdf"
+        tail = f"?sites={q['sites']}" if q.get("sites") else ""
+        raise web.HTTPSeeOther(f"/app/reports/custom/{a.isoformat()}_{b.isoformat()}.{fmt}{tail}")
 
     async def incidents_csv(request):
         user = request["user"]
@@ -1868,8 +1902,9 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
         web.get("/app/sites/new", site_new),
         web.post(r"/app/sites/{id:\d+}/{action:delete|pause|resume|check|critical|normal}", site_action),
         web.get("/app/incidents", incidents_page),
-        web.get("/app/reports", reports_page),
-        web.get(r"/app/reports/{kind:[a-z]+}/{key:[0-9A-Za-z\-]+}.{fmt:pdf|csv}", report_download),
+        web.get("/app/reports/custom", report_custom),
+        web.post("/app/sites/bulk", sites_bulk),
+        web.get(r"/app/reports/{kind:[a-z]+}/{key:[0-9A-Za-z_\-]+}.{fmt:pdf|csv}", report_download),
         web.get("/app/contacts", contacts_page),
         web.post("/app/contacts", add_contact),
         web.post(r"/app/contacts/{id:\d+}/{action:test}", contact_action),
@@ -1929,7 +1964,7 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
     return app
 
 
-_MSG_KEYS = {"ev_done", "fp_done", "um_reset_sent", "um_verify_sent", "um_verified", "ev_resent", "al_saved", "ga_connected", "ga_disconnected", "bk_done", "rst_done", "site_added", "saved", "pw_changed", "msg_invoice_made", "msg_switch_set", "msg_cancelled",
+_MSG_KEYS = {"bulk_check", "bulk_pause", "bulk_resume", "ev_done", "fp_done", "um_reset_sent", "um_verify_sent", "um_verified", "ev_resent", "al_saved", "ga_connected", "ga_disconnected", "bk_done", "rst_done", "site_added", "saved", "pw_changed", "msg_invoice_made", "msg_switch_set", "msg_cancelled",
              "msg_proof_sent", "adm_approved", "adm_rejected", "adm_saved", "adm_deleted", "adm_deleted_article", "media_uploaded", "media_deleted",
              "promo_created", "promo_applied", "ref_payout_requested", "rj_welcome", "promo_applied_inv", "kyc_saved", "inc_note_saved", "inc_ack_done",
              "msg_trial_started", "lc_test_sent", "lc_test_failed"}

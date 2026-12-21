@@ -11,6 +11,7 @@
 </div>
 
 {% if msg %}<div class="alert {{ 'ok' if msg_ok else 'info' }}" role="status">{{ msg }}</div>{% endif %}
+{% if notice %}<div class="alert info" role="status">{{ notice }}</div>{% endif %}
 
 {% if not user.alert_lang %}
 <section class="card al-prompt" aria-labelledby="al-q">
@@ -59,6 +60,30 @@
 </div>
 
 
+{% macro rp_items(first, sites_param, bulk=False, from_val='') -%}
+  {%- for k in rp_menu %}
+  {%- set ok = first and first < k.end %}
+  <div class="rm-item" data-rm-kind data-end="{{ k.end }}">
+    <div class="rm-on" {% if not bulk and not ok %}hidden{% endif %}>
+      <a role="menuitem" class="rm-dl" href="/app/reports/{{ k.kind }}/{{ k.key }}.pdf{{ sites_param }}" download data-href="/app/reports/{{ k.kind }}/{{ k.key }}.pdf">{{ ic.icon('download', 16) }}<span class="rm-tx"><b>{{ tr('pr_kind_' ~ k.kind) }}</b><small>{{ k.label }}{% if k.range %} · {{ k.range }}{% endif %}</small></span></a>
+      <a role="menuitem" class="rm-csv" href="/app/reports/{{ k.kind }}/{{ k.key }}.csv{{ sites_param }}" download data-href="/app/reports/{{ k.kind }}/{{ k.key }}.csv" aria-label="{{ tr('pr_kind_' ~ k.kind) }} CSV">CSV</a>
+    </div>
+    <div class="rm-off" aria-disabled="true" {% if bulk or ok %}hidden{% endif %}>{{ ic.icon('lock', 16) }}<span class="rm-tx"><b>{{ tr('pr_kind_' ~ k.kind) }}</b><small>{{ tr('rm_ready', period=k.cur, date=k.unlock) }}</small></span></div>
+  </div>
+  {%- endfor %}
+  <details class="rm-custom">
+    <summary role="menuitem">{{ ic.icon('calendar', 16) }}<span class="rm-tx"><b>{{ tr('rm_custom') }}</b><small>{{ tr('rm_custom_p') }}</small></span>{{ ic.icon('chevron-down', 14) }}</summary>
+    <form method="get" action="/app/reports/custom" class="rm-form" data-rm-form>
+      <input type="hidden" name="sites" value="{{ sites_param[7:] if sites_param else '' }}" data-rm-sites>
+      <div class="rm-dates">
+        <label><span>{{ tr('rm_from') }}</span><input type="date" name="from" required min="{{ first }}" max="{{ rp_max }}" value="{{ from_val if first and first <= rp_max else '' }}"></label>
+        <label><span>{{ tr('rm_until') }}</span><input type="date" name="until" required min="{{ first }}" max="{{ rp_max }}" value="{{ rp_max if first and first <= rp_max else '' }}"></label>
+      </div>
+      <p class="rm-err small" data-rm-err aria-live="polite" data-bad="{{ tr('rm_err_order') }}" data-long="{{ tr('rm_err_long', n=366) }}"></p>
+      <div class="rm-go"><button class="btn sm" type="submit" name="fmt" value="pdf">{{ ic.icon('download', 16) }}PDF</button><button class="btn sm ghost" type="submit" name="fmt" value="csv">CSV</button></div>
+    </form>
+  </details>
+{%- endmacro %}
 {% macro sorth(key, label, cls='') -%}
 {%- set active = tv.sort == key -%}
 {%- set nd = 'desc' if (active and tv.dir == 'asc') else 'asc' -%}
@@ -87,20 +112,40 @@
     <noscript><button class="btn ghost sm" type="submit">{{ tr('filter_apply') }}</button></noscript>
     {% if tv.filtered %}<a class="small" href="/app?sort={{ tv.sort }}&amp;dir={{ tv.dir }}#sites" data-filter-reset>{{ tr('filter_reset') }}</a>{% endif %}
   </form>
+  <details class="bulk-menu" data-pop data-float data-bulk>
+    <summary class="btn sm ghost bulk-btn" aria-haspopup="menu">{{ ic.icon('check-circle', 16) }}{{ tr('bk_btn') }}<span class="bulk-n" data-bulk-n hidden>0</span>{{ ic.icon('chevron-down', 14) }}</summary>
+    <div class="pop um-pop rm-pop" role="menu">
+      <div class="pop-id"><strong data-bulk-title data-one="{{ tr('bk_sel_one') }}" data-many="{{ tr('bk_sel_many', n='{n}') }}">{{ tr('bk_none_h') }}</strong><span data-bulk-names>{{ tr('bk_none_p') }}</span></div>
+      <div data-bulk-body hidden>
+        <p class="rm-label">{{ tr('bk_report') }}</p>
+        {{ rp_items(rp_min, '', True) }}
+        <hr>
+        <form method="post" action="/app/sites/bulk" class="rm-bulk-form"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="ids" value="" data-bulk-ids>
+          <button type="submit" role="menuitem" name="action" value="check">{{ ic.icon('refresh', 16) }}{{ tr('check_now') }}</button>
+          <button type="submit" role="menuitem" name="action" value="pause">{{ ic.icon('pause', 16) }}{{ tr('pause') }}</button>
+          <button type="submit" role="menuitem" name="action" value="resume">{{ ic.icon('play', 16) }}{{ tr('resume') }}</button>
+        </form>
+        <hr>
+        <button type="button" role="menuitem" data-bulk-clear>{{ ic.icon('x', 16) }}{{ tr('bk_clear') }}</button>
+      </div>
+    </div>
+  </details>
   {% endif %}
   </div>
   {% if rows %}
   <div class="scroll">
   <table class="data sites-table cards">
     <thead><tr>
+      <th scope="col" class="c-sel"><input type="checkbox" data-sel-all aria-label="{{ tr('bk_select_all') }}"></th>
       {{ sorth('name', tr('col_site')) }}{{ sorth('status', tr('col_status')) }}
       {{ sorth('uptime', tr('col_uptime'), 'r') }}{{ sorth('resp', tr('col_resp'), 'r') }}
       {{ sorth('ssl', tr('col_ssl')) }}{{ sorth('last', tr('col_last')) }}<th scope="col">{{ tr('col_actions') }}</th>
     </tr></thead>
     <tbody>
     {% for r in tv.rows %}
-    {% if not r.critical and loop.index0 > 0 and loop.previtem.critical %}<tr class="pin-divider" aria-hidden="true"><td colspan="7"></td></tr>{% endif %}
+    {% if not r.critical and loop.index0 > 0 and loop.previtem.critical %}<tr class="pin-divider" aria-hidden="true"><td colspan="8"></td></tr>{% endif %}
     <tr class="{{ 'is-down' if r.state == 'down' }}{{ ' is-pinned' if r.critical }}" data-row data-search="{{ (r.name ~ ' ' ~ r.url)|lower }}" data-state="{{ r.state }}" data-critical="{{ 1 if r.critical else 0 }}" data-paused="{{ 1 if r.paused else 0 }}">
+      <td class="c-sel"><input type="checkbox" data-sel value="{{ r.id }}" data-first="{{ r.first }}" data-name="{{ r.name }}" aria-label="{{ tr('bk_select', name=r.name) }}"></td>
       <th scope="row" class="c-main"><span class="site-name">{% if r.critical %}<span class="pin" title="{{ tr('pinned') }}">{{ ic.icon('shield-check', 14) }}</span>{% endif %}{{ r.name }}{% if r.critical %} <span class="badge crit" title="{{ tr('esc_critical_tip') }}">{{ tr('esc_critical') }}</span>{% endif %}</span><a class="sub" href="{{ r.url }}" rel="noopener noreferrer" target="_blank">{{ r.url }}</a></th>
       <td class="c-status"><span class="pill {{ r.state }}">{{ r.state_label }}</span></td>
       <td class="r" data-label="{{ tr('col_uptime') }}">{{ r.uptime }}</td>
@@ -108,6 +153,13 @@
       <td data-label="{{ tr('col_ssl') }}">{% if r.ssl != '–' %}<span {% if r.ssl_warn %}class="warn"{% endif %}>{{ r.ssl }}</span><div class="sub">{{ r.ssl_note }}</div>{% else %}–{% endif %}</td>
       <td class="muted" data-label="{{ tr('col_last') }}">{{ r.last }}</td>
       <td class="c-actions"><div class="actions">
+        <details class="act-menu" data-pop data-float>
+          <summary class="linkbtn" aria-haspopup="menu">{{ tr('rm_btn') }}{{ ic.icon('chevron-down', 14) }}</summary>
+          <div class="pop um-pop rm-pop" role="menu">
+            <div class="pop-id"><strong>{{ tr('rm_h') }}</strong><span>{{ r.name }}</span></div>
+            {{ rp_items(r.first, '?sites=' ~ r.id, False, r.rp_from) }}
+          </div>
+        </details>
         <form method="post" action="/app/sites/{{ r.id }}/check" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="linkbtn" type="submit">{{ tr('check_now') }}</button></form>
         <form method="post" action="/app/sites/{{ r.id }}/{{ 'resume' if r.paused else 'pause' }}" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="linkbtn" type="submit">{{ tr('resume') if r.paused else tr('pause') }}</button></form>
         {% if critical_ok %}<form method="post" action="/app/sites/{{ r.id }}/{{ 'normal' if r.critical else 'critical' }}" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="linkbtn" type="submit" title="{{ tr('esc_critical_tip') }}">{{ tr('esc_unmark') if r.critical else tr('esc_mark') }}</button></form>{% endif %}
@@ -115,7 +167,7 @@
       </div></td>
     </tr>
     {% endfor %}
-    <tr class="no-match" data-no-match {% if tv.rows %}hidden{% endif %}><td colspan="7"><div class="empty slim">{{ ic.icon('search', 22) }}<strong>{{ tr('filter_none_h') }}</strong><span>{{ tr('filter_none') }}</span></div></td></tr>
+    <tr class="no-match" data-no-match {% if tv.rows %}hidden{% endif %}><td colspan="8"><div class="empty slim">{{ ic.icon('search', 22) }}<strong>{{ tr('filter_none_h') }}</strong><span>{{ tr('filter_none') }}</span></div></td></tr>
     </tbody>
   </table>
   </div>

@@ -23,6 +23,7 @@ from .i18n import fmt_duration, t
 log = logging.getLogger("dipantau.perf")
 
 KINDS = ("daily", "weekly", "monthly", "quarterly", "yearly")
+MAX_CUSTOM_DAYS = 366
 LIST_LIMIT = {"daily": 31, "weekly": 26, "monthly": 36, "quarterly": 12, "yearly": 10}
 MORE_LIMIT = {"daily": 366, "weekly": 104, "monthly": 120, "quarterly": 40, "yearly": 20}
 SLA = 99.9
@@ -117,6 +118,15 @@ def fmt_day(d, lang, year=True):
     m = MONTHS[lang if lang in MONTHS else "en"][d.month - 1]
     m = m if lang == "id" else m[:3]
     return f"{d.day} {m} {d.year}" if year else f"{d.day} {m}"
+
+
+def compact_range(a, b, lang):
+    """'14 – 20 Dec 2026', '28 Dec 2026 – 3 Jan 2027'."""
+    if a.year != b.year:
+        return f"{fmt_day(a, lang)} – {fmt_day(b, lang)}"
+    if a.month != b.month:
+        return f"{fmt_day(a, lang, year=False)} – {fmt_day(b, lang)}"
+    return f"{a.day} – {fmt_day(b, lang)}"
 
 
 def label(kind, start, lang):
@@ -261,13 +271,22 @@ async def loop(store):
 
 
 # ------------------------------------------------------------------ report data
-def build(store, user, kind, start, site_id=None):
-    """Everything a report shows, for one completed period."""
+def bucket_mode(kind, start, end):
+    if kind != "custom":
+        return {"daily": "hour", "yearly": "month", "quarterly": "week"}.get(kind, "day")
+    n = (end - start).days
+    return "hour" if n <= 1 else "day" if n <= 62 else "week" if n <= 200 else "month"
+
+
+def build(store, user, kind, start, site_ids=None, end=None):
+    """Everything a report shows, for one completed period (all the account's websites, or the ones listed).
+    kind "custom" takes an explicit exclusive `end`."""
     lang = user["lang"]
-    end = period_end(kind, start)
+    end = end or period_end(kind, start)
+    mode = bucket_mode(kind, start, end)
     sites = store.sites_for(user["id"])
-    if site_id:
-        sites = [s for s in sites if s["id"] == site_id]
+    if site_ids:
+        sites = [s for s in sites if s["id"] in site_ids]
     t0, t1 = day_start(start), day_start(end)
     sites = [s for s in sites if s["created"] < t1]
     days = [start + dt.timedelta(days=i) for i in range((end - start).days)]
@@ -275,7 +294,7 @@ def build(store, user, kind, start, site_id=None):
     ids = [s["id"] for s in sites]
     rows = store.daily_rows(ids, start.isoformat(), (end - dt.timedelta(days=1)).isoformat())
     raw_ok = start >= today() - dt.timedelta(days=cfg.KEEP_DAYS - 1)
-    raw = store.day_checks(ids, t0, t1) if raw_ok and kind == "daily" else []  # hourly detail; longer periods use the roll-ups
+    raw = store.day_checks(ids, t0, t1) if raw_ok and mode == "hour" else []  # hourly detail; longer periods use the roll-ups
     raw_by_site = {}
     for c in raw:
         raw_by_site.setdefault(c["site_id"], []).append(c)
@@ -310,7 +329,7 @@ def build(store, user, kind, start, site_id=None):
 
     # chart buckets
     buckets = []
-    if kind == "daily":
+    if mode == "hour":
         for h in range(24):
             a, b = t0 + h * 3600, t0 + (h + 1) * 3600
             cs = [c for c in raw if a <= c["ts"] < b]
@@ -321,12 +340,14 @@ def build(store, user, kind, start, site_id=None):
             ms = [c["response_ms"] for c in cs if c["ok"] and c["response_ms"] is not None]
             buckets.append({"label": f"{h:02d}", "uptime": (100.0 * (1 - min(down, mon) / mon)) if mon else None,
                             "avg": (sum(ms) / len(ms)) if ms else None})
-    elif kind == "yearly":
-        for m in range(12):
-            ms0 = dt.date(start.year, m + 1, 1).isoformat()[:7]
-            a = agg([r for r in rows if r["day"].startswith(ms0)])
-            buckets.append({"label": MONTHS[lang if lang in MONTHS else "en"][m][:3], "uptime": a["uptime"], "avg": a["avg"]})
-    elif kind == "quarterly":  # one bar per week (Monday to Sunday, clipped to the quarter)
+    elif mode == "month":
+        m0 = start.replace(day=1)
+        while m0 < end:
+            a = agg([r for r in rows if r["day"].startswith(m0.isoformat()[:7])])
+            lab = MONTHS[lang if lang in MONTHS else "en"][m0.month - 1][:3] + ("" if kind == "yearly" else f" {str(m0.year)[2:]}")
+            buckets.append({"label": lab, "uptime": a["uptime"], "avg": a["avg"]})
+            m0 = _add_months(m0, 1)
+    elif mode == "week":  # one bar per week (Monday to Sunday, clipped to the period)
         ws = start
         while ws < end:
             we = min(period_end("weekly", period_start("weekly", ws)), end)
@@ -348,9 +369,13 @@ def build(store, user, kind, start, site_id=None):
         incidents.append({"id": i["id"], "site": s["name"] if s else "?", "started": i["started"], "ended": i["ended"],
                           "seconds": dur, "reason": i["reason"] or ""})
     worst = min([p for p in per_site if p["uptime"] is not None], key=lambda p: p["uptime"], default=None)
-    return {"kind": kind, "start": start, "end": end, "key": key_of(kind, start), "label": label(kind, start, lang),
-            "range": range_text(kind, start, lang), "sites": per_site, "total": total, "buckets": buckets,
-            "incidents": incidents, "worst": worst, "single": site_id is not None, "partial_from": (
+    last = end - dt.timedelta(days=1)
+    custom_label = fmt_day(start, lang) if start == last else f"{fmt_day(start, lang)} – {fmt_day(last, lang)}"
+    return {"kind": kind, "start": start, "end": end, "mode": mode,
+            "key": custom_key(start, end) if kind == "custom" else key_of(kind, start),
+            "label": custom_label if kind == "custom" else label(kind, start, lang),
+            "range": custom_label if kind == "custom" else range_text(kind, start, lang), "sites": per_site, "total": total, "buckets": buckets,
+            "incidents": incidents, "worst": worst, "single": len(sites) == 1 and bool(site_ids), "partial_from": (
                 to_date(min(s["created"] for s in sites)) if sites and min(s["created"] for s in sites) > t0 else None)}
 
 
@@ -368,9 +393,9 @@ def ms(v):
 
 
 # ------------------------------------------------------------------ CSV
-def to_csv(store, user, kind, start, site_id=None):
+def to_csv(store, user, kind, start, site_ids=None, end=None):
     lang = user["lang"]
-    d = build(store, user, kind, start, site_id)
+    d = build(store, user, kind, start, site_ids, end)
     rows = store.daily_rows([p["site"]["id"] for p in d["sites"]], start.isoformat(),
                             (d["end"] - dt.timedelta(days=1)).isoformat())
     names = {p["site"]["id"]: p["site"] for p in d["sites"]}
@@ -442,14 +467,15 @@ def _bars(pdf, x, y, w, h, buckets, field, lang, title, fmt, floor=None, good=No
             pdf.cell(bw + 4, 4, L(b["label"]), align="C")
 
 
-def to_pdf(store, user, kind, start, company, site_id=None):
+def to_pdf(store, user, kind, start, company, site_ids=None, end=None):
     lang = user["lang"]
-    d = build(store, user, kind, start, site_id)
+    d = build(store, user, kind, start, site_ids, end)
     pdf = rp._PDF(format="A4", unit="mm")
     pdf.set_auto_page_break(True, margin=18)
     pdf.set_margins(15, 15, 15)
     title = t(lang, "pr_title_" + kind)
     pdf.set_title(L(f"{title} - {d['label']}"))
+    head_label = d["label"] if kind != "custom" else t(lang, "pr_n_days", n=(d["end"] - d["start"]).days)
     pdf.set_author("diPantau.com")
     pdf.set_creator("diPantau.com")
     now = dt.datetime.now(cfg.TZ)
@@ -475,7 +501,7 @@ def to_pdf(store, user, kind, start, company, site_id=None):
     pdf.set_xy(100, 16.5)
     pdf.set_font("Helvetica", "B", 13)
     pdf.set_text_color(255, 255, 255)
-    pdf.cell(95, 7, L(d["label"]), align="R")
+    pdf.cell(95, 7, L(head_label), align="R")
 
     # title block
     pdf.set_xy(15, 52)
@@ -552,7 +578,7 @@ def to_pdf(store, user, kind, start, company, site_id=None):
     pdf.set_y(yv + hv + 2)
 
     # charts
-    rp._h2(pdf, t(lang, "pr_trend_h_" + {"daily": "hour", "yearly": "month", "quarterly": "week"}.get(kind, "day")))
+    rp._h2(pdf, t(lang, "pr_trend_h_" + d["mode"]))
     y = pdf.get_y()
     _bars(pdf, 15, y, 180, 46, d["buckets"], "uptime", lang, t(lang, "pr_k_uptime"),
           lambda v: (f"{v:.1f}%" if v < 100 else "100%"), floor=99.0, good=lambda v: v >= SLA)
@@ -648,12 +674,41 @@ def _table(pdf, head, rows, widths, bad_col=None, bad=None):
         pdf.set_y(y + 7)
 
 
-def filename(kind, start, site=None):
-    base = f"dipantau-{kind}-{key_of(kind, start)}"
-    if site:
-        slug = "".join(ch if ch.isalnum() else "-" for ch in site["name"].lower()).strip("-")[:40] or f"site-{site['id']}"
+def custom_key(start, end):
+    return f"{start.isoformat()}_{(end - dt.timedelta(days=1)).isoformat()}"
+
+
+def parse_custom(key):
+    """(start, exclusive end) from 'YYYY-MM-DD_YYYY-MM-DD', or None."""
+    try:
+        a, b = key.split("_")
+        start, last = dt.date.fromisoformat(a), dt.date.fromisoformat(b)
+    except (ValueError, AttributeError):
+        return None
+    return (start, last + dt.timedelta(days=1)) if start <= last else None
+
+
+def filename(kind, start, sites=None, end=None):
+    base = f"dipantau-{kind}-{custom_key(start, end) if kind == 'custom' else key_of(kind, start)}"
+    if sites and len(sites) == 1:
+        slug = "".join(ch if ch.isalnum() else "-" for ch in sites[0]["name"].lower()).strip("-")[:40] or f"site-{sites[0]['id']}"
         base += "-" + slug
+    elif sites:
+        base += f"-{len(sites)}-websites"
     return base
+
+
+def menu(lang, now_day=None):
+    """For each kind: the latest completed period (offered for download) and the one still running."""
+    out = []
+    for k in KINDS:
+        cur = period_start(k, now_day or today())
+        last = period_start(k, cur - dt.timedelta(days=1))
+        short = compact_range(last, period_end(k, last) - dt.timedelta(days=1), lang) if k == "weekly" else label(k, last, lang)
+        out.append({"kind": k, "key": key_of(k, last), "label": short, "range": "",
+                    "end": cur.isoformat(),  # a website watched before this date has data for the period
+                    "cur": label(k, cur, lang), "unlock": fmt_day(period_end(k, cur), lang)})
+    return out
 
 
 __all__ = ["KINDS", "periods", "is_available", "parse_key", "label", "range_text", "to_pdf", "to_csv", "loop",

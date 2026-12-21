@@ -2046,10 +2046,10 @@ html.js .um-apply .btn { display: none; }
 .row-menu[open] > summary { background: var(--night); border-color: var(--night); color: #fff; }
 .row-menu > summary:focus-visible { outline: var(--border-focus) solid var(--focus); outline-offset: 2px; }
 .row-menu .um-act-txt { display: none; }
-.row-menu > .um-pop { position: fixed; top: -9999px; left: -9999px; right: auto; width: 252px; z-index: 80; overflow-y: auto; overscroll-behavior: contain; text-align: left; padding: 6px;
+details[data-float] > .um-pop { position: fixed; top: -9999px; left: -9999px; right: auto; width: 252px; z-index: 80; overflow-y: auto; overscroll-behavior: contain; text-align: left; padding: 6px;
   border-radius: 12px; border-color: var(--line); box-shadow: 0 1px 2px rgba(14, 23, 38, .06), 0 12px 32px -8px rgba(14, 23, 38, .22); animation: um-pop .12s ease-out; }
 @keyframes um-pop { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
-.row-menu > .um-pop.up { animation-name: um-pop-up; }
+details[data-float] > .um-pop.up { animation-name: um-pop-up; }
 @keyframes um-pop-up { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .um-pop .pop-id { padding: 8px 10px 10px; margin-bottom: 4px; }
 .um-pop .pop-id strong { font-size: 13px; line-height: 18px; } .um-pop .pop-id span { font-size: 12px; white-space: nowrap; }
@@ -2071,9 +2071,9 @@ html.js .um-apply .btn { display: none; }
   .row-menu .um-act-txt { display: inline; font-size: 14px; font-weight: 600; }
 }
 @media (max-width: 899px) {
-  .row-menu > .um-pop.sheet { width: auto; right: 8px; border-radius: 16px; animation-name: um-sheet; box-shadow: 0 -4px 24px rgba(14, 23, 38, .18), 0 24px 48px -12px rgba(14, 23, 38, .35); }
-  .row-menu > .um-pop.sheet a, .row-menu > .um-pop.sheet button { min-height: 44px; font-size: 15px; }
-  .row-menu[open]::before { content: ""; position: fixed; inset: 0; z-index: 70; background: rgba(14, 23, 38, .35); }
+  details[data-float] > .um-pop.sheet { width: auto; right: 8px; border-radius: 16px; animation-name: um-sheet; box-shadow: 0 -4px 24px rgba(14, 23, 38, .18), 0 24px 48px -12px rgba(14, 23, 38, .35); }
+  details[data-float] > .um-pop.sheet a, details[data-float] > .um-pop.sheet button { min-height: 44px; font-size: 15px; }
+  details[data-float][open]::before { content: ""; position: fixed; inset: 0; z-index: 70; background: rgba(14, 23, 38, .35); }
   @keyframes um-sheet { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 }
 /* The sticky actions cell makes its own layer; lift the row whose menu is open above the rows below it. */
@@ -2118,3 +2118,71 @@ html.js .um-apply .btn { display: none; }
   .rp-dl .btn { flex: 1; min-height: 44px; }
 }
 @media (max-width: 899px) { .rp-row > .pill { justify-self: start; } }
+
+/* overview: report menus, selection and bulk actions */
+.act-menu { display: inline-block; }
+.act-menu > summary { list-style: none; display: inline-flex; align-items: center; gap: 2px; }
+.act-menu > summary::-webkit-details-marker, .bulk-menu > summary::-webkit-details-marker, .rm-custom > summary::-webkit-details-marker { display: none; }
+.act-menu[open] > summary { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.rm-pop { width: 304px; }
+.rm-label { margin: 4px 10px 2px; font-size: 11.5px; font-weight: 600; color: var(--ink-muted); }
+.rm-on { display: flex; align-items: center; gap: 4px; }
+.rm-on[hidden], .rm-off[hidden] { display: none; }
+.rm-pop a.rm-dl { flex: 1; min-width: 0; }
+.rm-tx { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 18px; }
+.rm-tx b { font-weight: 600; font-size: 13.5px; }
+.rm-tx small { font-size: 12px; line-height: 16px; color: var(--ink-muted); white-space: normal; }
+.rm-pop a.rm-csv { flex: none; width: auto; min-height: 28px; padding: 3px 8px; margin-right: 4px; border: 1px solid var(--line-strong); border-radius: 6px; font: 600 11.5px/18px var(--font-sans); color: var(--ink-muted); }
+.rm-pop a.rm-csv:hover { color: var(--ink); border-color: var(--ink-muted); background: none; }
+.rm-off { display: flex; align-items: center; gap: 10px; padding: 7px 10px; color: var(--ink-subtle, #98a2a0); cursor: not-allowed; }
+.rm-off .rm-tx b, .rm-off .rm-tx small { color: var(--ink-subtle, #98a2a0); }
+.rm-off .ic { color: inherit; flex: none; }
+.rm-custom { border-top: 1px solid var(--line); margin-top: 5px; padding-top: 5px; }
+.rm-custom > summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; cursor: pointer; }
+.rm-custom > summary .ic { color: var(--ink-muted); flex: none; }
+.rm-custom > summary:hover { background: var(--surface-sunken); }
+.rm-custom[open] > summary > .ic:last-child { transform: rotate(180deg); }
+.rm-form { padding: 4px 10px 8px; }
+.rm-dates { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.rm-dates label { flex-direction: row !important; align-items: center; justify-content: space-between; gap: 10px !important; }
+.rm-dates label span { width: 44px; flex: none; }
+.rm-dates input { flex: 1; }
+.rm-dates label { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; font-weight: 600; color: var(--ink-muted); }
+.rm-dates input { min-height: 38px; padding: 6px 8px; font-size: 14px; width: 100%; min-width: 0; }
+.rm-err { color: var(--down); min-height: 0; margin: 6px 0 0; }
+.rm-err:empty { display: none; }
+.rm-go { display: flex; gap: 8px; margin-top: 8px; }
+.rm-go .btn { flex: 1; justify-content: center; }
+.rm-bulk-form { margin: 0; }
+th.c-sel, td.c-sel { width: 36px; padding-left: 14px !important; padding-right: 0 !important; vertical-align: middle; }
+.c-sel input { width: 18px; height: 18px; margin: 0; accent-color: var(--pulse-strong); cursor: pointer; }
+.sites-table tr.is-sel > * { background: var(--pulse-soft) !important; }
+.bulk-menu { display: inline-block; }
+.bulk-menu > summary { list-style: none; gap: 6px; }
+.bulk-menu.has-sel > summary { background: var(--night); color: #fff; border-color: var(--night); }
+.bulk-n { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; background: var(--pulse); color: var(--night); font: 700 11px/1 var(--font-sans); }
+.bulk-n[hidden] { display: none; }
+@media (max-width: 899px) {
+  table.cards td.c-sel { position: absolute; top: 14px; right: 14px; width: auto; padding: 0 !important; border: 0 !important; }
+  table.cards td.c-sel::before { display: none !important; }
+  table.cards tr[data-row] { position: relative; }
+  table.cards th.c-main { padding-right: 44px !important; }
+  .c-sel input { width: 22px; height: 22px; }
+  table.cards .c-actions .actions .act-menu { grid-column: 1 / -1; }
+  table.cards .c-actions .act-menu > summary { width: 100%; min-height: 42px; justify-content: center; border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface-raised); text-decoration: none; }
+  .bulk-menu { width: 100%; } .bulk-menu > summary { width: 100%; justify-content: center; min-height: 44px; }
+  .rm-pop { width: auto; }
+  .rm-dates input { min-height: 44px; font-size: 16px; }
+}
+/* buttons inside the report menu keep their button look (menu items reset buttons) */
+.um-pop .rm-go .btn { width: auto; flex: 1; min-height: 36px; padding: 6px 12px; justify-content: center; border-radius: var(--radius-md); font: 600 13px/18px var(--font-sans); border: 1px solid transparent; }
+.um-pop .rm-go .btn:not(.ghost) { background: var(--pulse); color: var(--night); }
+.um-pop .rm-go .btn:not(.ghost):hover { background: var(--pulse-strong); color: #fff; }
+.um-pop .rm-go .btn.ghost { background: var(--surface-raised); color: var(--ink); border-color: var(--line-strong); }
+.um-pop .rm-go .btn.ghost:hover { border-color: var(--ink-muted); }
+.um-pop .rm-go .btn .ic { color: inherit; }
+@media (max-width: 899px) {
+  table.cards td.c-sel { right: auto; left: 16px; top: 18px; }
+  table.cards th.c-main { padding-right: 16px !important; padding-left: 50px !important; }
+  .um-pop .rm-go .btn { min-height: 44px; }
+}
