@@ -507,7 +507,11 @@ document.querySelectorAll("form[data-pw-match]").forEach(function (f) {
     pop.style.left = left + 'px'; pop.style.top = top + 'px';
   }
   menus.forEach(function (d) {
-    d.addEventListener('toggle', function () { if (d.open) place(d); });
+    d.addEventListener('toggle', function () {
+      var cell = d.closest('td, th');
+      if (cell) cell.classList.toggle('menu-open', d.open);
+      if (d.open) place(d);
+    });
     d.addEventListener('click', function (e) { if (e.target === d) d.open = false; });  // tap on the dimmed backdrop (phones)
   });
   function close() { menus.forEach(function (d) { if (d.open) d.open = false; }); }

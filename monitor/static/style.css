@@ -2076,3 +2076,6 @@ html.js .um-apply .btn { display: none; }
   .row-menu[open]::before { content: ""; position: fixed; inset: 0; z-index: 70; background: rgba(14, 23, 38, .35); }
   @keyframes um-sheet { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 }
+/* The sticky actions cell makes its own layer; lift the row whose menu is open above the rows below it. */
+.um-table td.um-act { z-index: 1; }
+.um-table td.um-act.menu-open, .um-table td.um-act:has(> details[open]) { z-index: 20; }
