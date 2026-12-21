@@ -76,6 +76,35 @@ class Window:
 
 signups = Window(SIGNUPS_PER_IP_HOUR, 3600)
 resends = Window(RESENDS_PER_HOUR, 3600)
+forgot_ip = Window(10, 3600)        # reset requests per IP per hour
+forgot_email = Window(3, 3600)      # reset e-mails per address per hour
+RESET_MINUTES = 60
+
+
+# ---------------------------------------------------------------- password reset
+def reset_token(store, user, exp):
+    """Signed with the current password hash, so the link stops working once it has been used."""
+    msg = f"reset:{user['id']}:{user['email'].lower()}:{user['password_hash']}:{exp}".encode()
+    return hmac.new(_secret(store), msg, hashlib.sha256).hexdigest()[:48]
+
+
+def reset_url(store, user):
+    exp = int(time.time()) + RESET_MINUTES * 60
+    return f"{cfg.BASE_URL}/reset-password?u={user['id']}&e={exp}&t={reset_token(store, user, exp)}"
+
+
+def check_reset(store, user_id, exp, token):
+    """The user row when the reset link is valid, unexpired, unused and the account is enabled; else None."""
+    try:
+        user_id, exp = int(user_id), int(exp)
+    except (TypeError, ValueError):
+        return None
+    if exp < time.time() or exp > time.time() + RESET_MINUTES * 60 + 60:
+        return None
+    u = store.user(user_id)
+    if not u or u["disabled"]:
+        return None
+    return u if hmac.compare_digest(reset_token(store, u, exp), token or "") else None
 
 
 # ---------------------------------------------------------------- e-mail verification

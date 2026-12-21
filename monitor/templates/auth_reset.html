@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% import "_icons.html" as ic %}
+{% block title %}{{ tr('fp_title_' ~ mode) }} · {{ app_name }}{% endblock %}
+{% block body %}
+<main class="auth">
+  {{ ui.brand(app_name) }}
+  <div class="card fp-card">
+    {% if mode == 'forgot' %}
+      <h1>{{ tr('fp_title_forgot') }}</h1>
+      <p class="muted">{{ tr('fp_lead', m=60) }}</p>
+      {% if error %}<div class="alert err" role="alert">{{ error }}</div>{% endif %}
+      <form method="post" action="/forgot-password" class="stack">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <div class="field"><label for="email">{{ tr('email') }}</label>
+          <input id="email" name="email" type="email" autocomplete="email" inputmode="email" required autofocus value="{{ values.email or '' }}"></div>
+        {% if ts_site %}<div class="cf-turnstile" data-sitekey="{{ ts_site }}" data-language="{{ lang }}" data-size="flexible"></div>{% endif %}
+        <button class="btn" type="submit">{{ tr('fp_send') }}</button>
+      </form>
+      <p class="small muted">{{ tr('fp_remembered') }} <a href="/login">{{ tr('login') }}</a></p>
+
+    {% elif mode == 'sent' %}
+      <span class="fp-badge">{{ ic.icon('mail', 26) }}</span>
+      <h1>{{ tr('fp_title_sent') }}</h1>
+      <p>{{ tr('fp_sent_p', email=values.email, m=60) }}</p>
+      <ul class="fp-tips small muted">
+        <li>{{ tr('fp_tip_spam') }}</li>
+        <li>{{ tr('fp_tip_other') }}</li>
+      </ul>
+      <a class="btn ghost" href="/forgot-password?email={{ values.email|urlencode }}">{{ tr('fp_try_again') }}</a>
+      <p class="small muted">{{ tr('fp_remembered') }} <a href="/login">{{ tr('login') }}</a></p>
+
+    {% elif mode == 'reset' %}
+      <h1>{{ tr('fp_title_reset') }}</h1>
+      <p class="muted">{{ tr('fp_reset_p', email=values.email) }}</p>
+      {% if error %}<div class="alert err" role="alert">{{ error }}</div>{% endif %}
+      <form method="post" action="/reset-password" class="stack" data-pw-match>
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="u" value="{{ link.u }}"><input type="hidden" name="e" value="{{ link.e }}"><input type="hidden" name="t" value="{{ link.t }}">
+        <input type="email" name="username" value="{{ values.email }}" autocomplete="username" class="hp" tabindex="-1" aria-hidden="true" readonly>
+        <div class="field"><label for="password">{{ tr('fp_new') }}</label>
+          <input id="password" name="password" type="password" autocomplete="new-password" required minlength="10" maxlength="200" autofocus>
+          <span class="hint">{{ tr('password_hint') }}</span></div>
+        <div class="field"><label for="password2">{{ tr('fp_new2') }}</label>
+          <input id="password2" name="password2" type="password" autocomplete="new-password" required minlength="10" maxlength="200">
+          <span class="hint fp-match" aria-live="polite" data-ok="{{ tr('fp_match_ok') }}" data-bad="{{ tr('fp_err_match') }}"></span></div>
+        <label class="check small"><input type="checkbox" data-pw-show> {{ tr('fp_show') }}</label>
+        <button class="btn" type="submit">{{ tr('fp_save') }}</button>
+      </form>
+      <p class="small muted">{{ tr('fp_signout_note') }}</p>
+
+    {% else %}
+      <span class="fp-badge bad">{{ ic.icon('alert-triangle', 26) }}</span>
+      <h1>{{ tr('fp_title_bad') }}</h1>
+      <p class="muted">{{ tr('fp_bad_p', m=60) }}</p>
+      <a class="btn" href="/forgot-password">{{ tr('fp_new_link') }}</a>
+      <p class="small muted"><a href="/login">{{ tr('fp_back_login') }}</a></p>
+    {% endif %}
+  </div>
+  {{ ui.lang_switch(lang, path, tr('language')) }}
+</main>
+{% endblock %}

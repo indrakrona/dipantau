@@ -463,3 +463,17 @@ document.querySelectorAll('[data-count]').forEach(function (el) {
     t.classList.add('auto-cards');
   });
 })();
+
+// Reset password: show/hide both fields, and say whether the two entries match.
+document.querySelectorAll("form[data-pw-match]").forEach(function (f) {
+  var a = f.querySelector("#password"), b = f.querySelector("#password2"), out = f.querySelector(".fp-match"), show = f.querySelector("[data-pw-show]");
+  if (show) show.addEventListener("change", function () { a.type = b.type = show.checked ? "text" : "password"; });
+  function check() {
+    if (!b.value) { out.textContent = ""; out.className = "hint fp-match"; b.setCustomValidity(""); return; }
+    var ok = a.value === b.value;
+    out.textContent = ok ? out.dataset.ok : out.dataset.bad;
+    out.className = "hint fp-match " + (ok ? "ok" : "bad");
+    b.setCustomValidity(ok ? "" : out.dataset.bad);
+  }
+  a.addEventListener("input", check); b.addEventListener("input", check);
+});

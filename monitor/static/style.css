@@ -2008,3 +2008,12 @@ html.sheet-open { overflow: hidden; }
 .sub.warn, span.warn { color: var(--warn); }
 @media (max-width: 899px) { .ag-grid { grid-template-columns: 1fr; } .ag-bars { height: 110px; } }
 .ag-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* forgot / reset password */
+.label-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.label-row a { font-weight: 600; }
+.fp-badge { width: 52px; height: 52px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--pulse-soft); color: var(--pulse-strong); }
+.fp-badge.bad { background: var(--warn-soft); color: var(--warn); }
+.fp-tips { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.fp-match.ok { color: var(--up); } .fp-match.bad { color: var(--down); }
+.fp-card .btn.ghost { justify-content: center; }

@@ -164,12 +164,12 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
         user = request.get("user")
         anon_csrf = request.get("anon_csrf")
         ctx.setdefault("notice", request.query.get("notice"))
-        if template in ("auth.html", "contact.html"):  # bot protection on public forms
+        if template in ("auth.html", "contact.html", "auth_reset.html"):  # bot protection on public forms
             tsc = abuse.turnstile(store)
             if template == "auth.html" and ctx.get("mode") == "login":
                 ctx.setdefault("human_check", limiter.ip_failed(request))
             ctx.update(form_stamp=abuse.stamp(store), ts_site=tsc["site"] if tsc["on"] else "")
-            ctx["ts_page"] = bool(ctx["ts_site"]) and (template == "contact.html" or ctx.get("mode") == "signup" or ctx.get("human_check"))
+            ctx["ts_page"] = bool(ctx["ts_site"]) and (template == "contact.html" or ctx.get("mode") in ("signup", "forgot") or ctx.get("human_check"))
             if ctx["ts_page"]:
                 request["turnstile"] = True
         ctx.update(
@@ -427,6 +427,88 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
         raise resp
 
     # e-mail verification ---------------------------------------------------------
+    # forgotten password --------------------------------------------------------
+    async def forgot_page(request):
+        if request.get("user"):
+            redirect("/app/settings#password")
+        return render(request, "auth_reset.html", mode="forgot", values={"email": request.query.get("email", "")[:200]})
+
+    async def forgot_post(request):
+        data = await form(request)
+        check_csrf(request, data)
+        lang = lang_of(request)
+        email = (data.get("email") or "").strip().lower()[:200]
+        ip = client_ip(request)
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+            return render(request, "auth_reset.html", 400, mode="forgot", error=t(lang, "fp_err_email"), values={"email": email})
+        if abuse.forgot_ip.full(ip):
+            return render(request, "auth_reset.html", 429, mode="forgot", error=t(lang, "fp_err_rate"), values={"email": email})
+        if not await abuse.turnstile_ok(notifier.session, store, data.get("cf-turnstile-response"), ip):
+            return render(request, "auth_reset.html", 400, mode="forgot", error=t(lang, "err_human"), values={"email": email})
+        abuse.forgot_ip.add(ip)
+        user = store.user_by_email(email)
+        # Same answer whether or not the address has an account, so the form can't be used to find customers.
+        if user and not user["disabled"] and not abuse.forgot_email.full(email):
+            abuse.forgot_email.add(email)
+            asyncio.create_task(send_reset(user, ip))
+        elif user:
+            log.info("Password reset for user %s not sent (disabled or limit)", user["id"])
+        return render(request, "auth_reset.html", mode="sent", values={"email": email})
+
+    async def send_reset(user, ip):
+        lang = user["lang"]
+        kw = dict(app=cfg.APP_NAME, name=(user["name"] or "").split(" ")[0] or user["email"], link=abuse.reset_url(store, user),
+                  minutes=abuse.RESET_MINUTES, ip=ip)
+        log.info("Password reset link sent to user %s", user["id"])
+        if billing:
+            await billing.email(user["email"], t(lang, "fp_mail_s", **kw), t(lang, "fp_mail_t", **kw))
+        else:
+            log.info("Reset link for %s: %s", user["email"], kw["link"])
+
+    def reset_args(request, data=None):
+        src = data if data is not None else request.query
+        return src.get("u"), src.get("e"), src.get("t")
+
+    async def reset_page(request):
+        u = abuse.check_reset(store, *reset_args(request))
+        if not u:
+            return render(request, "auth_reset.html", 400, mode="bad", values={})
+        q = request.query
+        return render(request, "auth_reset.html", mode="reset", values={"email": u["email"]},
+                      link={"u": q.get("u"), "e": q.get("e"), "t": q.get("t")})
+
+    async def reset_post(request):
+        data = await form(request)
+        check_csrf(request, data)
+        lang = lang_of(request)
+        u = abuse.check_reset(store, *reset_args(request, data))
+        if not u:
+            return render(request, "auth_reset.html", 400, mode="bad", values={})
+        link = {"u": data.get("u"), "e": data.get("e"), "t": data.get("t")}
+        pw, pw2 = data.get("password", ""), data.get("password2", "")
+        err = None
+        if len(pw) < 10:
+            err = t(lang, "err_password")
+        elif len(pw) > 200:
+            err = t(lang, "fp_err_long")
+        elif pw != pw2:
+            err = t(lang, "fp_err_match")
+        elif u["email"].lower() in pw.lower():
+            err = t(lang, "fp_err_email_pw")
+        if err:
+            return render(request, "auth_reset.html", 400, mode="reset", error=err, values={"email": u["email"]}, link=link)
+        store.set_password(u["id"], pw)       # also signs out every session, and makes this link unusable
+        if not abuse.is_verified(u):
+            abuse.mark_verified(store, u["id"])  # opening the e-mailed link proves the address
+        limiter.clear(request, u["email"])
+        store.touch_login(u["id"])
+        log.info("Password reset completed for user %s", u["id"])
+        kw = dict(app=cfg.APP_NAME, name=(u["name"] or "").split(" ")[0] or u["email"], ip=client_ip(request),
+                  when=fmt_time(time.time(), u["lang"]), link=f"{cfg.BASE_URL}/forgot-password")
+        if billing:
+            asyncio.create_task(billing.email(u["email"], t(u["lang"], "fp_done_mail_s", **kw), t(u["lang"], "fp_done_mail_t", **kw)))
+        raise start_session(u["id"], "/app?msg=fp_done&ok=1")
+
     async def send_verify(user):
         if not user or abuse.is_verified(user):
             return
@@ -1721,6 +1803,8 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
         web.get("/healthz", healthz),
         web.get("/lang/{code}", set_lang),
         web.get("/login", login_page), web.post("/login", login_post),
+        web.get("/forgot-password", forgot_page), web.post("/forgot-password", forgot_post),
+        web.get("/reset-password", reset_page), web.post("/reset-password", reset_post),
         web.get("/signup", signup_page), web.post("/signup", signup_post),
         web.post("/logout", logout),
         web.get("/app", dashboard),
@@ -1787,7 +1871,7 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
     return app
 
 
-_MSG_KEYS = {"ev_done", "ev_resent", "al_saved", "ga_connected", "ga_disconnected", "bk_done", "rst_done", "site_added", "saved", "pw_changed", "msg_invoice_made", "msg_switch_set", "msg_cancelled",
+_MSG_KEYS = {"ev_done", "fp_done", "ev_resent", "al_saved", "ga_connected", "ga_disconnected", "bk_done", "rst_done", "site_added", "saved", "pw_changed", "msg_invoice_made", "msg_switch_set", "msg_cancelled",
              "msg_proof_sent", "adm_approved", "adm_rejected", "adm_saved", "adm_deleted", "adm_deleted_article", "media_uploaded", "media_deleted",
              "promo_created", "promo_applied", "ref_payout_requested", "rj_welcome", "promo_applied_inv", "kyc_saved", "inc_note_saved", "inc_ack_done",
              "msg_trial_started", "lc_test_sent", "lc_test_failed"}
