@@ -66,6 +66,20 @@ CREATE TABLE IF NOT EXISTS checks (
     error TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_checks_site_ts ON checks(site_id, ts);
+-- One row per website per day (Jakarta time), kept after raw checks are pruned, for performance reports.
+CREATE TABLE IF NOT EXISTS site_daily (
+    site_id INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+    day TEXT NOT NULL,                      -- YYYY-MM-DD, Asia/Jakarta
+    monitored_s INTEGER NOT NULL,           -- seconds the website was being watched that day
+    down_s INTEGER NOT NULL,                -- seconds inside an incident
+    incidents INTEGER NOT NULL,             -- incidents that started that day
+    checks INTEGER NOT NULL,
+    failed INTEGER NOT NULL,
+    ms_avg REAL, ms_p95 REAL, ms_max REAL,  -- response time of successful checks
+    ms_n INTEGER NOT NULL DEFAULT 0,
+    computed REAL NOT NULL,
+    PRIMARY KEY (site_id, day)
+);
 CREATE TABLE IF NOT EXISTS incidents (
     id INTEGER PRIMARY KEY,
     site_id INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
@@ -802,6 +816,51 @@ class Store:
     def incident_for(self, incident_id, user_id):
         return self._one("SELECT i.*, s.name site_name, s.url site_url, s.interval site_interval, s.id site_id "
                          "FROM incidents i JOIN sites s ON s.id=i.site_id WHERE i.id=? AND s.user_id=?", (incident_id, user_id))
+
+    # performance reports -------------------------------------------------
+    def daily_rows(self, site_ids, first_day, last_day):
+        if not site_ids:
+            return []
+        q = ",".join("?" * len(site_ids))
+        return self._all(f"SELECT * FROM site_daily WHERE site_id IN ({q}) AND day>=? AND day<=? ORDER BY day",
+                         (*site_ids, first_day, last_day))
+
+    def daily_missing(self, site_ids, days):
+        """Days (of the list) that lack a row for at least one of the websites."""
+        if not site_ids or not days:
+            return []
+        q = ",".join("?" * len(site_ids))
+        have = {r["day"]: r["n"] for r in self._all(
+            f"SELECT day, COUNT(*) n FROM site_daily WHERE site_id IN ({q}) AND day>=? AND day<=? GROUP BY day",
+            (*site_ids, min(days), max(days)))}
+        return [d for d in days if have.get(d, 0) < len(site_ids)]
+
+    def day_checks(self, site_ids, start, end):
+        if not site_ids:
+            return []
+        q = ",".join("?" * len(site_ids))
+        return self._all(f"SELECT site_id, ts, ok, response_ms FROM checks WHERE site_id IN ({q}) AND ts>=? AND ts<? ORDER BY ts",
+                         (*site_ids, start, end))
+
+    def incidents_overlapping(self, site_ids, start, end):
+        if not site_ids:
+            return []
+        q = ",".join("?" * len(site_ids))
+        return self._all(f"SELECT * FROM incidents WHERE site_id IN ({q}) AND started<? AND (ended IS NULL OR ended>?) ORDER BY started",
+                         (*site_ids, end, start))
+
+    def save_daily(self, rows):
+        with self.db:
+            for r in rows:
+                self.db.execute(
+                    "INSERT INTO site_daily (site_id, day, monitored_s, down_s, incidents, checks, failed, ms_avg, ms_p95, ms_max, ms_n, computed) "
+                    "VALUES (:site_id,:day,:monitored_s,:down_s,:incidents,:checks,:failed,:ms_avg,:ms_p95,:ms_max,:ms_n,:computed) "
+                    "ON CONFLICT(site_id, day) DO UPDATE SET monitored_s=excluded.monitored_s, down_s=excluded.down_s, "
+                    "incidents=excluded.incidents, checks=excluded.checks, failed=excluded.failed, ms_avg=excluded.ms_avg, "
+                    "ms_p95=excluded.ms_p95, ms_max=excluded.ms_max, ms_n=excluded.ms_n, computed=excluded.computed", r)
+
+    def all_sites(self):
+        return self._all("SELECT * FROM sites ORDER BY id")
 
     def checks_between(self, site_id, start, end, limit=500):
         return self._all("SELECT * FROM checks WHERE site_id=? AND ts>=? AND ts<=? ORDER BY ts LIMIT ?",

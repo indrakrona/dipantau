@@ -6,6 +6,7 @@
 {% macro user_links(mobile=False) -%}
       <a href="/app" {% if page == 'overview' %}aria-current="page"{% endif %}>{{ ic.icon('chart') }}{{ tr('overview') }}</a>
       <a href="/app/incidents" {% if page in ('incidents', 'incident') %}aria-current="page"{% endif %}>{{ ic.icon('alert-triangle') }}{{ tr('incidents') }}</a>
+      <a href="/app/reports" {% if page == 'reports' %}aria-current="page"{% endif %}>{{ ic.icon('download') }}{{ tr('pr_nav') }}</a>
       <a href="/app/contacts" {% if page == 'contacts' %}aria-current="page"{% endif %}>{{ ic.icon('users') }}{{ tr('alert_contacts') }}</a>
       <a href="/app/billing" {% if page == 'billing' %}aria-current="page"{% endif %}>{{ ic.icon('calendar') }}{{ tr('billing') }}{% if bill and bill.tone == 'err' %}<span class="nav-badge red" aria-label="{{ tr('bn_unpaid_short') }}">!</span>{% endif %}</a>
       {% if ref_partner %}<a href="/app/referral" {% if page == 'referral' %}aria-current="page"{% endif %}>{{ ic.icon('gift') }}{{ tr('ref_nav') }}</a>{% endif %}
@@ -85,7 +86,7 @@
     <a href="/app/contacts" {% if page == 'contacts' %}aria-current="page"{% endif %}>{{ ic.icon('users', 22) }}<span>{{ tr('mtab_contacts') }}</span></a>
     {% endif %}
     <details class="mtab-more" data-sheet>
-      <summary {% if page in ('billing', 'referral', 'settings', 'mcp') or (panel == 'admin' and page not in ('admin_overview', 'admin_users', 'admin_billing', 'admin_referrals')) %}aria-current="page"{% endif %}>{{ ic.icon('menu', 22) }}<span>{{ tr('mtab_more') }}</span>{% if panel == 'user' and bill and bill.tone == 'err' %}<span class="mtab-badge red">!</span>{% elif panel == 'admin' and msg_badge %}<span class="mtab-badge">{{ msg_badge }}</span>{% endif %}</summary>
+      <summary {% if page in ('billing', 'referral', 'settings', 'mcp', 'reports') or (panel == 'admin' and page not in ('admin_overview', 'admin_users', 'admin_billing', 'admin_referrals')) %}aria-current="page"{% endif %}>{{ ic.icon('menu', 22) }}<span>{{ tr('mtab_more') }}</span>{% if panel == 'user' and bill and bill.tone == 'err' %}<span class="mtab-badge red">!</span>{% elif panel == 'admin' and msg_badge %}<span class="mtab-badge">{{ msg_badge }}</span>{% endif %}</summary>
       <div class="sheet" role="dialog" aria-label="{{ tr('mtab_more') }}">
         <div class="sheet-grab" aria-hidden="true"></div>
         <div class="sheet-who">

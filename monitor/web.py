@@ -26,7 +26,7 @@ from . import usecases
 from . import geo, legal, site
 from . import billing as bl
 from . import lifecycle as lc
-from . import abuse, ga, metapixel, proofs
+from . import abuse, ga, metapixel, perf, proofs
 from . import referral as rf
 from . import settings as cfg
 from .engine import build_alert, fmt_date, fmt_time, host_is_public, wa_lang, alert_lang
@@ -1013,6 +1013,61 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
         return web.Response(body=body, content_type=ctype.split(";")[0], charset="utf-8" if fmt == "csv" else None,
                             headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
 
+    # performance reports -------------------------------------------------------
+    async def reports_page(request):
+        user = request["user"]
+        lang = user["lang"]
+        kind = request.query.get("kind") if request.query.get("kind") in perf.KINDS else "monthly"
+        sites = store.sites_for(user["id"])
+        sid = request.query.get("site")
+        site_sel = next((s for s in sites if str(s["id"]) == sid), None)
+        first = perf.first_day_for(store, user["id"])
+        more = request.query.get("more") == "1"
+        tabs = []
+        for k in perf.KINDS:
+            done, cur = perf.periods(k, first)
+            tabs.append({"kind": k, "n": len(done), "next": perf.fmt_day(perf.unlock_day(k, cur), lang)})
+        done, cur = perf.periods(kind, first, more=more)
+        qs = f"?site={site_sel['id']}" if site_sel else ""
+        rows = [{"label": perf.label(kind, p, lang), "range": perf.range_text(kind, p, lang), "key": perf.key_of(kind, p),
+                 "pdf": f"/app/reports/{kind}/{perf.key_of(kind, p)}.pdf{qs}", "csv": f"/app/reports/{kind}/{perf.key_of(kind, p)}.csv{qs}"}
+                for p in done]
+        current = {"label": perf.label(kind, cur, lang), "range": perf.range_text(kind, cur, lang),
+                   "unlock": perf.fmt_day(perf.unlock_day(kind, cur), lang)}
+        can_more = not more and len(done) >= perf.LIST_LIMIT[kind] and len(perf.periods(kind, first, more=True)[0]) > len(done)
+        return render(request, "reports.html", page="reports", kind=kind, tabs=tabs, rows=rows, current=current,
+                      sites=sites, site_sel=site_sel, first=perf.fmt_day(first, lang) if first else None,
+                      more=more, can_more=can_more)
+
+    async def report_download(request):
+        user = request["user"]
+        kind, key, fmt = request.match_info["kind"], request.match_info["key"], request.match_info["fmt"]
+        if kind not in perf.KINDS:
+            raise web.HTTPNotFound()
+        start = perf.parse_key(kind, key)
+        if not start or perf.key_of(kind, start) != key:
+            raise web.HTTPNotFound()
+        first = perf.first_day_for(store, user["id"])
+        if not perf.is_available(kind, start, first):
+            redirect(f"/app/reports?kind={kind}", notice=t(user["lang"], "pr_not_yet",
+                                                           date=perf.fmt_day(perf.unlock_day(kind, start), user["lang"])))
+        site_id, site_row = None, None
+        if request.query.get("site"):
+            match = [s for s in store.sites_for(user["id"]) if str(s["id"]) == request.query["site"]]
+            if not match:
+                raise web.HTTPNotFound()
+            site_id, site_row = match[0]["id"], match[0]
+        name = perf.filename(kind, start, site_row) + "." + fmt
+        if fmt == "csv":
+            text = perf.to_csv(store, user, kind, start, site_id)  # the store is one SQLite connection: stay on this thread
+            body, ctype = text.encode("utf-8-sig"), "text/csv"
+        else:
+            body = perf.to_pdf(store, user, kind, start, site.profile(store), site_id)
+            ctype = "application/pdf"
+        log.info("Performance report %s %s (%s) for user %s", kind, key, fmt, user["id"])
+        return web.Response(body=body, content_type=ctype, charset="utf-8" if fmt == "csv" else None,
+                            headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
+
     async def incidents_csv(request):
         user = request["user"]
         lang = user["lang"]
@@ -1813,6 +1868,8 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
         web.get("/app/sites/new", site_new),
         web.post(r"/app/sites/{id:\d+}/{action:delete|pause|resume|check|critical|normal}", site_action),
         web.get("/app/incidents", incidents_page),
+        web.get("/app/reports", reports_page),
+        web.get(r"/app/reports/{kind:[a-z]+}/{key:[0-9A-Za-z\-]+}.{fmt:pdf|csv}", report_download),
         web.get("/app/contacts", contacts_page),
         web.post("/app/contacts", add_contact),
         web.post(r"/app/contacts/{id:\d+}/{action:test}", contact_action),
