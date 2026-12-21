@@ -1,9 +1,22 @@
 {% extends "app_base.html" %}
 {% import "_icons.html" as ic %}
 {% block title %}{{ tr('adm_nav_users') }} · {{ app_name }}{% endblock %}
+{% macro sorth(key, label, cls='') -%}
+{%- set active = v.sort == key -%}
+{%- set nd = ('asc' if v.dir == 'desc' else 'desc') if active else ('asc' if key in ('name', 'plan', 'status') else 'desc') -%}
+<th scope="col" class="sortable {{ cls }}{{ ' sorted' if active }}" {% if active %}aria-sort="{{ 'ascending' if v.dir == 'asc' else 'descending' }}"{% endif %}>
+  <a href="{{ url(sort=key, dir=nd) }}" title="{{ tr('sort_by', col=label) }}">{{ label }}<span class="sort-ic" aria-hidden="true">{% if active %}{{ '▲' if v.dir == 'asc' else '▼' }}{% else %}↕{% endif %}</span></a>
+</th>
+{%- endmacro %}
+{% macro act(u, action, label, icon, confirm=None, danger=False) -%}
+<form method="post" action="/app/admin/users/{{ u.id }}/{{ action }}" {% if confirm %}data-confirm="{{ confirm }}"{% endif %}>
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="{{ here }}">
+  <button type="submit" role="menuitem" {% if danger %}class="danger"{% endif %}>{{ ic.icon(icon, 16) }}{{ label }}</button></form>
+{%- endmacro %}
 {% block main %}
 <div class="topbar">
-  <div class="title"><h1>{{ tr('adm_nav_users') }}</h1><span class="small muted">{{ counts['all'] }} {{ tr('kpi_users')|lower }}</span></div>
+  <div class="title"><h1>{{ tr('adm_nav_users') }}</h1><span class="small muted">{{ tr('um_shown', n=rows|length, total=counts['all']) if (v.picks or v.f != 'all' or v.q) else (counts['all'] ~ ' ' ~ tr('kpi_users')|lower) }}</span></div>
+  <a class="btn" href="#add-user" data-open-add>{{ ic.icon('plus', 18) }}{{ tr('add_user') }}</a>
 </div>
 {% if msg %}<div class="alert {{ 'ok' if msg_ok else 'info' }}" role="status">{{ msg }}</div>{% endif %}
 {% if notice %}<div class="alert err" role="alert">{{ notice }}</div>{% endif %}
@@ -13,34 +26,71 @@
   <span class="small">{{ tr('temp_pw_p') }}</span> <a href="/app/admin/users/{{ created.id }}">{{ tr('open_user') }} →</a></div></div>
 {% endif %}
 
-<form class="toolbar" method="get" action="/app/admin/users" role="search">
-  <input type="hidden" name="f" value="{{ f }}">
-  <label class="sr-only" for="q">{{ tr('search_users') }}</label>
-  <input id="q" name="q" type="search" value="{{ q }}" placeholder="{{ tr('search_users') }}">
-  <button class="btn ghost" type="submit">{{ ic.icon('search', 18) }}{{ tr('search') }}</button>
+<form class="um-filters card" method="get" action="/app/admin/users" role="search" data-autosubmit>
+  <input type="hidden" name="f" value="{{ v.f }}"><input type="hidden" name="sort" value="{{ v.sort }}"><input type="hidden" name="dir" value="{{ v.dir }}">
+  <div class="um-search">
+    <label class="sr-only" for="q">{{ tr('search_users') }}</label>
+    {{ ic.icon('search', 18) }}<input id="q" name="q" type="search" value="{{ v.q }}" placeholder="{{ tr('search_users') }}" autocomplete="off">
+  </div>
+  <div class="um-selects">
+    <label class="um-sel"><span>{{ tr('col_plan') }}</span><select name="plan"><option value="">{{ tr('um_any') }}</option>{% for p in plans %}<option value="{{ p }}" {% if v.picks.plan == p %}selected{% endif %}>{{ plan_names[p] }}</option>{% endfor %}</select></label>
+    <label class="um-sel"><span>{{ tr('um_f_email') }}</span><select name="email"><option value="">{{ tr('um_any') }}</option><option value="yes" {% if v.picks.email == 'yes' %}selected{% endif %}>{{ tr('um_email_yes') }}</option><option value="no" {% if v.picks.email == 'no' %}selected{% endif %}>{{ tr('um_email_no') }}</option></select></label>
+    <label class="um-sel"><span>{{ tr('um_f_paid') }}</span><select name="paid"><option value="">{{ tr('um_any') }}</option><option value="yes" {% if v.picks.paid == 'yes' %}selected{% endif %}>{{ tr('um_paid_yes') }}</option><option value="no" {% if v.picks.paid == 'no' %}selected{% endif %}>{{ tr('um_paid_no') }}</option></select></label>
+    <label class="um-sel"><span>{{ tr('um_f_agents') }}</span><select name="agents"><option value="">{{ tr('um_any') }}</option><option value="yes" {% if v.picks.agents == 'yes' %}selected{% endif %}>{{ tr('um_agents_yes') }}</option><option value="no" {% if v.picks.agents == 'no' %}selected{% endif %}>{{ tr('um_agents_no') }}</option></select></label>
+    <label class="um-sel"><span>{{ tr('col_joined') }}</span><select name="joined"><option value="">{{ tr('um_any_time') }}</option>{% for d in ('7', '30', '90') %}<option value="{{ d }}" {% if v.picks.joined == d %}selected{% endif %}>{{ tr('um_last_days', n=d) }}</option>{% endfor %}</select></label>
+    <label class="um-sel"><span>{{ tr('col_login') }}</span><select name="login"><option value="">{{ tr('um_any_time') }}</option><option value="7" {% if v.picks.login == '7' %}selected{% endif %}>{{ tr('um_login_7') }}</option><option value="30plus" {% if v.picks.login == '30plus' %}selected{% endif %}>{{ tr('um_login_30') }}</option><option value="never" {% if v.picks.login == 'never' %}selected{% endif %}>{{ tr('um_login_never') }}</option></select></label>
+  </div>
+  <div class="um-apply"><button class="btn ghost" type="submit">{{ ic.icon('filter', 16) }}{{ tr('um_apply') }}</button>
+    {% if v.picks or v.q %}<a class="small" href="{{ clear_url }}">{{ tr('um_clear') }}</a>{% endif %}</div>
 </form>
-<nav class="tabs" aria-label="Filter">
-  {% for k in filters %}<a href="/app/admin/users?f={{ k }}{% if q %}&q={{ q|urlencode }}{% endif %}" {% if k == f %}aria-current="page"{% endif %}>{{ tr('f_' ~ k) if k in ('all','admin') else tr('st_' ~ k) }} <span class="mono">{{ counts[k] }}</span></a>{% endfor %}
+
+<nav class="tabs" aria-label="{{ tr('col_status') }}">
+  {% for k in filters %}<a href="{{ url(f=k) }}" {% if k == v.f %}aria-current="page"{% endif %}>{{ tr('f_' ~ k) if k in ('all','admin') else tr('st_' ~ k) }} <span class="mono">{{ counts[k] }}</span></a>{% endfor %}
 </nav>
 
 <section class="card panel">
   {% if rows %}
-  <div class="scroll"><table class="data">
-    <thead><tr><th scope="col">{{ tr('col_customer') }}</th><th scope="col">{{ tr('col_plan') }}</th><th scope="col">{{ tr('col_status') }}</th>
-      <th scope="col">{{ tr('period_end') }}</th><th scope="col" class="r">{{ tr('col_sites') }}</th><th scope="col" class="r">{{ tr('col_paid') }}</th>
-      <th scope="col">{{ tr('col_login') }}</th><th scope="col">{{ tr('col_joined') }}</th></tr></thead>
-    <tbody>{% for u in rows %}
-      <tr><th scope="row"><a class="site-name" href="/app/admin/users/{{ u.id }}">{{ u.company or u.name }}</a><span class="sub">{{ u.email }}{% if u.is_admin %} · admin{% endif %}</span></th>
-        <td>{{ u.plan_name }}<div class="sub">{{ u.cycle_name }}</div></td>
-        <td><span class="pill {{ {'active':'up','trialing':'up','past_due':'warn','paused':'down'}.get(u.st,'paused') }}">{{ u.st_label }}</span></td>
-        <td>{{ u.end_fmt }}</td><td class="r">{{ u.sites }}</td><td class="r">{{ u.paid_fmt }}</td>
-        <td class="muted">{{ u.login_fmt }}</td><td class="muted">{{ u.created_fmt }}</td></tr>
+  <div class="scroll"><table class="data um-table">
+    <thead><tr>{{ sorth('name', tr('col_customer')) }}{{ sorth('plan', tr('col_plan')) }}{{ sorth('status', tr('col_status')) }}
+      {{ sorth('end', tr('period_end')) }}{{ sorth('sites', tr('col_sites'), 'r') }}{{ sorth('paid', tr('col_paid'), 'r') }}
+      {{ sorth('login', tr('col_login')) }}{{ sorth('joined', tr('col_joined')) }}<th scope="col" class="um-act-h"><span class="sr-only">{{ tr('um_actions') }}</span></th></tr></thead>
+    <tbody>{% for u in rows %}{% set me = u.id == self_id %}
+      <tr class="{{ 'is-off' if u.disabled }}"><th scope="row" data-label="{{ tr('col_customer') }}"><a class="site-name" href="/app/admin/users/{{ u.id }}">{{ u.company or u.name }}</a>
+          <span class="sub">{{ u.email }}</span>
+          <span class="um-tags">{% if u.is_admin %}<span class="tag">admin</span>{% endif %}{% if not u.email_verified_at %}<span class="tag warn">{{ tr('um_tag_unconfirmed') }}</span>{% endif %}{% if u.agents %}<span class="tag info">{{ tr('um_tag_agents') }}</span>{% endif %}</span></th>
+        <td data-label="{{ tr('col_plan') }}">{{ u.plan_name }}<div class="sub">{{ u.cycle_name }}</div></td>
+        <td data-label="{{ tr('col_status') }}"><span class="pill {{ {'active':'up','trialing':'up','past_due':'warn','paused':'down','disabled':'down'}.get(u.st,'paused') }}">{{ u.st_label }}</span></td>
+        <td data-label="{{ tr('period_end') }}">{{ u.end_fmt }}</td><td class="r" data-label="{{ tr('col_sites') }}">{{ u.sites }}</td><td class="r" data-label="{{ tr('col_paid') }}">{{ u.paid_fmt }}</td>
+        <td class="muted" data-label="{{ tr('col_login') }}">{{ u.login_fmt }}</td><td class="muted" data-label="{{ tr('col_joined') }}">{{ u.created_fmt }}</td>
+        <td class="um-act" data-label="{{ tr('um_actions') }}">
+          <details class="row-menu" data-pop data-float>
+            <summary aria-label="{{ tr('um_actions_for', who=u.email) }}" aria-haspopup="menu">{{ ic.icon('more', 20) }}<span class="um-act-txt">{{ tr('um_actions') }}</span></summary>
+            <div class="pop um-pop" role="menu">
+              <div class="pop-id"><strong>{{ u.company or u.name }}</strong><span>{{ u.email }}</span></div>
+              <a role="menuitem" href="/app/admin/users/{{ u.id }}">{{ ic.icon('users', 16) }}{{ tr('um_open') }}</a>
+              <a role="menuitem" href="/app/admin/users/{{ u.id }}#plan">{{ ic.icon('settings', 16) }}{{ tr('um_plan') }}</a>
+              <a role="menuitem" href="/app/admin/users/{{ u.id }}#invoice">{{ ic.icon('send', 16) }}{{ tr('um_invoice') }}</a>
+              <a role="menuitem" href="/app/admin/users/{{ u.id }}#profile">{{ ic.icon('mail', 16) }}{{ tr('um_edit') }}</a>
+              <hr>
+              {% if not u.disabled %}{{ act(u, 'send-reset', tr('um_send_reset'), 'key') }}{% endif %}
+              {{ act(u, 'reset', tr('um_temp_pw'), 'lock', tr('um_temp_pw_c', who=u.email)) }}
+              {% if not u.email_verified_at %}{{ act(u, 'send-verify', tr('um_send_verify'), 'send') }}{{ act(u, 'verify', tr('um_mark_verified'), 'check-circle', tr('um_mark_verified_c', who=u.email)) }}{% endif %}
+              {% if not me %}<hr>
+                {% if u.is_admin %}{% if admin_count > 1 %}{{ act(u, 'remove-admin', tr('remove_admin'), 'shield-check', tr('remove_admin') ~ ': ' ~ u.email ~ '?') }}{% endif %}
+                {% else %}{{ act(u, 'make-admin', tr('make_admin'), 'shield-check', tr('make_admin') ~ ': ' ~ u.email ~ '?') }}{% endif %}
+                {% if u.disabled %}{{ act(u, 'enable', tr('enable_acc'), 'check-circle') }}
+                {% else %}{{ act(u, 'disable', tr('disable_acc'), 'pause', tr('disable_acc') ~ ': ' ~ u.email ~ '?', True) }}{% endif %}
+                {% if not u.is_admin %}<a role="menuitem" class="danger" href="/app/admin/users/{{ u.id }}#delete">{{ ic.icon('trash', 16) }}{{ tr('um_delete') }}</a>{% endif %}
+              {% endif %}
+            </div>
+          </details>
+        </td></tr>
     {% endfor %}</tbody>
   </table></div>
-  {% else %}<p class="empty">{{ tr('no_users') }}</p>{% endif %}
+  {% else %}<div class="empty um-empty"><p>{{ tr('um_none') if (v.picks or v.q or v.f != 'all') else tr('no_users') }}</p>{% if v.picks or v.q or v.f != 'all' %}<a class="btn ghost sm" href="/app/admin/users">{{ tr('um_clear_all') }}</a>{% endif %}</div>{% endif %}
 </section>
 
-<details class="add">
+<details class="add" id="add-user">
   <summary>{{ ic.icon('plus', 18) }}{{ tr('add_user') }} <span class="small muted">· {{ tr('add_user_p') }}</span></summary>
   <form method="post" action="/app/admin/users/new">
     <input type="hidden" name="csrf" value="{{ csrf }}">

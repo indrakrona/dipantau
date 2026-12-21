@@ -6,6 +6,7 @@ from pathlib import Path
 
 import datetime as dt
 import re
+from urllib.parse import urlencode
 import secrets
 import time
 
@@ -117,22 +118,61 @@ def routes(c):
         )
 
     # users -------------------------------------------------------------------
+    USER_SORTS = {
+        "name": lambda r: (r["company"] or r["name"] or r["email"]).lower(),
+        "plan": lambda r: list(bl.PLANS).index(r["plan"]) if r["plan"] in bl.PLANS else -1,
+        "status": lambda r: FILTERS.index(r["st"]) if r["st"] in FILTERS else 99,
+        "end": lambda r: r["period_end"] or 0,
+        "sites": lambda r: r["sites"] or 0,
+        "paid": lambda r: r["paid_total"] or 0,
+        "login": lambda r: r["last_login"] or 0,
+        "joined": lambda r: r["created"] or 0,
+    }
+    USER_PICKS = {  # extra filters: name -> {value: test}
+        "plan": {p: (lambda p: lambda r: r["plan"] == p)(p) for p in bl.PLANS},
+        "email": {"yes": lambda r: bool(r["email_verified_at"]), "no": lambda r: not r["email_verified_at"]},
+        "agents": {"yes": lambda r: (r["agents"] or 0) > 0, "no": lambda r: not r["agents"]},
+        "joined": {d: (lambda d: lambda r: (r["created"] or 0) >= time.time() - int(d) * 86400)(d) for d in ("7", "30", "90")},
+        "login": {"7": lambda r: (r["last_login"] or 0) >= time.time() - 7 * 86400,
+                  "30plus": lambda r: bool(r["last_login"]) and r["last_login"] < time.time() - 30 * 86400,
+                  "never": lambda r: not r["last_login"]},
+        "paid": {"yes": lambda r: (r["paid_total"] or 0) > 0, "no": lambda r: not r["paid_total"]},
+    }
+
+    def users_query(request):
+        """Search, status tab, extra filters and sort from the URL; the list page and every row action keep them."""
+        qy = request.query
+        f = qy.get("f", "all")
+        picks = {k: qy.get(k) for k in USER_PICKS if qy.get(k) in USER_PICKS[k]}
+        sort = qy.get("sort") if qy.get("sort") in USER_SORTS else "joined"
+        return {"q": qy.get("q", "")[:100], "f": f if f in FILTERS else "all", "picks": picks,
+                "sort": sort, "dir": "asc" if qy.get("dir") == "asc" else "desc"}
+
+    def users_url(v, **change):
+        p = {"q": v["q"], "f": v["f"], **v["picks"], "sort": v["sort"], "dir": v["dir"], **change}
+        p = {k: val for k, val in p.items() if val and not (k == "f" and val == "all") and not (k == "sort" and val == "joined" and p.get("dir") == "desc")
+             and not (k == "dir" and val == "desc" and p.get("sort") == "joined")}
+        return "/app/admin/users" + ("?" + urlencode(p) if p else "")
+
     async def users(request, created=None):
-        need_admin(request)
-        lang = request["user"]["lang"]
+        admin = need_admin(request)
+        lang = admin["lang"]
         now = time.time()
-        q = request.query.get("q", "")[:100]
-        f = request.query.get("f", "all")
-        f = f if f in FILTERS else "all"
-        rows = [user_row(u, lang, now) for u in store.users_overview(q)]
+        v = users_query(request)
+        rows = [user_row(u, lang, now) for u in store.users_overview(v["q"])]
+        for k, val in v["picks"].items():
+            rows = [r for r in rows if USER_PICKS[k][val](r)]
         counts = {k: (len(rows) if k == "all" else sum(1 for r in rows if (r["is_admin"] if k == "admin" else r["st"] == k)))
                   for k in FILTERS}
-        if f == "admin":
+        if v["f"] == "admin":
             rows = [r for r in rows if r["is_admin"]]
-        elif f != "all":
-            rows = [r for r in rows if r["st"] == f]
-        return c.render(request, "admin_users.html", page="admin_users", rows=rows, q=q, f=f, filters=FILTERS,
-                        counts=counts, created=created, plans=list(bl.PLANS), plan_names=bl.PLAN_NAMES, cycles=list(bl.CYCLES))
+        elif v["f"] != "all":
+            rows = [r for r in rows if r["st"] == v["f"]]
+        rows.sort(key=USER_SORTS[v["sort"]], reverse=v["dir"] == "desc")
+        return c.render(request, "admin_users.html", page="admin_users", rows=rows, v=v, q=v["q"], f=v["f"], filters=FILTERS,
+                        counts=counts, created=created, plans=list(bl.PLANS), plan_names=bl.PLAN_NAMES, cycles=list(bl.CYCLES),
+                        url=lambda **kw: users_url(v, **kw), here=users_url(v), clear_url=users_url({**v, "q": "", "picks": {}}), self_id=admin["id"],
+                        admin_count=store.admin_count())
 
     async def user_create(request):
         admin = need_admin(request)
@@ -183,7 +223,27 @@ def routes(c):
         lang = admin["lang"]
         action = request.match_info["action"]
         back = f"/app/admin/users/{u['id']}"
+        if (data.get("back") or "").startswith("/app/admin/users") and "//" not in data.get("back", "") and "\n" not in data.get("back", ""):
+            back = data["back"]  # row menu on the list: return to the same filtered, sorted list
         self_ = u["id"] == admin["id"]
+        if action == "send-reset":
+            if u["disabled"]:
+                c.redirect(back, notice=t(lang, "um_err_disabled"))
+            await c.send_reset(u, "admin")
+            log(request, "password_reset_link", u["email"])
+            c.redirect(back, msg="um_reset_sent", ok="1")
+        if action == "send-verify":
+            from . import abuse
+            if abuse.is_verified(u):
+                c.redirect(back, msg="adm_saved", ok="1")
+            await c.send_verify(u)
+            log(request, "verify_link", u["email"])
+            c.redirect(back, msg="um_verify_sent", ok="1")
+        if action == "verify":
+            from . import abuse
+            abuse.mark_verified(store, u["id"])
+            log(request, "email_verified_by_admin", u["email"])
+            c.redirect(back, msg="um_verified", ok="1")
         if action == "reset":
             password = secrets.token_urlsafe(9)
             store.set_password(u["id"], password)  # also signs the user out everywhere
@@ -603,7 +663,7 @@ def routes(c):
         web.get("/app/admin/users", users),
         web.post("/app/admin/users/new", user_create),
         web.get(r"/app/admin/users/{id:\d+}", user_detail),
-        web.post(r"/app/admin/users/{id:\d+}/{action:reset|profile|disable|enable|make-admin|remove-admin|delete|invoice}",
+        web.post(r"/app/admin/users/{id:\d+}/{action:reset|profile|disable|enable|make-admin|remove-admin|delete|invoice|send-reset|send-verify|verify}",
                  user_action),
         web.post(r"/app/admin/invoices/{id:\d+}/void", invoice_void),
         web.get("/app/admin/settings", settings_page),

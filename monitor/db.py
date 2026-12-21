@@ -1286,7 +1286,10 @@ class Store:
             "b.custom_sites, b.custom_contacts, "
             "(SELECT COUNT(*) FROM sites s WHERE s.user_id=u.id) AS sites, "
             "(SELECT COUNT(*) FROM people pp WHERE pp.user_id=u.id) AS contacts, "
-            "(SELECT COALESCE(SUM(total),0) FROM invoices i WHERE i.user_id=u.id AND i.status='paid') AS paid_total "
+            "(SELECT COALESCE(SUM(total),0) FROM invoices i WHERE i.user_id=u.id AND i.status='paid') AS paid_total, "
+            "u.email_verified_at, "
+            "(SELECT COUNT(*) FROM oauth_grants g WHERE g.user_id=u.id AND g.revoked IS NULL) + "
+            "(SELECT COUNT(*) FROM api_keys k WHERE k.user_id=u.id AND k.revoked IS NULL) AS agents "
             "FROM users u LEFT JOIN subscriptions b ON b.user_id=u.id "
             "WHERE ? = '%%' OR lower(u.email) LIKE ? OR lower(u.name) LIKE ? OR lower(COALESCE(u.company,'')) LIKE ? "
             "ORDER BY u.created DESC", (like, like, like, like))

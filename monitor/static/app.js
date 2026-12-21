@@ -1,3 +1,4 @@
+document.documentElement.classList.add('js');
 // Confirm before destructive actions (forms with data-confirm).
 document.addEventListener('submit', function (e) {
   var msg = e.target.getAttribute('data-confirm');
@@ -476,4 +477,36 @@ document.querySelectorAll("form[data-pw-match]").forEach(function (f) {
     b.setCustomValidity(ok ? "" : out.dataset.bad);
   }
   a.addEventListener("input", check); b.addEventListener("input", check);
+});
+
+// Row action menus inside scrolling tables: float the menu above everything, next to its button.
+(function () {
+  var menus = [].slice.call(document.querySelectorAll('details[data-float]'));
+  if (!menus.length) return;
+  function place(d) {
+    var pop = d.querySelector('.pop'), r = d.querySelector('summary').getBoundingClientRect();
+    pop.style.position = 'fixed'; pop.style.right = 'auto'; pop.style.top = '0'; pop.style.left = '0';
+    var w = pop.offsetWidth, h = pop.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
+    var left = Math.min(Math.max(8, r.right - w), vw - w - 8);
+    var top = r.bottom + 6;
+    if (top + h > vh - 8) top = Math.max(8, r.top - h - 6);
+    pop.style.left = left + 'px'; pop.style.top = top + 'px';
+    pop.style.maxHeight = (vh - 16) + 'px';
+  }
+  menus.forEach(function (d) {
+    d.addEventListener('toggle', function () { if (d.open) place(d); });
+  });
+  function close() { menus.forEach(function (d) { if (d.open) d.open = false; }); }
+  window.addEventListener('resize', close);
+  document.addEventListener('scroll', function (e) { if (!(e.target.closest && e.target.closest('.pop'))) close(); }, true);
+})();
+
+// Filter bars: apply a select as soon as it changes.
+document.querySelectorAll('form[data-autosubmit]').forEach(function (f) {
+  // Leave empty fields out of the address so filtered links stay short and shareable.
+  f.addEventListener('submit', function () { [].forEach.call(f.elements, function (el) { if (el.name && !el.value) el.disabled = true; }); });
+  [].forEach.call(f.querySelectorAll('select'), function (s) { s.addEventListener('change', function () { f.requestSubmit ? f.requestSubmit() : f.submit(); }); });
+});
+document.querySelectorAll('[data-open-add]').forEach(function (a) {
+  a.addEventListener('click', function () { var d = document.getElementById('add-user'); if (d) { d.open = true; } });
 });

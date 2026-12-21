@@ -1795,7 +1795,8 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
                           render=render, form=form, check_csrf=check_csrf,
                           redirect=redirect, safe_next=safe_next, fmt_date=fmt_date, fmt_time=fmt_time, ago=ago,
                           invoice_view=invoice_view, bank_accounts=bank_accounts, qris_info=qris_info,
-                          user_limits=user_limits, intervals=INTERVALS, lifecycle=lifecycle, env=env)
+                          user_limits=user_limits, intervals=INTERVALS, lifecycle=lifecycle, env=env,
+                          send_reset=send_reset, send_verify=send_verify)
 
     app = web.Application(middlewares=[session_mw], client_max_size=cfg.PROOF_MAX_BYTES + 256 * 1024)
     app.add_routes([
@@ -1871,7 +1872,7 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
     return app
 
 
-_MSG_KEYS = {"ev_done", "fp_done", "ev_resent", "al_saved", "ga_connected", "ga_disconnected", "bk_done", "rst_done", "site_added", "saved", "pw_changed", "msg_invoice_made", "msg_switch_set", "msg_cancelled",
+_MSG_KEYS = {"ev_done", "fp_done", "um_reset_sent", "um_verify_sent", "um_verified", "ev_resent", "al_saved", "ga_connected", "ga_disconnected", "bk_done", "rst_done", "site_added", "saved", "pw_changed", "msg_invoice_made", "msg_switch_set", "msg_cancelled",
              "msg_proof_sent", "adm_approved", "adm_rejected", "adm_saved", "adm_deleted", "adm_deleted_article", "media_uploaded", "media_deleted",
              "promo_created", "promo_applied", "ref_payout_requested", "rj_welcome", "promo_applied_inv", "kyc_saved", "inc_note_saved", "inc_ack_done",
              "msg_trial_started", "lc_test_sent", "lc_test_failed"}
