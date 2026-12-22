@@ -23,7 +23,7 @@
 </section>
 
 {% if c.enabled %}
-<form method="post" action="/app/referral/join" class="rj-grid">
+<form method="post" action="/app/referral/join" class="rj-grid" id="join">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <section class="card panel">
     <div class="panel-head"><div><h2>{{ tr('rj_form_h') }}</h2><p class="small muted">{{ tr('rj_form_p') }}</p></div></div>

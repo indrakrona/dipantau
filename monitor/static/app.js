@@ -612,3 +612,16 @@ document.querySelectorAll('.rm-custom').forEach(function (c) {
     if (c.open) { var pop = d.querySelector('.pop'); pop.scrollTop = pop.scrollHeight; var f = c.querySelector('input[type=date]'); if (f) f.focus({ preventScroll: true }); }
   });
 });
+
+// Billing: the affiliate banner can be hidden for 30 days (per browser).
+(function () {
+  var b = document.querySelector('[data-aff-dismissable]');
+  if (!b) return;
+  var KEY = 'dp_aff_hidden_until';
+  try { if (+localStorage.getItem(KEY) > Date.now()) { b.hidden = true; return; } } catch (e) {}
+  var x = b.querySelector('[data-aff-close]');
+  if (x) x.addEventListener('click', function () {
+    b.hidden = true;
+    try { localStorage.setItem(KEY, String(Date.now() + 30 * 864e5)); } catch (e) {}
+  });
+})();

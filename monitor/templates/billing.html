@@ -35,6 +35,52 @@
   {% endif %}
 </section>
 
+{% if aff %}
+<section class="aff {{ 'is-partner' if aff.partner else '' }}" aria-labelledby="aff-h" {% if not aff.partner %}data-aff-dismissable{% endif %}>
+  <svg class="aff-pulse" viewBox="0 0 600 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 40 H210 l10 -8 8 16 12 -40 12 52 10 -20 H340 l8 -6 8 12 10 -30 10 38 8 -14 H600" /></svg>
+  {% if not aff.partner %}<button class="aff-x" type="button" data-aff-close aria-label="{{ tr('aff_hide') }}">{{ ic.icon('x', 18) }}</button>{% endif %}
+  <div class="aff-main">
+    <span class="aff-tag">{{ ic.icon('gift', 14) }}{{ tr('aff_tag') }}</span>
+    {% if aff.partner %}
+    <h2 id="aff-h" class="aff-h">{{ tr('aff_p_h') }}</h2>
+    <p class="aff-p">{{ tr('aff_p_p', pct=aff.pct) }}</p>
+    <div class="aff-link">
+      <input type="text" readonly value="{{ aff.url }}" aria-label="{{ tr('ref_your_link') }}">
+      <button class="btn sm" type="button" data-copy="{{ aff.url }}" data-copied="{{ tr('ref_copied') }}">{{ tr('ref_copy') }}</button>
+    </div>
+    {% else %}
+    <h2 id="aff-h" class="aff-h"><span class="aff-num">{{ aff.pct }}%</span><span class="aff-h-txt">{{ tr('aff_h_life') if aff.lifetime else tr('aff_h_months', n=aff.months) }}</span></h2>
+    <p class="aff-p">{{ tr('aff_p') }}</p>
+    <div class="aff-cta">
+      <a class="btn" href="/app/referral#join">{{ tr('aff_join') }}{{ ic.icon('arrow-right', 18) }}</a>
+      <a class="aff-more" href="/app/referral">{{ tr('aff_how') }}</a>
+    </div>
+    {% endif %}
+  </div>
+  <div class="aff-side">
+    {% if aff.partner %}
+    <dl class="aff-stats">
+      <div><dt>{{ tr('aff_s_earned') }}</dt><dd>{{ aff.earned }}</dd></div>
+      <div><dt>{{ tr('aff_s_available') }}</dt><dd>{{ aff.available }}</dd></div>
+      <div><dt>{{ tr('aff_s_invited') }}</dt><dd>{{ aff.invited }}<small> · {{ tr('aff_s_paying', n=aff.paying) }}</small></dd></div>
+    </dl>
+    <a class="aff-more" href="/app/referral">{{ tr('aff_open') }}{{ ic.icon('arrow-right', 16) }}</a>
+    {% else %}
+    <div class="aff-calc">
+      <p class="aff-calc-k">{{ tr('aff_calc_k', n=aff.clients, plan=aff.plan) }}</p>
+      <p class="aff-calc-v">{{ aff.per_month }}<small>{{ tr('per_month') }}</small></p>
+      <p class="aff-calc-y">{{ tr('aff_calc_y', v=aff.per_year) }}</p>
+      <ol class="aff-steps">
+        <li><span>1</span>{{ tr('aff_st1') }}</li>
+        <li><span>2</span>{{ tr('aff_st2') }}</li>
+        <li><span>3</span>{{ tr('aff_st3', min=aff.min_payout) }}</li>
+      </ol>
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+
 {% if sub.plan != 'managed' %}
 <section class="card panel" id="promo">
   <div class="panel-head"><div><h2>{{ tr('promo_have') }}</h2><p class="small muted">{{ tr('promo_have_p') }}</p></div>

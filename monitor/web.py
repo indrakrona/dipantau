@@ -1582,7 +1582,29 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
             next_plan=nxt, options=options, invoices=[invoice_view(i, lang) for i in store.invoices_for(user["id"])],
             unpaid=store.unpaid_invoice(user["id"]), promo=promo_state(sub, lang),
             credit=bl.rupiah(sub["credit"]) if sub["credit"] else None,
+            aff=affiliate_banner(user, lang),
         )
+
+    def affiliate_banner(user, lang):
+        """What the affiliate banner on Billing shows: an invitation, or the partner's link and earnings."""
+        c = rf.conf(store)
+        if not c["enabled"]:
+            return None
+        ps = rf.partner_state(store, user["id"])
+        if ps and not ps["active"]:
+            return None  # suspended partners see their status on the affiliate page, not a promotion
+        pct = c["share_pct"]
+        clients = 5
+        per_month = round(bl.PLANS["business"]["monthly"] * pct / 100 * clients)
+        out = {"partner": bool(ps), "pct": f"{pct:g}", "lifetime": not c["share_months"], "months": c["share_months"],
+               "clients": clients, "per_month": bl.rupiah(per_month), "per_year": bl.rupiah(per_month * 12),
+               "min_payout": bl.rupiah(c["min_payout"]), "plan": bl.PLAN_NAMES["business"]}
+        if ps:
+            tot = store.earning_totals(user["id"])
+            refs = store.referrals_by(user["id"])
+            out.update(url=rf.link(store, user["id"]), earned=bl.rupiah(tot["total"]), available=bl.rupiah(tot["available"]),
+                       invited=len(refs), paying=sum(1 for r in refs if r["paid_at"]))
+        return out
 
     def promo_state(sub, lang):
         if not sub["promo_code"] or sub["promo_left"] == 0:
