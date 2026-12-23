@@ -625,3 +625,21 @@ document.querySelectorAll('.rm-custom').forEach(function (c) {
     try { localStorage.setItem(KEY, String(Date.now() + 30 * 864e5)); } catch (e) {}
   });
 })();
+
+// Article videos: the YouTube player (privacy-enhanced domain) loads only when the reader presses play.
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('.yt-play');
+  if (!b) return;
+  var box = b.closest('[data-yt]');
+  var id = box && box.getAttribute('data-yt');
+  if (!id || !/^[A-Za-z0-9_-]{11}$/.test(id)) return;
+  var f = document.createElement('iframe');
+  f.src = 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1&rel=0';
+  f.title = box.getAttribute('data-yt-title') || 'YouTube';
+  f.allow = 'accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture';
+  f.allowFullscreen = true;
+  f.referrerPolicy = 'strict-origin-when-cross-origin';
+  box.innerHTML = '';
+  box.appendChild(f);
+  box.classList.add('playing');
+});

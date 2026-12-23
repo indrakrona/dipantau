@@ -151,25 +151,129 @@ def slugify(text):
     return text[:80] or "artikel"
 
 
+# Article blocks, each on lines of its own (rendered as fixed, escaped HTML; raw HTML stays off):
+#   {{figure src="/media/x.png" alt="..." caption="..." credit="Foto: Nama / Unsplash" link="https://..."}}
+#   {{youtube id="dQw4w9WgXcQ" title="..." credit="Video: Kanal / YouTube" link="https://www.youtube.com/@kanal"}}
+#   :::note            (a highlighted box, e.g. a disclosed link to a sister site; Markdown inside)
+#   ...
+#   :::
+# A "## Pertanyaan umum" / "## FAQ" / "## Frequently asked questions" section with "### question" + answer becomes an
+# accordion and FAQPage schema.
+_SHORT_RE = re.compile(r"^\{\{(figure|youtube)\s+(.*?)\}\}\s*$", re.M)
+_ATTR_RE = re.compile(r'(\w+)="([^"]*)"')
+_NOTE_RE = re.compile(r"^:::note\s*\n(.*?)\n:::\s*$", re.M | re.S)
+_YT_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
+FAQ_HEADINGS = ("pertanyaan umum", "faq", "frequently asked questions", "pertanyaan yang sering diajukan")
+
+
+def _https(u):
+    return u if re.match(r"^https://[^\s\"'<>]+$", u or "") else ""
+
+
+def _credit(text, link):
+    if not text:
+        return ""
+    t = html.escape(text)
+    link = _https(link)
+    return f'<span class="credit">{f"<a href=\"{html.escape(link)}\">{t}</a>" if link else t}</span>'
+
+
+def _block_html(kind, attrs):
+    a = dict(_ATTR_RE.findall(attrs))
+    if kind == "figure":
+        src = a.get("src", "")
+        if not re.match(r"^/(media|static)/[\w./-]+$", src):
+            return ""
+        cap = html.escape(a.get("caption", ""))
+        cred = _credit(a.get("credit"), a.get("link"))
+        fc = f"<figcaption>{cap}{' ' if cap and cred else ''}{cred}</figcaption>" if cap or cred else ""
+        return (f'<figure class="art-fig"><img src="{html.escape(src)}" '
+                f'alt="{html.escape(a.get("alt", ""))}">{fc}</figure>')
+    vid = a.get("id", "")
+    if not _YT_ID.match(vid):
+        return ""
+    title = html.escape(a.get("title", "") or "YouTube")
+    cred = _credit(a.get("credit"), a.get("link"))
+    watch = f"https://www.youtube.com/watch?v={vid}"
+    return (f'<figure class="art-video"><div class="yt" data-yt="{vid}" data-yt-title="{title}">'
+            f'<button type="button" class="yt-play" aria-label="{title}">'
+            f'<span class="yt-icon" aria-hidden="true"></span><span class="yt-title">{title}</span></button>'
+            f'<a class="yt-link" href="{watch}">youtube.com</a></div>'
+            f'{f"<figcaption>{cred}</figcaption>" if cred else ""}</figure>')
+
+
+def _faq_split(out):
+    """Turn the FAQ section into <details> and return (html, [(question, answer_text), ...])."""
+    faq = []
+    m = None
+    for h in re.finditer(r'<h2 id="([^"]+)">(.*?)</h2>', out):
+        if html.unescape(re.sub(r"<[^>]+>", "", h.group(2))).strip().lower() in FAQ_HEADINGS:
+            m = h
+            break
+    if not m:
+        return out, faq
+    start = m.end()
+    nxt = re.search(r"<h2[ >]", out[start:])
+    end = start + nxt.start() if nxt else len(out)
+    section = out[start:end]
+    parts = re.split(r'<h3 id="[^"]*">(.*?)</h3>', section)
+    if len(parts) < 3:
+        return out, faq
+    lead, items = parts[0], []
+    for q, ans in zip(parts[1::2], parts[2::2]):
+        ans = ans.strip()
+        faq.append((html.unescape(re.sub(r"<[^>]+>", "", q)).strip(),
+                    html.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", ans))).strip()))
+        items.append(f'<details class="faq-item"><summary>{q}</summary><div class="faq-a">{ans}</div></details>')
+    new = lead + '<div class="faq-list">' + "".join(items) + "</div>"
+    return out[:start] + new + out[end:], faq
+
+
+def _md(text):
+    md = md_lib.Markdown(extensions=["extra", "sane_lists", "toc"],
+                         extension_configs={"toc": {"permalink": False, "toc_depth": "2-3"}})
+    return md, md.convert(text)
+
+
 def render_markdown(body):
     """Article Markdown to HTML. Raw HTML is escaped (articles are Markdown only); returns (html, toc)."""
+    out, toc, _faq = render_article(body)
+    return out, toc
+
+
+def article_faq(body):
+    return render_article(body)[2]
+
+
+def render_article(body):
+    """(html, toc, faq) for an article body: Markdown plus the blocks above."""
     key = hash(body)
     if key in _md_cache:
         return _md_cache[key]
     safe = (body or "").replace("<", "&lt;")  # no raw HTML; keep ">" for Markdown quotes
-    md = md_lib.Markdown(extensions=["extra", "sane_lists", "toc"],
-                         extension_configs={"toc": {"permalink": False, "toc_depth": "2-3"}})
-    out = md.convert(safe)
+    blocks = []
+
+    def hold(frag):
+        blocks.append(frag)
+        return f"\n\nXBLOCK{len(blocks) - 1}X\n\n"
+
+    safe = _NOTE_RE.sub(lambda m: hold('<aside class="art-note">' + _md(m.group(1))[1] + "</aside>"), safe)
+    safe = _SHORT_RE.sub(lambda m: hold(_block_html(m.group(1), m.group(2).replace("&lt;", "<"))), safe)
+    md, out = _md(safe)
+    for i, frag in enumerate(blocks):
+        out = out.replace(f"<p>XBLOCK{i}X</p>", frag)
     # external links open in a new tab; images lazy-load
     out = re.sub(r'<a href="(https?://(?!dipantau\.com)[^"]+)"', r'<a href="\1" target="_blank" rel="noopener"', out)
     out = out.replace("<img ", '<img loading="lazy" ')
     out = re.sub(r"<table>", '<div class="table-wrap"><table>', out).replace("</table>", "</table></div>")
+    out, faq = _faq_split(out)
     toc = [{"id": t["id"], "name": html.unescape(t["name"]), "level": t["level"]}
-           for t0 in md.toc_tokens for t in [t0] + t0.get("children", [])]
+           for t0 in md.toc_tokens for t in [t0] + t0.get("children", []) if t["level"] == 2 or not faq
+           or t["name"] not in {q for q, _ in faq}]
     if len(_md_cache) > 300:
         _md_cache.clear()
-    _md_cache[key] = (out, toc)
-    return out, toc
+    _md_cache[key] = (out, toc, faq)
+    return out, toc, faq
 
 
 def reading_minutes(body):
@@ -276,7 +380,9 @@ def article_schema(store, base, a):
             {"@type": "ListItem", "position": 2, "name": "Insight", "item": base + "/insight"},
             {"@type": "ListItem", "position": 3, "name": a["title"], "item": base + a["url"]}]},
         org_schema(store, base),
-    ]})
+    ] + ([{"@type": "FAQPage", "mainEntity": [
+        {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": ans}}
+        for q, ans in article_faq(a["body"])]}] if article_faq(a["body"]) else [])})
 
 
 def contact_schema(store, base):

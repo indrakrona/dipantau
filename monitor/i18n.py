@@ -697,7 +697,7 @@ S = {
     "art_excerpt": ("Summary (shown in lists and as the lead)", "Ringkasan (tampil di daftar dan sebagai pembuka)"),
     "art_points": ("Key points, one per line (helps AI answers quote you)", "Poin penting, satu per baris (membantu jawaban AI mengutip Anda)"),
     "art_body": ("Article (Markdown)", "Isi artikel (Markdown)"),
-    "art_body_hint": ("## Heading · **bold** · *italic* · [link](https://…) · - list · > quote · | table |", "## Subjudul · **tebal** · *miring* · [tautan](https://…) · - daftar · > kutipan · | tabel |"),
+    "art_body_hint": ('## Heading · **bold** · *italic* · [link](https://…) · - list · > quote · | table | · {{figure src="/media/…" alt="…" caption="…" credit="Photo: Name / Unsplash" link="https://…"}} · {{youtube id="…" title="…" credit="Video: Channel / YouTube" link="https://…"}} · :::note … ::: · "## FAQ" + "### question" = accordion + FAQ schema', '## Subjudul · **tebal** · *miring* · [tautan](https://…) · - daftar · > kutipan · | tabel | · {{figure src="/media/…" alt="…" caption="…" credit="Foto: Nama / Unsplash" link="https://…"}} · {{youtube id="…" title="…" credit="Video: Kanal / YouTube" link="https://…"}} · :::note … ::: · "## Pertanyaan umum" + "### pertanyaan" = akordeon + schema FAQ'),
     "art_cover": ("Cover image", "Gambar sampul"),
     "art_cover_hint": ("JPG, PNG or WEBP, max 5 MB. 1200×630 works best.", "JPG, PNG, atau WEBP, maks 5 MB. Ideal 1200×630."),
     "art_cover_alt": ("Cover description (alt text)", "Deskripsi gambar (alt text)"),

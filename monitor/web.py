@@ -267,6 +267,8 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
         fx = ""
         if request.get("turnstile"):  # Cloudflare Turnstile widget (script + its iframe)
             sx, cx, fx = list(sx) + ["https://challenges.cloudflare.com"], list(cx) + ["https://challenges.cloudflare.com"], "frame-src https://challenges.cloudflare.com; "
+        elif request.path.startswith("/insight/"):  # articles: YouTube videos load (privacy-enhanced) only on click
+            fx = "frame-src https://www.youtube-nocookie.com; "
         resp.headers.setdefault(
             "Content-Security-Policy",
             f"default-src 'self'; img-src 'self' data: {' '.join(ix)}; style-src 'self'; connect-src 'self' {' '.join(cx)}; "

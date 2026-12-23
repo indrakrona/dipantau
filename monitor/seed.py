@@ -1,5 +1,6 @@
 """One-time content import: images in monitor/seed/media go into the media library (with titles and alt text) and the
-articles in seed.json are created as drafts. Each item is imported once (remembered in app settings), so an admin can
+articles in seed.json are created as drafts, or, with "status": "published" and "publish_at", as scheduled posts that
+appear on that date. Each item is imported once (remembered in app settings), so an admin can
 edit or delete them afterwards without them coming back."""
 
 import json
@@ -11,6 +12,14 @@ from . import media as media_mod
 
 log = logging.getLogger("seed")
 DIR = Path(__file__).parent / "seed"
+
+
+def _when(iso):
+    """ISO time with offset (e.g. 2026-12-28T08:00:00+07:00) to a Unix time; None when not given."""
+    if not iso:
+        return None
+    import datetime as dt
+    return dt.datetime.fromisoformat(iso).timestamp()
 
 
 def run(store):
@@ -47,14 +56,17 @@ def run(store):
                 return ""
             alt = alts[k2][lang].replace("[", "").replace("]", "")
             return f"![{alt}]({urls[k2]})"
-        return re.sub(r"\{\{img:([a-z0-9\-]+)\}\}", img, text)
+        text = re.sub(r"\{\{img:([a-z0-9\-]+)\}\}", img, text)
+        # {{figure src="@media:key" ...}}: the media library URL of an imported image
+        return re.sub(r"@media:([a-z0-9\-]+)", lambda m: urls.get(m.group(1), "/static/img/og-image.png"), text)
 
     for a in data.get("articles", []):
         key = "seed_article:" + a["slug"]
         if store.get_setting(key) or store.article_by_slug(a["slug"]):
             continue
         f = {"slug": a["slug"], "lang": "id", "category": a.get("category"), "tags": a.get("tags"),
-             "author": a.get("author", "Tim diPantau"), "status": "draft", "featured": 0,
+             "author": a.get("author", "Tim diPantau"), "status": a.get("status", "draft"), "featured": 0,
+             "published_at": _when(a.get("publish_at")),
              "cover": urls.get(a["cover"].rsplit(".", 1)[0])}
         for lang, sx in (("id", ""), ("en", "_en")):
             v = a[lang]

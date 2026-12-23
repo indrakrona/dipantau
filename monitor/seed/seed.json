@@ -69,6 +69,36 @@
    "Ilustrasi waktu gangguan (EN)",
    "Ilustrasi perbandingan lama downtime tanpa pemantauan dan dengan pemantauan tiap menit",
    "Illustration comparing downtime without monitoring and with one-minute monitoring"
+  ],
+  "cek-website-cover.png": [
+   "Cek website down - sampul",
+   "Ilustrasi jendela browser dengan tanda silang merah dan garis detak jantung",
+   "Illustration of a browser window with a red cross and a heartbeat line"
+  ],
+  "cek-website-alur.png": [
+   "Alur cek website",
+   "Alur pengecekan website: alamat, DNS, respons server, notifikasi",
+   "Website check flow: address, DNS, server response, alert"
+  ],
+  "phishing-cover.png": [
+   "Phishing - sampul",
+   "Ilustrasi amplop email dengan kail pancing",
+   "Illustration of an email envelope with a fishing hook"
+  ],
+  "phishing-url.png": [
+   "Alamat asli vs palsu",
+   "Dua bilah alamat website, asli dan palsu",
+   "Two address bars, real and fake"
+  ],
+  "ransomware-cover.png": [
+   "Ransomware - sampul",
+   "Ilustrasi rak server dengan gembok merah",
+   "Illustration of server racks with a red padlock"
+  ],
+  "serangan-siber-2026-cover.png": [
+   "Serangan ransomware Indonesia 2024-2026",
+   "Grafik batang serangan ransomware ke organisasi Indonesia: 16, 30, dan 56",
+   "Bar chart of ransomware attacks on Indonesian organisations: 16, 30 and 56"
   ]
  },
  "articles": [
@@ -148,6 +178,106 @@
     "seo_title": "Uptime vs Downtime: The Cost of a Dead Website & Why Alerts Matter",
     "seo_desc": "What uptime and downtime mean, what a website outage costs a business, how it affects customers and SEO, and how to choose an effective website alert system.",
     "body_file": "al.en.md"
+   }
+  },
+  {
+   "slug": "cara-cek-website-down",
+   "category": "Panduan",
+   "tags": "cek website down, website down, server down, uptime, monitoring website",
+   "cover": "cek-website-cover.png",
+   "files": "cw",
+   "status": "published",
+   "publish_at": "2026-12-28T08:00:00+07:00",
+   "id": {
+    "title": "Cara Cek Website Down atau Tidak: 5 Langkah Cepat",
+    "excerpt": "Website tidak bisa dibuka? Begini cara cek apakah website down untuk semua orang, membaca kode galat, dan menemukan penyebabnya.",
+    "points": "Buka website dari jaringan lain dan pakai layanan pengecek untuk tahu apakah website down untuk semua orang.\nKode status HTTP seperti 500, 502, dan 503 menunjukkan lapisan mana yang bermasalah.\nDomain, DNS, dan sertifikat SSL yang kedaluwarsa sering jadi penyebab website down.\nPemantauan setiap menit memberi tahu Anda sebelum pelanggan menyadarinya.",
+    "seo_title": "Cara Cek Website Down atau Tidak (5 Langkah)",
+    "seo_desc": "Cara cek website down untuk semua orang atau hanya Anda: tes jaringan, layanan pengecek, DNS, kode status HTTP, dan SSL. Plus penyebab website down.",
+    "body_file": "cw.id.md"
+   },
+   "en": {
+    "title": "How to Check If a Website Is Down: 5 Quick Steps",
+    "excerpt": "Site won't load? How to check whether it's down for everyone, read the error codes, and find the cause.",
+    "points": "Open the site from another network and use a checker to see if it's down for everyone.\nHTTP status codes such as 500, 502 and 503 show which layer failed.\nExpired domains, DNS and SSL certificates often cause downtime.\nChecking every minute warns you before customers notice.",
+    "seo_title": "How to Check If a Website Is Down (5 Steps)",
+    "seo_desc": "Check if a website is down for everyone or just you: network test, checkers, DNS, HTTP status codes and SSL. Plus the most common causes of downtime.",
+    "body_file": "cw.en.md"
+   }
+  },
+  {
+   "slug": "phishing-adalah",
+   "category": "Keamanan",
+   "tags": "phishing, phising, smishing, penipuan online, apk palsu",
+   "cover": "phishing-cover.png",
+   "files": "ph",
+   "status": "published",
+   "publish_at": "2026-12-29T08:00:00+07:00",
+   "id": {
+    "title": "Phishing Adalah: Pengertian, Jenis, Ciri-Ciri, dan Cara Mencegahnya",
+    "excerpt": "Phishing adalah penipuan yang menyamar sebagai pihak tepercaya. Kenali jenisnya, dari APK undangan di WhatsApp sampai situs tiruan, dan cara melindungi diri.",
+    "points": "Phishing menyamar sebagai bank, kurir, instansi, atau rekan kerja untuk mencuri data dan uang.\nIASC mencatat 668.441 laporan penipuan hingga 31 Agustus 2026.\nModus APK palsu lewat WhatsApp adalah salah satu yang paling sering di Indonesia.\nJangan pernah memberikan kode OTP lewat chat atau telepon.",
+    "seo_title": "Phishing Adalah: Pengertian, Jenis, dan Cara Mencegah",
+    "seo_desc": "Phishing adalah penipuan yang menyamar sebagai pihak tepercaya. Pelajari jenis phishing, ciri pesan palsu, modus APK di Indonesia, dan cara mencegahnya.",
+    "body_file": "ph.id.md"
+   },
+   "en": {
+    "title": "What Is Phishing? Types, Warning Signs and How to Prevent It",
+    "excerpt": "Phishing is fraud that poses as someone you trust. The main types, from WhatsApp APK invitations to lookalike sites, and how to protect yourself.",
+    "points": "Phishing poses as a bank, courier, agency or colleague to steal data and money.\nIndonesia's IASC received 668,441 fraud reports up to 31 August 2026.\nFake APKs sent over WhatsApp are among the most common scams in Indonesia.\nNever share an OTP code by chat or phone.",
+    "seo_title": "What Is Phishing? Types, Signs and Prevention",
+    "seo_desc": "Phishing is fraud posing as someone you trust. Learn the types of phishing, warning signs, the APK scam in Indonesia, and how to prevent it.",
+    "body_file": "ph.en.md"
+   }
+  },
+  {
+   "slug": "ransomware-adalah",
+   "category": "Keamanan",
+   "tags": "ransomware, biznet gio, backup, keamanan siber, malware",
+   "cover": "ransomware-cover.png",
+   "files": "rw",
+   "status": "published",
+   "publish_at": "2026-12-30T08:00:00+07:00",
+   "id": {
+    "title": "Ransomware Adalah: Cara Kerja dan Pelajaran dari Serangan Biznet Gio",
+    "excerpt": "Ransomware mengunci data lalu meminta tebusan. Begini cara kerjanya, pelajaran dari serangan ke Biznet Gio Cloud, dan langkah pencegahannya.",
+    "points": "Ransomware mengenkripsi data dan sistem, lalu meminta tebusan.\nCyble mencatat 56 serangan ransomware ke organisasi Indonesia hingga 23 November 2026.\nSerangan ke Biznet Gio Cloud pada 14 Desember 2026 melumpuhkan layanan selama berhari-hari.\nBackup terpisah yang sudah diuji dan pemantauan 24/7 menentukan seberapa cepat Anda pulih.",
+    "seo_title": "Ransomware Adalah: Cara Kerja dan Cara Mencegah",
+    "seo_desc": "Ransomware adalah malware yang mengunci data dan meminta tebusan. Cara kerjanya, pelajaran dari serangan Biznet Gio Cloud 2026, dan cara mencegahnya.",
+    "body_file": "rw.id.md"
+   },
+   "en": {
+    "title": "What Is Ransomware? How It Works and Lessons from the Biznet Gio Attack",
+    "excerpt": "Ransomware locks data and demands a ransom. How it works, lessons from the attack on Biznet Gio Cloud, and how to prevent it.",
+    "points": "Ransomware encrypts data and systems, then demands a ransom.\nCyble counted 56 ransomware attacks on Indonesian organisations up to 23 November 2026.\nThe attack on Biznet Gio Cloud on 14 December 2026 took services down for days.\nSeparate, tested backups and 24/7 monitoring decide how fast you recover.",
+    "seo_title": "What Is Ransomware? How It Works and Prevention",
+    "seo_desc": "Ransomware is malware that locks data and demands a ransom. How it works, lessons from the 2026 Biznet Gio Cloud attack, and how to prevent it.",
+    "body_file": "rw.en.md"
+   }
+  },
+  {
+   "slug": "serangan-siber-indonesia-2026",
+   "category": "Analisis",
+   "tags": "serangan siber, keamanan siber, bssn, ransomware, kebocoran data",
+   "cover": "serangan-siber-2026-cover.png",
+   "files": "ss",
+   "status": "published",
+   "publish_at": "2026-12-31T08:00:00+07:00",
+   "id": {
+    "title": "Serangan Siber di Indonesia 2026: Data, Kasus, dan Pelajarannya",
+    "excerpt": "Rekap serangan siber di Indonesia sepanjang 2026: 3,46 miliar anomali trafik, 56 serangan ransomware, dan delapan perusahaan yang mengonfirmasi serangan.",
+    "points": "BSSN mencatat lebih dari 3,46 miliar anomali trafik hingga 12 November 2026.\nSerangan ransomware ke organisasi Indonesia naik dari 30 pada 2025 menjadi 56 hingga 23 November 2026.\nDesember 2026: Toyota Indonesia, Bank Kalsel, Sushi Tei, FTL Gym, dan Biznet Gio Cloud mengonfirmasi serangan.\nSasaran meluas ke ritel, restoran, kebugaran, dan penyedia cloud.",
+    "seo_title": "Serangan Siber di Indonesia 2026: Data dan Kasus",
+    "seo_desc": "Rekap serangan siber di Indonesia 2026: data BSSN dan Cyble, daftar perusahaan yang diserang, tren utama, dan langkah yang bisa diambil bisnis.",
+    "body_file": "ss.id.md"
+   },
+   "en": {
+    "title": "Cyberattacks in Indonesia in 2026: Data, Cases and Lessons",
+    "excerpt": "A recap of cyberattacks in Indonesia in 2026: 3.46 billion traffic anomalies, 56 ransomware attacks and eight companies that confirmed attacks.",
+    "points": "BSSN recorded more than 3.46 billion traffic anomalies up to 12 November 2026.\nRansomware attacks on Indonesian organisations rose from 30 in 2025 to 56 by 23 November 2026.\nDecember 2026: Toyota Indonesia, Bank Kalsel, Sushi Tei, FTL Gym and Biznet Gio Cloud confirmed attacks.\nTargets now include retail, restaurants, fitness and cloud providers.",
+    "seo_title": "Cyberattacks in Indonesia 2026: Data and Cases",
+    "seo_desc": "A recap of cyberattacks in Indonesia in 2026: BSSN and Cyble data, companies attacked, key trends, and what businesses can do.",
+    "body_file": "ss.en.md"
    }
   }
  ]
