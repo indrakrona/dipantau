@@ -36,6 +36,22 @@
 </section>
 </div>
 
+{% if clients.on and clients['items'] %}
+<section class="clients" aria-labelledby="clients-h">
+  <div class="wrap">
+    <h2 id="clients-h" class="clients-h">{{ tr('cl_heading') }}</h2>
+  </div>
+  <div class="clients-track" data-clients>
+    <ul class="clients-row">
+      {% for c in clients['items'] %}<li><img src="{{ c.img }}" alt="{{ c.name }}" loading="lazy" decoding="async" height="40"></li>{% endfor %}
+    </ul>
+    <ul class="clients-row" aria-hidden="true">
+      {% for c in clients['items'] %}<li><img src="{{ c.img }}" alt="" loading="lazy" decoding="async" height="40"></li>{% endfor %}
+    </ul>
+  </div>
+</section>
+{% endif %}
+
 <section id="features" class="band">
   <div class="wrap section">
     <div class="section-head"><h2>{{ tr('feat_h') }}</h2><p class="lead">{{ tr('feat_p') }}</p></div>

@@ -397,6 +397,64 @@ def routes(c):
         log(request, "company_profile", p["legal_name"])
         c.redirect("/app/admin/company", msg="adm_saved", ok="1")
 
+    # client logos (homepage strip) ---------------------------------------------
+    async def clients_page(request):
+        need_admin(request)
+        return c.render(request, "admin_clients.html", page="admin_clients", cl=site.clients(store))
+
+    async def clients_add(request):
+        need_admin(request)
+        lang = request["user"]["lang"]
+        fields, files = await read_files(request)
+        c.check_csrf(request, fields)
+        name = (fields.get("name") or "").strip()[:80]
+        link = (fields.get("url") or "").strip()[:200]
+        if link and not link.startswith(("https://", "http://")):
+            link = "https://" + link
+        img = (fields.get("media") or "").strip()
+        if not re.fullmatch(r"/media/[A-Za-z0-9_\-]+\.(?:png|webp|jpg|gif)", img):
+            img = ""
+        blob = next((b for _, b in files if b), None)
+        if blob:
+            row = media_mod.save(store, blob, (files[0][0] if files else "") or name, request["user"]["id"], alt_id=name, alt_en=name)
+            img = media_mod.url(row["name"]) if row else ""
+        wants_json = request.headers.get("X-Requested-With") == "fetch"
+        if not name or not img:
+            if wants_json:
+                return web.json_response({"error": t(lang, "cl_err")}, status=400)
+            c.redirect("/app/admin/clients", notice=t(lang, "cl_err"))
+        cl = site.clients(store)
+        cl["items"] = [i for i in cl["items"] if i["name"].lower() != name.lower()] + [{"name": name, "img": img, "url": link}]
+        site.save_clients(store, cl)
+        log(request, "client_add", name)
+        if wants_json:
+            return web.json_response({"ok": True, "count": len(cl["items"])})
+        c.redirect("/app/admin/clients", msg="adm_saved", ok="1")
+
+    async def clients_action(request):
+        need_admin(request)
+        data = await c.form(request)
+        c.check_csrf(request, data)
+        cl = site.clients(store)
+        act = request.match_info["action"]
+        if act == "toggle":
+            cl["on"] = data.get("on") == "1"
+        else:
+            try:
+                i = int(data.get("i", ""))
+                assert 0 <= i < len(cl["items"])
+            except (ValueError, AssertionError):
+                raise web.HTTPBadRequest()
+            it = cl["items"]
+            if act == "delete":
+                log(request, "client_delete", it.pop(i)["name"])
+            elif act == "up" and i > 0:
+                it[i - 1], it[i] = it[i], it[i - 1]
+            elif act == "down" and i < len(it) - 1:
+                it[i + 1], it[i] = it[i], it[i + 1]
+        site.save_clients(store, cl)
+        c.redirect("/app/admin/clients", msg="adm_saved", ok="1")
+
     # privacy & cookies ---------------------------------------------------------
     async def legal_admin(request):
         admin = need_admin(request)
@@ -478,4 +536,6 @@ def routes(c):
         web.post(r"/app/admin/messages/{id:\d+}/{action:read|new|done|delete}", message_action),
         web.get("/app/admin/seo", seo_page), web.post("/app/admin/seo/{which:global|pages|faq|llms}", seo_save),
         web.get("/app/admin/company", company_page), web.post("/app/admin/company", company_save),
+        web.get("/app/admin/clients", clients_page), web.post("/app/admin/clients/add", clients_add),
+        web.post("/app/admin/clients/{action:toggle|up|down|delete}", clients_action),
     ]

@@ -25,6 +25,7 @@
       <a href="/app/admin/messages" {% if page == 'admin_messages' %}aria-current="page"{% endif %}>{{ ic.icon('mail') }}{{ tr('adm_nav_messages') }}{% if msg_badge %}<span class="nav-badge">{{ msg_badge }}</span>{% endif %}</a>
       <a href="/app/admin/seo" {% if page == 'admin_seo' %}aria-current="page"{% endif %}>{{ ic.icon('search') }}{{ tr('adm_nav_seo') }}</a>
       <a href="/app/admin/company" {% if page == 'admin_company' %}aria-current="page"{% endif %}>{{ ic.icon('server') }}{{ tr('adm_nav_company') }}</a>
+      <a href="/app/admin/clients" {% if page == 'admin_clients' %}aria-current="page"{% endif %}>{{ ic.icon('users') }}{{ tr('cl_nav') }}</a>
       <a href="/app/admin/legal" {% if page == 'admin_legal' %}aria-current="page"{% endif %}>{{ ic.icon('lock') }}{{ tr('adm_nav_legal') }}</a>
       <a href="/app/admin/design" {% if page == 'admin_design' %}aria-current="page"{% endif %}>{{ ic.icon('image') }}{{ tr('ds_title') }}</a>
       <a href="/app/admin/log" {% if page == 'admin_log' %}aria-current="page"{% endif %}>{{ ic.icon('clock') }}{{ tr('adm_nav_log') }}</a>

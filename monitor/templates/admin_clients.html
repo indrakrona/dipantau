@@ -1,0 +1,52 @@
+{% extends "app_base.html" %}
+{% import "_icons.html" as ic %}
+{% block title %}{{ tr('cl_nav') }} · {{ app_name }}{% endblock %}
+{% block main %}
+<div class="topbar">
+  <div class="title"><h1>{{ tr('cl_nav') }}</h1><span class="small muted">{{ tr('cl_p') }}</span></div>
+  <a class="btn ghost" href="/#clients-h" target="_blank" rel="noopener">{{ tr('cl_view') }}</a>
+</div>
+{% if msg %}<div class="alert {{ 'ok' if msg_ok else 'info' }}" role="status">{{ msg }}</div>{% endif %}
+{% if notice %}<div class="alert err" role="alert">{{ notice }}</div>{% endif %}
+
+<section class="card panel">
+  <div class="panel-head"><div><h2>{{ tr('cl_list_h', n=cl['items']|length) }}</h2><p class="small muted">{{ tr('cl_list_p') }}</p></div>
+    <form method="post" action="/app/admin/clients/toggle" class="row">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="on" value="{{ '0' if cl.on else '1' }}">
+      <span class="pill {{ 'up' if cl.on else 'paused' }}">{{ tr('cl_on') if cl.on else tr('cl_off') }}</span>
+      <button class="btn sm ghost" type="submit">{{ tr('cl_hide') if cl.on else tr('cl_show') }}</button>
+    </form>
+  </div>
+  {% if cl['items'] %}
+  <ol class="cl-list">
+    {% for c in cl['items'] %}
+    <li>
+      <span class="cl-n">{{ loop.index }}</span>
+      <span class="cl-logo"><img src="{{ c.img }}" alt="" loading="lazy"></span>
+      <span class="cl-name"><strong>{{ c.name }}</strong>{% if c.url %}<span class="small muted">{{ c.url }}</span>{% endif %}</span>
+      <span class="cl-act">
+        {% set i = loop.index0 %}
+        <form method="post" action="/app/admin/clients/up"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="i" value="{{ i }}">
+          <button class="btn sm ghost" type="submit" aria-label="{{ tr('cl_up') }}: {{ c.name }}" {% if loop.first %}disabled{% endif %}>↑</button></form>
+        <form method="post" action="/app/admin/clients/down"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="i" value="{{ i }}">
+          <button class="btn sm ghost" type="submit" aria-label="{{ tr('cl_down') }}: {{ c.name }}" {% if loop.last %}disabled{% endif %}>↓</button></form>
+        <form method="post" action="/app/admin/clients/delete" data-confirm="{{ tr('cl_del_c', name=c.name) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="i" value="{{ loop.index0 }}">
+          <button class="linkbtn danger" type="submit">{{ tr('delete') }}</button></form>
+      </span>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}<p class="panel-body muted">{{ tr('cl_empty') }}</p>{% endif %}
+</section>
+
+<section class="card panel">
+  <div class="panel-head"><div><h2>{{ tr('cl_add_h') }}</h2><p class="small muted">{{ tr('cl_add_p') }}</p></div></div>
+  <form method="post" action="/app/admin/clients/add" enctype="multipart/form-data" class="panel-body form-grid">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="field"><label for="cl-name">{{ tr('cl_name') }}</label><input id="cl-name" name="name" type="text" required maxlength="80" placeholder="Telkom Indonesia"></div>
+    <div class="field"><label for="cl-url">{{ tr('cl_url') }}</label><input id="cl-url" name="url" type="text" maxlength="200" placeholder="telkom.co.id"></div>
+    <div class="field"><label for="cl-file">{{ tr('cl_file') }}</label><input id="cl-file" name="files" type="file" accept="image/png,image/webp,image/jpeg" required><span class="hint">{{ tr('cl_file_hint') }}</span></div>
+    <div class="form-actions"><button class="btn" type="submit">{{ tr('cl_add_btn') }}</button></div>
+  </form>
+</section>
+{% endblock %}

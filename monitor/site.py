@@ -403,3 +403,18 @@ def meta(store, request_path, lang, page=None, title=None, desc=None, image=None
         "google_verify": s["google_verify"], "bing_verify": s["bing_verify"],
         "robots": "noindex, nofollow" if (s["noindex"] or noindex) else "index, follow, max-image-preview:large",
     }
+
+
+# ------------------------------------------------------------------ client logos (homepage strip)
+def clients(store):
+    """{"on": bool, "items": [{"name", "img", "url"}]} for the homepage logo strip, managed in Admin -> Clients."""
+    try:
+        d = json.loads(store.get_setting("clients") or "{}")
+    except (ValueError, TypeError):
+        d = {}
+    items = [i for i in d.get("items", []) if isinstance(i, dict) and i.get("img", "").startswith("/media/") and i.get("name")]
+    return {"on": bool(d.get("on", True)), "items": items}
+
+
+def save_clients(store, data):
+    store.set_setting("clients", json.dumps({"on": bool(data["on"]), "items": data["items"]}, ensure_ascii=False))

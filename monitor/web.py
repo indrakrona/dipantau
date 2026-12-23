@@ -283,7 +283,7 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
         return render(request, "landing.html", meta=site.meta(store, "/", lang, page="home"),
                       schema=site.home_schema(store, cfg.BASE_URL.rstrip("/"), lang),
                       latest=[site.article_view(a, lang) for a in store.articles("published", limit=3)],
-                      faq=[f for f in s["faq"] if f.get("q_" + lang) and f.get("a_" + lang)])
+                      faq=[f for f in s["faq"] if f.get("q_" + lang) and f.get("a_" + lang)], clients=site.clients(store))
 
     async def set_lang(request):
         code = request.match_info["code"]
