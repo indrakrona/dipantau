@@ -99,6 +99,46 @@
    "Serangan ransomware Indonesia 2024-2026",
    "Grafik batang serangan ransomware ke organisasi Indonesia: 16, 30, dan 56",
    "Bar chart of ransomware attacks on Indonesian organisations: 16, 30 and 56"
+  ],
+  "dd-cover.png": [
+   "Serangan DDoS - sampul",
+   "Ilustrasi puluhan titik merah yang mengirim lalu lintas ke satu server",
+   "Illustration of dozens of red dots sending traffic to a single server"
+  ],
+  "dd-singkat.png": [
+   "Durasi serangan DDoS Q3 2026",
+   "Diagram lingkaran: 96 persen serangan DDoS di bawah 10 menit dan 98 persen di bawah 1 Gbps",
+   "Ring charts: 96 percent of DDoS attacks under 10 minutes and 98 percent below 1 Gbps"
+  ],
+  "ur-cover.png": [
+   "Alternatif UptimeRobot - sampul",
+   "Ilustrasi dua kartu dashboard pemantauan berdampingan",
+   "Illustration of two monitoring dashboard cards side by side"
+  ],
+  "ur-interval.png": [
+   "Interval 1 menit vs 5 menit",
+   "Garis waktu pengecekan setiap 1 menit dan 5 menit saat gangguan tiga menit",
+   "Timeline of one-minute and five-minute checks during a three-minute outage"
+  ],
+  "ssl-cover.png": [
+   "SSL adalah - sampul",
+   "Ilustrasi sertifikat dengan gembok dan segel centang hijau",
+   "Illustration of a certificate with a padlock and a green check seal"
+  ],
+  "ssl-masa-berlaku.png": [
+   "Masa berlaku maksimal sertifikat SSL",
+   "Grafik batang masa berlaku sertifikat SSL: 398, 200, 100, dan 47 hari",
+   "Bar chart of SSL certificate validity: 398, 200, 100 and 47 days"
+  ],
+  "wd-cover.png": [
+   "Penyebab website down - sampul",
+   "Ilustrasi rak server dengan tanda silang merah",
+   "Illustration of a server rack with a red cross"
+  ],
+  "wd-lapisan.png": [
+   "Lapisan penyebab website down",
+   "Ikon domain, DNS, server, aplikasi, SSL, dan lonjakan trafik",
+   "Icons for domain, DNS, server, application, SSL and traffic spike"
   ]
  },
  "articles": [
@@ -278,6 +318,106 @@
     "seo_title": "Cyberattacks in Indonesia 2026: Data and Cases",
     "seo_desc": "A recap of cyberattacks in Indonesia in 2026: BSSN and Cyble data, companies attacked, key trends, and what businesses can do.",
     "body_file": "ss.en.md"
+   }
+  },
+  {
+   "slug": "serangan-ddos",
+   "category": "Keamanan",
+   "tags": "ddos, serangan ddos, anti ddos, keamanan siber, website down",
+   "cover": "dd-cover.png",
+   "files": "dd",
+   "status": "published",
+   "publish_at": "2027-01-04T08:00:00+07:00",
+   "id": {
+    "title": "Serangan DDoS: Pengertian, Tanda Website Diserang, dan Cara Mitigasi",
+    "excerpt": "Serangan DDoS membanjiri website dengan trafik palsu sampai tidak bisa diakses. Kenali jenisnya, tanda website diserang, dan langkah mitigasinya.",
+    "points": "Serangan DDoS membanjiri server dengan trafik palsu dari banyak perangkat sampai pengunjung asli tidak bisa masuk.\nCloudflare menempatkan Indonesia di peringkat ketiga lokasi yang paling banyak diserang pada kuartal III 2026.\n96% serangan selesai dalam kurang dari 10 menit, jadi mudah terlewat tanpa pemantauan.\nCDN, rate limiting, dan rencana darurat menekan dampaknya; pemantauan setiap menit memberi tahu Anda saat itu juga.",
+    "seo_title": "Serangan DDoS: Pengertian, Tanda, dan Cara Mitigasi",
+    "seo_desc": "Serangan DDoS adalah banjir trafik palsu yang melumpuhkan website. Pelajari jenisnya, tanda website diserang, data Indonesia 2026, dan cara mitigasinya.",
+    "body_file": "dd.id.md"
+   },
+   "en": {
+    "title": "DDoS Attacks: What They Are, Warning Signs and How to Mitigate Them",
+    "excerpt": "A DDoS attack floods a website with fake traffic until it can’t be reached. The main types, the signs you’re under attack and how to limit the damage.",
+    "points": "A DDoS attack floods a server with fake traffic from many devices until real visitors can’t get in.\nCloudflare ranked Indonesia the third most attacked location in Q3 2026.\n96% of attacks end in under 10 minutes, so they’re easy to miss without monitoring.\nA CDN, rate limiting and an emergency plan limit the damage; one-minute monitoring tells you right away.",
+    "seo_title": "DDoS Attacks: Types, Warning Signs and Mitigation",
+    "seo_desc": "A DDoS attack is a flood of fake traffic that knocks websites offline. Learn the types, the signs of an attack, Indonesia’s 2026 data and how to mitigate.",
+    "body_file": "dd.en.md"
+   }
+  },
+  {
+   "slug": "alternatif-uptimerobot",
+   "category": "Panduan",
+   "tags": "uptimerobot, alternatif uptimerobot, monitoring website, uptime, notifikasi whatsapp",
+   "cover": "ur-cover.png",
+   "files": "ur",
+   "status": "published",
+   "publish_at": "2027-01-06T08:00:00+07:00",
+   "id": {
+    "title": "Alternatif UptimeRobot untuk Bisnis di Indonesia",
+    "excerpt": "Membandingkan UptimeRobot, Better Stack, Uptime Kuma, dan diPantau: interval pengecekan, notifikasi WhatsApp, peringatan SSL, dan harga dalam Rupiah.",
+    "points": "Paket gratis UptimeRobot memberi 50 monitor dengan interval lima menit dan boleh dipakai untuk bisnis.\nInterval 60 detik, Telegram, Slack, dan peringatan SSL di UptimeRobot baru tersedia mulai paket Solo.\nInterval lima menit bisa melewatkan gangguan tiga menit sama sekali.\ndiPantau menawarkan notifikasi WhatsApp mulai Rp50.000 per bulan, pengecekan dari Jakarta, dan peringatan SSL di semua paket.",
+    "seo_title": "Alternatif UptimeRobot untuk Bisnis di Indonesia",
+    "seo_desc": "Perbandingan alternatif UptimeRobot: Better Stack, Uptime Kuma, dan diPantau. Cek interval, notifikasi WhatsApp, peringatan SSL, dan harga dalam Rupiah.",
+    "body_file": "ur.id.md"
+   },
+   "en": {
+    "title": "UptimeRobot Alternatives for Businesses in Indonesia",
+    "excerpt": "Comparing UptimeRobot, Better Stack, Uptime Kuma and diPantau: check intervals, WhatsApp alerts, SSL warnings and pricing in Rupiah.",
+    "points": "UptimeRobot’s free plan gives 50 monitors at five-minute intervals and may be used for business.\nOn UptimeRobot, 60-second checks, Telegram, Slack and SSL warnings start on the Solo plan.\nFive-minute checks can miss a three-minute outage entirely.\ndiPantau offers WhatsApp alerts from Rp50,000 a month, checks from Jakarta and SSL warnings on every plan.",
+    "seo_title": "UptimeRobot Alternatives for Businesses in Indonesia",
+    "seo_desc": "UptimeRobot alternatives compared: Better Stack, Uptime Kuma and diPantau. Check intervals, WhatsApp alerts, SSL warnings and pricing in Indonesian Rupiah.",
+    "body_file": "ur.en.md"
+   }
+  },
+  {
+   "slug": "ssl-adalah",
+   "category": "Panduan",
+   "tags": "ssl, sertifikat ssl, https, letsencrypt, ssl kedaluwarsa",
+   "cover": "ssl-cover.png",
+   "files": "sl",
+   "status": "published",
+   "publish_at": "2027-01-07T08:00:00+07:00",
+   "id": {
+    "title": "SSL Adalah: Fungsi, Jenis, dan Cara Cek Sertifikat Kedaluwarsa",
+    "excerpt": "SSL adalah teknologi yang mengenkripsi koneksi website. Pahami fungsi dan jenis sertifikat SSL, masa berlakunya yang makin pendek, dan cara mencegah kedaluwarsa.",
+    "points": "SSL, kini bernama TLS, mengenkripsi koneksi dan membuktikan identitas website lewat sertifikat.\nGembok hanya berarti koneksi terenkripsi, bukan jaminan website itu jujur.\nMasa berlaku maksimal sertifikat turun ke 200 hari pada 2026, 100 hari pada 2027, dan 47 hari pada 2029.\nSertifikat Let’s Encrypt berlaku 64 hari mulai 10 Februari 2027, jadi perpanjangan harus otomatis dan dipantau.",
+    "seo_title": "SSL Adalah: Fungsi, Jenis, dan Cara Cek Kedaluwarsa",
+    "seo_desc": "SSL adalah enkripsi yang mengamankan website. Pahami fungsi dan jenis sertifikat SSL, masa berlaku yang makin pendek, dan cara cek sertifikat kedaluwarsa.",
+    "body_file": "sl.id.md"
+   },
+   "en": {
+    "title": "What Is SSL? Uses, Types and How to Check for an Expired Certificate",
+    "excerpt": "SSL encrypts the connection to a website. What SSL certificates do, the main types, their shrinking lifetimes and how to stop one from expiring.",
+    "points": "SSL, now called TLS, encrypts the connection and proves a website’s identity through a certificate.\nThe padlock only means the connection is encrypted, not that the site is honest.\nMaximum certificate lifetime drops to 200 days in 2026, 100 days in 2027 and 47 days in 2029.\nLet’s Encrypt certificates last 64 days from 10 February 2027, so renewal must be automatic and monitored.",
+    "seo_title": "What Is SSL? Uses, Types and Checking Expiry",
+    "seo_desc": "SSL is the encryption that secures websites. Learn what SSL certificates do, the main types, their shrinking lifetimes and how to check for expired ones.",
+    "body_file": "sl.en.md"
+   }
+  },
+  {
+   "slug": "penyebab-website-down",
+   "category": "Panduan",
+   "tags": "website down, penyebab website down, server down, dns, uptime",
+   "cover": "wd-cover.png",
+   "files": "wd",
+   "status": "published",
+   "publish_at": "2027-01-08T08:00:00+07:00",
+   "id": {
+    "title": "Website Down: 12 Penyebab Paling Umum dan Cara Mengatasinya",
+    "excerpt": "Dari domain kedaluwarsa sampai gangguan Google 21 Desember 2026: 12 penyebab website down, gejalanya, dan urutan langkah untuk mengatasinya.",
+    "points": "Penyebab website down bisa ada di domain, DNS, SSL, server, aplikasi, serangan siber, atau layanan pihak ketiga.\nLayanan Google sempat sulit diakses di Indonesia pada 21 Desember 2026 selama sekitar dua setengah jam.\nPerbaiki dari lapisan paling dasar dan tanyakan dulu apa yang terakhir berubah.\nPemantauan setiap menit dari Jakarta memberi tahu Anda sebelum pelanggan mengeluh.",
+    "seo_title": "Website Down: 12 Penyebab dan Cara Mengatasinya",
+    "seo_desc": "Kenapa website down? 12 penyebab paling umum, dari domain dan DNS sampai DDoS dan gangguan cloud, lengkap dengan gejala dan langkah cepat mengatasinya.",
+    "body_file": "wd.id.md"
+   },
+   "en": {
+    "title": "Website Down: 12 Common Causes and How to Fix Them",
+    "excerpt": "From expired domains to Google’s 21 December 2026 outage in Indonesia: 12 reasons websites go down, what they look like and the steps to fix them.",
+    "points": "Downtime can start at the domain, DNS, SSL, server, application, a cyberattack or a third-party service.\nGoogle services were hard to reach in Indonesia for about two and a half hours on 21 December 2026.\nFix from the bottom layer up, and ask first what changed last.\nOne-minute monitoring from Jakarta tells you before customers complain.",
+    "seo_title": "Website Down: 12 Common Causes and How to Fix Them",
+    "seo_desc": "Why do websites go down? The 12 most common causes, from domains and DNS to DDoS and cloud outages, with the symptoms and quick steps to fix each one.",
+    "body_file": "wd.en.md"
    }
   }
  ]
