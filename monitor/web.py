@@ -218,7 +218,8 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
         if user and request.path.startswith("/app") and lg["tracking"].get("meta_pixel"):
             evs = metapixel.browser_events(store, user["id"])
             if evs:  # the pixel loads in the dashboard only to fire these, and only with marketing consent
-                ctx.update(tracking={**ctx["tracking"], "meta_pixel": lg["tracking"]["meta_pixel"]}, px_events=json.dumps(evs))
+                ctx.update(tracking={**ctx["tracking"], "meta_pixel": lg["tracking"]["meta_pixel"],
+                                     "google_ads": lg["tracking"].get("google_ads") or ""}, px_events=json.dumps(evs))
                 request["px_allow"] = True
         resp = web.Response(text=env.get_template(template).render(**ctx), content_type="text/html", status=status)
         resp.headers["Content-Language"] = lang

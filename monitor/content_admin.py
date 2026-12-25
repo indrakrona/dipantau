@@ -499,6 +499,9 @@ def routes(c):
         elif which == "tracking":
             ga = (data.get("ga4") or "").strip().upper()
             px = re.sub(r"\s", "", data.get("meta_pixel") or "")
+            gads = re.sub(r"\s", "", data.get("google_ads") or "")
+            if gads and not legal.GADS_RE.match(gads):
+                c.redirect("/app/admin/legal#tracking", notice=t(lang, "lg_err_gads"))
             if ga and not legal.GA_RE.match(ga):
                 c.redirect("/app/admin/legal#tracking", notice=t(lang, "lg_err_ga"))
             if px and not legal.PIXEL_RE.match(px):
@@ -510,7 +513,7 @@ def routes(c):
                 store.set_setting("meta_capi_token", "")
             store.set_setting("meta_capi_test_code", re.sub(r"[^A-Za-z0-9]", "", data.get("capi_test") or "")[:32])
             before = legal.categories(store)
-            lg["tracking"] = {"ga4": ga, "meta_pixel": px}
+            lg["tracking"] = {"ga4": ga, "meta_pixel": px, "google_ads": gads}
             legal.save(store, lg)
             if legal.categories(store) != before:  # new kinds of cookies: ask everyone again
                 lg["banner"]["version"] = int(lg["banner"].get("version") or 1) + 1

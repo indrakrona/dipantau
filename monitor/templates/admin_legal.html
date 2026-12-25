@@ -59,6 +59,7 @@
     <p class="small muted">{{ tr('lg_tracking_p') }}</p>
     <div class="field"><label for="ga4">{{ tr('lg_ga') }}</label><input id="ga4" name="ga4" type="text" class="mono" placeholder="G-XXXXXXXXXX" value="{{ lg.tracking.ga4 }}" pattern="[Gg]-[A-Za-z0-9]{4,12}"></div>
     <div class="field"><label for="meta_pixel">{{ tr('lg_px') }}</label><input id="meta_pixel" name="meta_pixel" type="text" class="mono" inputmode="numeric" placeholder="123456789012345" value="{{ lg.tracking.meta_pixel }}" pattern="[0-9 ]{8,24}"></div>
+    <div class="field"><label for="google_ads">{{ tr('lg_gads') }}</label><input id="google_ads" name="google_ads" type="text" class="mono" placeholder="AW-123456789/AbCdEfGh" value="{{ lg.tracking.google_ads }}" pattern="AW-[0-9]{6,14}/[A-Za-z0-9_\-]{6,40}"><span class="hint">{{ tr('lg_gads_hint') }}</span></div>
     <div class="field"><label for="capi_token">{{ tr('lg_capi') }}</label>
       <input id="capi_token" name="capi_token" type="password" class="mono" autocomplete="off" placeholder="{{ tr('lg_capi_set') if capi_set else 'EAAG…' }}">
       <span class="hint">{{ tr('lg_capi_hint') }}</span>

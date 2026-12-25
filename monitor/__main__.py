@@ -29,6 +29,8 @@ async def serve():
     bl.apply_settings(store)
     from . import metapixel
     metapixel.seed(store)
+    from . import ga
+    ga.seed_google_ads(store)
     from . import site
     cfg.COMPANY_NAME = site.profile(store)["legal_name"]
     if not store.has_admin():

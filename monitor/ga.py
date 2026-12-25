@@ -11,9 +11,16 @@ GA4 is otherwise off in the dashboard. Nothing personal is sent: no e-mail, name
 """
 
 import json
+import logging
 import time
 
 from . import legal
+
+log = logging.getLogger(__name__)
+
+# Google Ads "Sign-up" conversion (account 493-292-2666), fired in the browser with marketing consent
+SEED_GOOGLE_ADS = "AW-18643221266/r-IYCOW90dQdEJL247lF"
+GADS_SEED_KEY = "google_ads_seeded"
 
 MAX_AGE = 30 * 86400
 
@@ -63,3 +70,19 @@ def check_activations(store):
         if track(store, uid, "site_activated"):
             n += 1
     return n
+
+
+def seed_google_ads(store):
+    """Once: switch the Google Ads sign-up conversion on if none is set. A new marketing vendor asks everyone again."""
+    if store.get_setting(GADS_SEED_KEY):
+        return
+    store.set_setting(GADS_SEED_KEY, "1")
+    lg = legal.get(store)
+    if lg["tracking"].get("google_ads"):
+        return
+    lg = json.loads(json.dumps(lg))
+    lg["tracking"]["google_ads"] = SEED_GOOGLE_ADS
+    lg["banner"]["version"] = int(lg["banner"].get("version") or 1) + 1
+    lg["cookies"]["updated"] = time.time()
+    legal.save(store, lg)
+    log.info("Google Ads conversion %s switched on", SEED_GOOGLE_ADS)

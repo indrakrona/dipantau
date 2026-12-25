@@ -15,6 +15,7 @@ CONSENT_COOKIE = "consent"
 CONSENT_DAYS = 180
 GA_RE = re.compile(r"^G-[A-Z0-9]{4,12}$")
 PIXEL_RE = re.compile(r"^\d{8,20}$")
+GADS_RE = re.compile(r"^AW-\d{6,14}/[A-Za-z0-9_-]{6,40}$")  # Google Ads conversion: "AW-123456789/label"
 
 PRIVACY_ID = """Kebijakan Privasi ini menjelaskan bagaimana **{company}** ("kami") mengumpulkan, menggunakan, menyimpan, dan melindungi data pribadi Anda saat Anda menggunakan **{site}** (website, dasbor, dan layanan notifikasinya). Kami memproses data pribadi dengan mengacu pada Undang-Undang Nomor 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU PDP) dan peraturan terkait.
 
@@ -406,7 +407,7 @@ DEFAULTS = {
     "cookies": {"id": COOKIES_ID, "en": COOKIES_EN, "updated": 0},
     "referral": {"id": REFERRAL_ID, "en": REFERRAL_EN, "updated": 0, "version": 1},
     "banner": {"enabled": True, "text_id": "", "text_en": "", "version": 1},
-    "tracking": {"ga4": "", "meta_pixel": ""},
+    "tracking": {"ga4": "", "meta_pixel": "", "google_ads": ""},
 }
 
 _cache = {"t": 0, "v": None}
@@ -438,7 +439,7 @@ def categories(store):
     cats = []
     if t.get("ga4"):
         cats.append("analytics")
-    if t.get("meta_pixel"):
+    if t.get("meta_pixel") or t.get("google_ads"):
         cats.append("marketing")
     return cats
 
@@ -468,6 +469,10 @@ def cookie_rows(store, lang):
         rows += [("_fbp", "Pemasaran" if I else "Marketing", "Meta",
                   "Mengukur efektivitas iklan di Facebook dan Instagram." if I else "Measures the effectiveness of Facebook and Instagram ads.",
                   "90 hari" if I else "90 days")]
+    if t.get("google_ads"):
+        rows += [("_gcl_au, _gcl_aw", "Pemasaran" if I else "Marketing", "Google Ads",
+                  "Mengukur pendaftaran yang berasal dari iklan Google." if I else "Measures sign-ups that come from Google ads.",
+                  "90 hari" if I else "90 days")]
     return rows
 
 
@@ -487,7 +492,8 @@ def render(store, which, lang, profile):
     doc = get(store)[which]
     text = doc.get(lang) or DEFAULTS[which][lang]
     t = get(store)["tracking"]
-    tools = [n for n, on in (("Google Analytics (Google)", t.get("ga4")), ("Meta Pixel (Meta)", t.get("meta_pixel"))) if on]
+    tools = [n for n, on in (("Google Analytics (Google)", t.get("ga4")), ("Meta Pixel (Meta)", t.get("meta_pixel")),
+                                        ("Google Ads (Google)", t.get("google_ads"))) if on]
     if lang == "id":
         tracking_line = (", ".join(tools) + ", hanya jika Anda menyetujuinya melalui pengaturan cookie.") if tools else \
             "saat ini kami tidak menggunakan alat analitik atau pemasaran pihak ketiga."
@@ -544,7 +550,13 @@ def csp_extra(store):
         script += ["https://connect.facebook.net"]
         connect += ["https://www.facebook.com", "https://connect.facebook.net"]
         img += ["https://www.facebook.com"]
-    return script, connect, img
+    if t.get("google_ads"):
+        script += ["https://www.googletagmanager.com", "https://www.googleadservices.com"]
+        connect += ["https://www.googletagmanager.com", "https://www.googleadservices.com", "https://www.google.com",
+                    "https://www.google.co.id", "https://*.doubleclick.net"]
+        img += ["https://www.googletagmanager.com", "https://www.googleadservices.com", "https://www.google.com",
+                "https://www.google.co.id", "https://*.doubleclick.net"]
+    return list(dict.fromkeys(script)), list(dict.fromkeys(connect)), list(dict.fromkeys(img))
 
 
 def ip_hash(ip):

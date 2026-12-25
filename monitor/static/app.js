@@ -290,7 +290,7 @@ document.querySelectorAll('[data-count]').forEach(function (el) {
 })();
 
 // Cookie banner and settings. Forms post to /consent (works without JS); with JS it happens in place.
-// Analytics (GA4) and marketing (Meta Pixel) scripts load only after consent for that category.
+// Analytics (GA4) and marketing (Meta Pixel, Google Ads) scripts load only after consent for that category.
 (function () {
   var banner = document.querySelector('[data-cookie-banner]'), dlg = document.querySelector('[data-cookie-dialog]');
   if (!dlg) return;
@@ -327,6 +327,24 @@ document.querySelectorAll('[data-count]').forEach(function (el) {
         });
       } catch (err) { /* ignore malformed */ }
       loadScript('https://connect.facebook.net/en_US/fbevents.js');
+    }
+    // Google Ads: keeps the ad click id on the public site; reports sign-ups from the dashboard's queued events
+    var aw = dlg.getAttribute('data-aw');
+    if (aw && c.marketing && !loaded.aw) {
+      loaded.aw = true;
+      var awId = aw.split('/')[0];
+      if (!window.gtag) {
+        window.dataLayer = window.dataLayer || [];
+        window.gtag = function () { window.dataLayer.push(arguments); };
+        window.gtag('js', new Date());
+      }
+      window.gtag('config', awId);
+      try {
+        JSON.parse(dlg.getAttribute('data-px-events') || '[]').forEach(function (e) {
+          if (e.name === 'CompleteRegistration') window.gtag('event', 'conversion', { send_to: aw, transaction_id: e.id });
+        });
+      } catch (err) { /* ignore malformed */ }
+      if (!loaded.ga) loadScript('https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(awId));
     }
   };
   var open = function () { if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', ''); };
