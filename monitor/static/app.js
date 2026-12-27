@@ -440,7 +440,7 @@ document.querySelectorAll('[data-count]').forEach(function (el) {
     var sum = d.querySelector('summary'), timer;
     var sync = function () { sum.setAttribute('aria-expanded', d.open ? 'true' : 'false'); };
     sync();
-    d.addEventListener('toggle', sync);
+    d.addEventListener('toggle', function () { sync(); if (d.open) menus.forEach(function (o) { if (o !== d) o.open = false; }); });
     d.addEventListener('mouseenter', function () { if (!desktop.matches) return; clearTimeout(timer); d.open = true; });
     d.addEventListener('mouseleave', function () { if (!desktop.matches) return; timer = setTimeout(function () { d.open = false; }, 180); });
     d.addEventListener('keydown', function (e) { if (e.key === 'Escape' && d.open) { d.open = false; sum.focus(); } });

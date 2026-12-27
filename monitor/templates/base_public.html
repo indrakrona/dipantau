@@ -10,7 +10,52 @@
     <label for="navtoggle" class="nav-burger" aria-label="Menu">{{ ic.icon('menu', 22) }}</label>
     <div class="nav-panel">
       <div class="links">
-        <a href="/#features">{{ tr('nav_features') }}</a>
+        {% set mf_groups = [
+          (tr('mf_g1'), [('clock', tr('mf_check_t'), tr('mf_check_d'), '/#features'),
+                         ('shield-check', tr('mf_confirm_t'), tr('mf_confirm_d'), '/#features'),
+                         ('lock', tr('mf_ssl_t'), tr('mf_ssl_d'), '/#features'),
+                         ('eye', tr('mf_kw_t'), tr('mf_kw_d'), '/#features')]),
+          (tr('mf_g2'), [('message', tr('mf_ch_t'), tr('mf_ch_d'), '/#alerts'),
+                         ('bell', tr('mf_esc_t'), tr('mf_esc_d'), '/#alerts'),
+                         ('users', tr('mf_team_t'), tr('mf_team_d'), '/#pricing')]),
+          (tr('mf_g3'), [('uptime', tr('mf_hist_t'), tr('mf_hist_d'), '/#features'),
+                         ('download', tr('mf_rep_t'), tr('mf_rep_d'), '/#features'),
+                         ('pulse', tr('mf_mcp_t'), tr('mf_mcp_d'), '/mcp-server')]),
+        ] %}
+        <details class="mega mega-feat" data-mega>
+          <summary>{{ tr('nav_features') }}{{ ic.icon('chevron-down', 16, 'mega-chev') }}</summary>
+          <div class="mega-panel">
+            <div class="mega-in mf-in">
+              <div class="mf-cols">
+                {% for g, items in mf_groups %}
+                <div class="mf-col">
+                  <p class="mf-group">{{ g }}</p>
+                  <ul class="mf-list">
+                    {% for icn, t, d, href in items %}
+                    <li><a class="mf-item" href="{{ href }}{{ '?lang=en' if lang == 'en' and href.startswith('/mcp') }}"><span class="mf-ic">{{ ic.icon(icn, 18) }}</span><span class="mf-txt"><strong>{{ t }}</strong><span>{{ d }}</span></span></a></li>
+                    {% endfor %}
+                  </ul>
+                </div>
+                {% endfor %}
+              </div>
+              <aside class="mf-side on-night" aria-labelledby="mf-side-h">
+                <p class="mf-side-k">{{ tr('mf_side_k') }}</p>
+                <p class="mf-side-h" id="mf-side-h">{{ tr('mf_side_h') }}</p>
+                <ol class="mf-ladder">
+                  <li><span class="mf-t">0:00</span><span class="mf-c">{{ tr('mf_l0') }}</span></li>
+                  <li><span class="mf-t">1:00</span><span class="mf-c">Telegram</span></li>
+                  <li><span class="mf-t">3:00</span><span class="mf-c">Email</span></li>
+                  <li><span class="mf-t">5:00</span><span class="mf-c">WhatsApp</span></li>
+                  <li class="mf-up"><span class="mf-t">{{ ic.icon('check-circle', 14) }}</span><span class="mf-c">{{ tr('mf_lup') }}</span></li>
+                </ol>
+                <div class="mf-side-cta">
+                  {% if allow_signup and not user %}<a class="btn sm mint" href="/signup">{{ tr('mf_cta') }}{{ ic.icon('arrow-right', 14) }}</a>{% endif %}
+                  <a class="mega-side-link" href="/#pricing">{{ tr('uc_compare') }}</a>
+                </div>
+              </aside>
+            </div>
+          </div>
+        </details>
         <a href="/#pricing">{{ tr('nav_pricing') }}</a>
         <details class="mega" data-mega>
           <summary {% if active == 'usecases' %}aria-current="page"{% endif %}>{{ tr('nav_usecases') }}{{ ic.icon('chevron-down', 16, 'mega-chev') }}</summary>
