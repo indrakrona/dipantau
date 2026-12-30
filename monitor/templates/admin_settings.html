@@ -96,7 +96,7 @@
     <div class="panel-body stack">
       <div class="chan"><span>{{ ic.icon('check-circle', 18) }} {{ tr('gw_bank') }}</span><span class="pill up">{{ tr('adm_channel_on') }}</span></div>
       <div class="chan"><span>{{ ic.icon('check-circle', 18) }} {{ tr('gw_qris') }}</span><span class="pill {{ 'up' if qris_enabled else 'paused' }}">{{ tr('adm_channel_on') if qris_enabled else tr('adm_channel_off') }}</span></div>
-      <div class="chan"><span>{{ ic.icon('link', 18) }} {{ tr('gw_midtrans') }}</span><span class="pill paused">{{ tr('adm_channel_off') }}</span></div>
+      <div class="chan"><span>{{ ic.icon('link', 18) }} Midtrans · {{ tr('mt_mode_' + mtc.mode) }}</span><a class="pill {{ 'up' if mtc.on and mtc.show and mtc.tested else 'paused' }}" href="#midtrans">{{ tr('adm_channel_on') if mtc.on and mtc.show and mtc.tested else (tr('mt_hidden') if mtc.on and not mtc.show else tr('mt_setup_below')) }}</a></div>
     </div>
   </section>
   <section class="card panel">
@@ -126,6 +126,33 @@
     {% if ga_api.property or ga_api.email %}
     <form method="post" action="/app/admin/ga"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="disconnect" value="1"><button class="btn ghost sm" type="submit">{{ tr('ga_disconnect') }}</button></form>
     {% endif %}
+  </div>
+</section>
+<section class="card panel" id="midtrans">
+  <div class="panel-head"><div><h2>Midtrans</h2><p class="small muted">{{ tr('mt_p') }}</p></div>
+    <span class="pill {{ 'up' if mtc.on and mtc.tested else 'paused' }}">{{ tr('mt_connected') if mtc.on and mtc.tested else tr('mt_not_connected') }}</span></div>
+  <div class="panel-body stack">
+    <form method="post" action="/app/admin/midtrans" class="stack">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="mt-row">
+        <span class="mt-lbl">{{ tr('mt_mode') }}</span>
+        <div class="seg" role="radiogroup" aria-label="{{ tr('mt_mode') }}">
+          {% for m in ['sandbox', 'production'] %}<label class="seg-opt"><input type="radio" name="mode" value="{{ m }}" {% if mtc.mode == m %}checked{% endif %}><span>{{ tr('mt_mode_' + m) }}</span></label>{% endfor %}
+        </div>
+        <label class="check"><input type="checkbox" name="show" value="1" {% if mtc.show %}checked{% endif %}> {{ tr('mt_show') }}</label>
+      </div>
+      <div class="grid2">
+        <div class="field"><label for="mt_server">Server key</label><input id="mt_server" name="server" type="password" autocomplete="new-password" spellcheck="false" placeholder="{{ mtc.server_hint if mtc.has_server else 'SB-Mid-server-…' }}"><span class="hint">{{ tr('mt_server_help') if not mtc.has_server else tr('mt_server_keep') }}</span></div>
+        <div class="field"><label for="mt_client">Client key</label><input id="mt_client" name="client" type="text" autocomplete="off" spellcheck="false" value="{{ mtc.client }}" placeholder="SB-Mid-client-…"></div>
+      </div>
+      <div class="field"><span class="mt-lbl">{{ tr('mt_notify_lbl') }}</span>
+        <div class="copyrow"><code>{{ base_url }}/billing/midtrans/notify</code><button class="btn sm ghost" type="button" data-copy="{{ base_url }}/billing/midtrans/notify" data-copied="{{ tr('copied') }}">{{ tr('copy') }}</button></div></div>
+      <div class="field"><span class="mt-lbl">{{ tr('mt_redirect_lbl') }}</span>
+        <div class="copyrow"><code>{{ base_url }}/app/billing</code><button class="btn sm ghost" type="button" data-copy="{{ base_url }}/app/billing" data-copied="{{ tr('copied') }}">{{ tr('copy') }}</button></div></div>
+      <p class="small muted">{{ tr('mt_steps') }}</p>
+      <div class="row-actions"><button class="btn" type="submit">{{ tr('mt_save') }}</button></div>
+    </form>
+    {% if mtc.has_server or mtc.client %}<form method="post" action="/app/admin/midtrans" data-confirm="{{ tr('mt_clear') }}?"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="clear" value="1"><button class="btn ghost sm" type="submit">{{ tr('mt_clear') }}</button></form>{% endif %}
   </div>
 </section>
 <section class="card panel" id="turnstile">

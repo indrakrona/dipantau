@@ -404,6 +404,33 @@ def routes(c):
             log(request, "turnstile", "keys saved" if abuse.turnstile(store)["on"] else "site key saved, secret missing")
         c.redirect("/app/admin/settings#turnstile", ok="1", notice=t(request["user"]["lang"], "ts_saved"))
 
+    async def midtrans_save(request):
+        need_admin(request)
+        data = await c.form(request)
+        c.check_csrf(request, data)
+        from . import midtrans as mt
+        lang = request["user"]["lang"]
+        back = "/app/admin/settings#midtrans"
+        if data.get("clear"):
+            mt.save(store, clear=True)
+            log(request, "midtrans", "keys removed")
+            c.redirect(back, msg="mt_cleared", ok="1")
+        mode = data.get("mode") if data.get("mode") in ("sandbox", "production") else mt.config(store)["mode"]
+        server = (data.get("server") or "").strip()
+        client = (data.get("client") or "").strip()
+        for k in (server, client):
+            if k and not re.fullmatch(r"[A-Za-z0-9_\-]{10,120}", k):
+                c.redirect(back, msg="mt_mismatch")
+        if mt.key_mode_mismatch(mode, server or mt.config(store)["server"]) or (client and client.startswith("SB-") != (mode == "sandbox")):
+            c.redirect(back, msg="mt_mismatch")
+        mt.save(store, mode=mode, server=server or None, client=client, show=data.get("show") == "1")
+        log(request, "midtrans", f"saved ({mode}{', server key replaced' if server else ''})")
+        ok, why = await mt.test(c.notifier.session, store)
+        mt.save(store, tested=time.time() if ok else None)
+        if ok:
+            c.redirect(back, msg="mt_test_ok", ok="1")
+        c.redirect(back, msg="mt_test_net" if why == "network" else "mt_test_bad")
+
     # settings ----------------------------------------------------------------
     async def settings_page(request):
         need_admin(request)
@@ -417,6 +444,7 @@ def routes(c):
             wa_number=cfg.WHATSAPP_NUMBER, tg_bot=cfg.TELEGRAM_BOT_USERNAME, smtp_from=cfg.SMTP_FROM,
             rev=cfg.DEPLOY_REV if hasattr(cfg, "DEPLOY_REV") else "", base_url=cfg.BASE_URL,
             notice=request.query.get("notice"), reset=store.billing_reset_counts(), backups=[b | {'when': c.fmt_time(b['mtime']), 'kb': max(1, b['size'] // 1024)} for b in bk.listing()[:14]], backup_keep=bk.KEEP, backup_hour=bk.HOUR, ga_api=gr.public_info(store), caps=__import__('monitor.abuse', fromlist=['caps']).caps(store), ts={k: v for k, v in __import__('monitor.abuse', fromlist=['turnstile']).turnstile(store).items() if k != 'secret'}, ga_tag=__import__('monitor.legal', fromlist=['get']).get(store)['tracking'].get('ga4', ''),
+            mtc=__import__('monitor.midtrans', fromlist=['public']).public(store),
         )
 
     async def settings_save(request):
@@ -671,6 +699,7 @@ def routes(c):
         web.post("/app/admin/backups/now", backup_now),
         web.post("/app/admin/ga", ga_connect),
         web.post("/app/admin/turnstile", turnstile_save),
+        web.post("/app/admin/midtrans", midtrans_save),
         web.get("/app/admin/backups/{name}", backup_download),
         web.post("/app/admin/settings/{which:billing|platform|escalation}", settings_save),
         web.get("/app/admin/log", activity),

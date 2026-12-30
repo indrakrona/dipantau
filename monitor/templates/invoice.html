@@ -41,14 +41,47 @@
         {% if inv.vat_dpp == '11/12' %}<tr class="tax-row"><td>{{ tr('vat_base') }}<div class="small muted">{{ tr('vat_base_why') }}</div></td><td class="r">{{ inv.vat_base_fmt }}</td></tr>{% endif %}
         <tr class="tax-row"><td>{{ tr('vat_line', rate=inv.vat_rate_fmt) }}{% if inv.vat_eff %}<div class="small muted">{{ tr('vat_eff', rate=inv.vat_eff) }}</div>{% endif %}</td><td class="r">{{ inv.vat_fmt }}</td></tr>
         {% endif %}
-        <tr><td>{{ tr('unique_code') }}<div class="small muted">{{ tr('unique_code_why') }}</div></td><td class="r">{{ inv.unique_code }}</td></tr>
+        {% if inv.unique_code %}<tr><td>{{ tr('unique_code') }}<div class="small muted">{{ tr('unique_code_why') }}</div></td><td class="r">{{ inv.unique_code }}</td></tr>{% endif %}
       </tbody>
       <tfoot><tr><th scope="row">{{ tr('col_total') }}</th><td class="r"><strong class="inv-total">{{ inv.total_fmt }}</strong></td></tr></tfoot>
     </table>
   </article>
 
-  {% if can_pay and owner.id == user.id %}
+  {% if online and online.state == 'paid' %}
   <aside class="inv-pay no-print">
+    <div class="mt-st mt-ok" role="status">{{ ic.icon('check-circle', 22) }}<div><h2>{{ tr('mt_paid_h') }}</h2>
+      <p>{{ tr('mt_paid_p', amount=online.amount, method=online.method, when=online.when, plan=online.plan, until=online.until) }}</p>
+      {% if owner.id == user.id %}<div class="mt-act"><a class="btn sm" href="/app">{{ tr('mt_to_dash') }}</a><a class="btn sm ghost" href="#" data-print>{{ tr('mt_receipt') }}</a></div>{% endif %}</div></div>
+  </aside>
+  {% elif can_pay and owner.id == user.id %}
+  <aside class="inv-pay no-print">
+    {% if online %}
+    {% if online.state == 'waiting' %}
+    <div class="mt-st mt-wait" role="status">{{ ic.icon('clock', 22) }}<div><h2>{{ tr('mt_wait_h') }}</h2>
+      <p>{{ tr('mt_wait_p', method=online.method, amount=online.amount) }}{% if online.expiry %} {{ tr('mt_wait_exp', when=online.expiry) }}{% endif %}</p>
+      <div class="mt-act"><a class="btn sm" href="{{ online.url }}" rel="noopener">{{ tr('mt_continue') }}</a>
+        <form method="post" action="/app/billing/invoices/{{ inv.id }}/pay-online"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm ghost" type="submit">{{ tr('mt_other') }}</button></form></div></div></div>
+    {% else %}
+    {% if online.state == 'failed' %}
+    <div class="mt-st mt-bad" role="alert">{{ ic.icon('x-circle', 22) }}<div><h2>{{ tr('mt_fail_h') }}</h2><p>{{ tr('mt_fail_p') }}</p></div></div>
+    {% endif %}
+    <section class="mt-po">
+      <div class="mt-head"><h2>{{ tr('mt_po_h') }}</h2><span class="mt-fast">{{ tr('mt_fast') }}</span></div>
+      <div class="mt-amt"><span>{{ tr('mt_amount') }}</span><strong>{{ online.amount }}</strong></div>
+      <div class="mt-methods" aria-label="{{ tr('mt_methods') }}"><span>QRIS</span><span>GoPay</span><span>{{ tr('mt_card') }}</span></div>
+      <form method="post" action="/app/billing/invoices/{{ inv.id }}/pay-online">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="btn mt-go" type="submit">{{ tr('mt_pay_btn', amount=online.amount) if online.state != 'failed' else tr('mt_try_again') }}</button>
+      </form>
+      <p class="mt-note">{{ ic.icon('shield-check', 16) }}<span>{{ tr('mt_note') }}</span></p>
+      {% if online.saved %}<p class="mt-save">{{ tr('mt_saved_code', amount=online.saved) }}</p>{% endif %}
+      {% if online.sandbox %}<p class="mt-save mt-sbx">{{ tr('mt_sandbox_note') }}</p>{% endif %}
+    </section>
+    {% endif %}
+    <details class="mt-manual"{% if inv.status == 'rejected' or inv.proof_file %} open{% endif %}>
+      <summary><span>{{ tr('mt_manual_h') }}<small>{{ tr('mt_manual_p') }}</small></span>{{ ic.icon('chevron-down', 18, 'chev') }}</summary>
+      <div class="mt-manual-in">
+    {% endif %}
     <section class="card pay-card">
       <h2>{{ tr('how_to_pay') }}</h2>
       <div class="alert info verify-note" role="note">{{ ic.icon('clock', 18) }}<span>{{ tr('bill_verify_note') }}</span></div>
@@ -96,6 +129,7 @@
         <button class="btn" type="submit">{{ ic.icon('send', 18) }}{{ tr('send_proof') }}</button>
       </form>
     </section>
+    {% if online %}</div></details>{% endif %}
     <form method="post" action="/app/billing/invoices/{{ inv.id }}/cancel" data-confirm="{{ tr('cancel_invoice') }}?">
       <input type="hidden" name="csrf" value="{{ csrf }}"><button class="linkbtn danger" type="submit">{{ tr('cancel_invoice') }}</button>
     </form>

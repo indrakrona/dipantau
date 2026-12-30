@@ -27,6 +27,7 @@ from . import geo, legal, site
 from . import billing as bl
 from . import lifecycle as lc
 from . import abuse, ga, metapixel, perf, proofs
+from . import midtrans as mt
 from . import referral as rf
 from . import settings as cfg
 from .engine import build_alert, fmt_date, fmt_time, host_is_public, wa_lang, alert_lang
@@ -139,6 +140,7 @@ def chart_path(series, width=640, height=120, pad=8):
 
 def build_app(store, engine, notifier, billing=None, lifecycle=None):
     limiter = LoginLimiter()
+    mt.ensure_schema(store)
 
     def lang_of(request):
         """Logged-in users: their setting. Visitors: ?lang= (shareable/indexable URL) > their EN/ID choice (cookie)
@@ -270,10 +272,11 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
             sx, cx, fx = list(sx) + ["https://challenges.cloudflare.com"], list(cx) + ["https://challenges.cloudflare.com"], "frame-src https://challenges.cloudflare.com; "
         elif request.path.startswith("/insight/"):  # articles: YouTube videos load (privacy-enhanced) only on click
             fx = "frame-src https://www.youtube-nocookie.com; "
+        fa = (" " + mt._hosts("sandbox")[0] + " " + mt._hosts("production")[0]) if request.path.startswith("/app/billing/invoices/") else ""
         resp.headers.setdefault(
             "Content-Security-Policy",
             f"default-src 'self'; img-src 'self' data: {' '.join(ix)}; style-src 'self'; connect-src 'self' {' '.join(cx)}; "
-            f"font-src 'self'; script-src 'self' {' '.join(sx)}; {fx}form-action 'self'; frame-ancestors 'none'".replace("  ", " "),
+            f"font-src 'self'; script-src 'self' {' '.join(sx)}; {fx}form-action 'self'{fa}; frame-ancestors 'none'".replace("  ", " "),
         )
         if request.path.startswith("/app"):
             resp.headers.setdefault("Cache-Control", "no-store")
@@ -1686,9 +1689,94 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
             raise web.HTTPNotFound()
         owner = store.user(inv["user_id"])
         lang = user["lang"]
+        back = request.query.get("mt")
+        if back and mt.config(store)["on"]:
+            row = mt.tx(store, back)
+            if row and row["invoice_id"] == inv["id"]:
+                try:
+                    await mt.sync(notifier.session, store, back, mt_paid)
+                except Exception:
+                    log.exception("Midtrans status check on return failed")
+                inv = store.invoice(inv["id"], None if user["is_admin"] else user["id"])
         return render(request, "invoice.html", status, page="billing", inv=invoice_view(inv, lang), owner=owner,
                       banks=bank_accounts(), qris=qris_info(), error=error, can_pay=inv["status"] in ("open", "rejected"),
-                      company=site.profile(store)["legal_name"])
+                      company=site.profile(store)["legal_name"], online=online_view(inv, lang))
+
+    def online_view(inv, lang):
+        """What the invoice page shows for Midtrans: offer, waiting, failed or paid."""
+        on = mt.enabled(store)
+        row = mt.latest(store, inv["id"])
+        if inv["status"] == "paid" and inv["method"] == "midtrans":
+            d = json.loads(row["detail"] or "{}") if row else {}
+            return {"state": "paid", "method": mt.method_name(row["payment_type"] if row else ""),
+                    "amount": bl.rupiah(inv["total"]), "when": fmt_time(inv["paid_at"]) if inv["paid_at"] else "",
+                    "until": fmt_date(inv["period_end"], lang) if inv["period_end"] else "", "plan": bl.PLAN_NAMES.get(inv["plan"], inv["plan"])}
+        if not on or inv["status"] not in ("open", "rejected"):
+            return None
+        out = {"state": "offer", "amount": bl.rupiah(mt.gross_for(inv)), "saved": bl.rupiah(inv["unique_code"]) if inv["unique_code"] else "",
+               "sandbox": mt.config(store)["mode"] == "sandbox"}
+        if row and row["status"] == "pending":
+            d = json.loads(row["detail"] or "{}")
+            exp = ""
+            try:  # Midtrans gives "YYYY-MM-DD HH:MM:SS" in Jakarta time
+                exp = fmt_time(dt.datetime.strptime(d.get("expiry_time", "")[:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=cfg.TZ).timestamp())
+            except (ValueError, TypeError):
+                pass
+            out.update(state="waiting", method=mt.method_name(row["payment_type"]), expiry=exp, url=row["redirect_url"])
+        elif row and row["status"] in mt.FAILED_STATES and row["updated"] > time.time() - 3 * 86400:
+            out.update(state="failed")
+        return out
+
+    def mt_paid(inv, row, st):
+        """A verified Midtrans settlement: the invoice is paid for the amount charged (no unique code)."""
+        store.set_invoice(inv["id"], method="midtrans", gateway_ref=row["order_id"], total=row["gross"], unique_code=0)
+        inv = store.invoice(inv["id"])
+        end = bl.apply_payment(store, inv)
+        owner = store.user(inv["user_id"])
+        olang = owner["lang"]
+        log.info("Midtrans payment %s settled %s via %s", row["order_id"], inv["number"], row["payment_type"] or st.get("payment_type"))
+        if billing:
+            kw = dict(app=cfg.APP_NAME, name=owner["name"], total=bl.rupiah(inv["total"]), number=inv["number"],
+                      plan=bl.PLAN_NAMES[inv["plan"]], date=fmt_date(end, olang))
+            asyncio.create_task(billing.email(owner["email"], t(olang, "bn_paid_s", **kw), t(olang, "bn_paid_t", **kw)))
+            asyncio.create_task(billing.tell_admins(f"Midtrans: {inv['number']} paid", f"{owner['email']} paid {bl.rupiah(inv['total'])} "
+                                                    f"via {mt.method_name(row['payment_type'] or st.get('payment_type'))} ({row['order_id']})."))
+
+    async def pay_online(request):
+        user = request["user"]
+        data = await form(request)
+        check_csrf(request, data)
+        inv = store.invoice(int(request.match_info["id"]), user["id"])
+        if not inv or inv["status"] not in ("open", "rejected") or not mt.enabled(store):
+            raise web.HTTPNotFound()
+        if mt.gross_for(inv) < 1:
+            redirect(f"/app/billing/invoices/{inv['id']}")
+        label = f"diPantau {bl.PLAN_NAMES.get(inv['plan'], inv['plan'])} {t('en', 'cyc_yearly' if inv['months'] >= 12 else 'cyc_monthly')}"
+        try:
+            url = await mt.create(notifier.session, store, inv, user, bl.PLAN_NAMES.get(inv["plan"]), label)
+        except Exception:
+            log.exception("Midtrans: could not start payment for %s", inv["number"])
+            redirect(f"/app/billing/invoices/{inv['id']}", msg="mt_err")
+        raise web.HTTPSeeOther(url)
+
+    async def midtrans_notify(request):
+        """Midtrans HTTP notification. Signature first, then the Status API decides; always answer 200 once handled."""
+        try:
+            p = await request.json()
+        except Exception:
+            return web.Response(status=400, text="bad json")
+        if not isinstance(p, dict) or not mt.signature_ok(store, p):
+            log.warning("Midtrans notification with a bad signature for %s from %s", str(p.get("order_id") if isinstance(p, dict) else "")[:60], client_ip(request))
+            return web.Response(status=403, text="bad signature")
+        oid = str(p.get("order_id", ""))
+        if not mt.tx(store, oid):
+            return web.Response(text="unknown order")  # e.g. Midtrans's own test notification
+        try:
+            await mt.sync(notifier.session, store, oid, mt_paid)
+        except Exception:
+            log.exception("Midtrans notification %s could not be processed", oid)
+            return web.Response(status=500, text="retry")
+        return web.Response(text="ok")
 
     async def invoice_cancel(request):
         user = request["user"]
@@ -1955,6 +2043,8 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
         web.post(r"/app/billing/invoices/{id:\d+}/proof", proof_upload),
         web.get(r"/app/billing/invoices/{id:\d+}/proof", proof_file),
         web.post(r"/app/billing/invoices/{id:\d+}/cancel", invoice_cancel),
+        web.post(r"/app/billing/invoices/{id:\d+}/pay-online", pay_online),
+        web.post("/billing/midtrans/notify", midtrans_notify),
         web.get("/app/admin/billing", admin_billing),
         web.get("/app/billing/qris", qris_image),
         web.post("/app/admin/qris", admin_qris),
@@ -1989,7 +2079,7 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
     return app
 
 
-_MSG_KEYS = {"bulk_check", "bulk_pause", "bulk_resume", "ev_done", "fp_done", "um_reset_sent", "um_verify_sent", "um_verified", "ev_resent", "al_saved", "ga_connected", "ga_disconnected", "bk_done", "rst_done", "site_added", "saved", "pw_changed", "msg_invoice_made", "msg_switch_set", "msg_cancelled",
+_MSG_KEYS = {"mt_err", "mt_saved", "mt_test_ok", "mt_test_bad", "mt_test_net", "mt_mismatch", "mt_cleared", "bulk_check", "bulk_pause", "bulk_resume", "ev_done", "fp_done", "um_reset_sent", "um_verify_sent", "um_verified", "ev_resent", "al_saved", "ga_connected", "ga_disconnected", "bk_done", "rst_done", "site_added", "saved", "pw_changed", "msg_invoice_made", "msg_switch_set", "msg_cancelled",
              "msg_proof_sent", "adm_approved", "adm_rejected", "adm_saved", "adm_deleted", "adm_deleted_article", "media_uploaded", "media_deleted",
              "promo_created", "promo_applied", "ref_payout_requested", "rj_welcome", "promo_applied_inv", "kyc_saved", "inc_note_saved", "inc_ack_done",
              "msg_trial_started", "lc_test_sent", "lc_test_failed"}

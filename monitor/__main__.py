@@ -58,8 +58,16 @@ async def serve():
         channels = [c for c in ("whatsapp", "telegram", "email") if notifier.enabled(c)]
         log.info("%s running on :%d · alerts via %s · sign-up %s", cfg.APP_NAME, cfg.PORT,
                  ", ".join(channels) or "LOG ONLY (no channel configured)", "open" if cfg.ALLOW_SIGNUP else "closed")
-        log.info("Billing: bank transfer to %d account(s) · admins: %s", len(cfg.BANK_ACCOUNTS),
-                 ", ".join(cfg.ADMIN_EMAILS) or "NONE (set ADMIN_EMAILS)")
+        import json as _json
+        from . import midtrans as _mt
+        try:
+            banks = len(_json.loads(store.get_setting("bank_accounts") or "null") or cfg.BANK_ACCOUNTS)
+        except ValueError:
+            banks = len(cfg.BANK_ACCOUNTS)
+        admins = store.db.execute("SELECT COUNT(*) FROM users WHERE is_admin=1").fetchone()[0]
+        mtc = _mt.config(store)
+        log.info("Billing: bank transfer to %d account(s) · Midtrans %s · %d admin account(s)", banks,
+                 (mtc["mode"] + (" on" if mtc["on"] and mtc["show"] else " keys saved, hidden" if mtc["on"] else " off")), admins)
         tasks = [asyncio.create_task(c) for c in (
             engine.scheduler(), engine.ssl_loop(), engine.prune_loop(), engine.telegram_listener(), billing.loop(), lifecycle.loop(), backup.loop(), perf.loop(store))]
         stop = asyncio.Event()
