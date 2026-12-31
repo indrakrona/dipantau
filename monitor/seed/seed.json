@@ -139,6 +139,51 @@
    "Lapisan penyebab website down",
    "Ikon domain, DNS, server, aplikasi, SSL, dan lonjakan trafik",
    "Icons for domain, DNS, server, application, SSL and traffic spike"
+  ],
+  "kb-cover.png": [
+   "Kebocoran data - sampul",
+   "Ilustrasi tabung database yang retak dengan kotak merah bocor keluar",
+   "Illustration of a cracked database cylinder with red blocks leaking out"
+  ],
+  "kb-72jam.png": [
+   "Batas 3 x 24 jam pemberitahuan kebocoran data",
+   "Garis waktu jam 0 sampai 72 dengan tanda peringatan merah dan ikon amplop hijau",
+   "Timeline from hour 0 to 72 with a red warning mark and a green envelope icon"
+  ],
+  "mw-cover.png": [
+   "Monitoring website - sampul",
+   "Ilustrasi kartu dashboard dengan baris titik pengecekan hijau dan dua titik merah",
+   "Illustration of a dashboard card with rows of green check dots and two red dots"
+  ],
+  "mw-lapisan.png": [
+   "Lima hal yang dipantau di website",
+   "Ikon bola dunia, jam, gembok, kalender, dan halaman dokumen dengan titik hijau",
+   "Icons of a globe, clock, padlock, calendar and document page with green dots"
+  ],
+  "up-cover.png": [
+   "Uptime adalah - sampul",
+   "Ilustrasi cincin persentase hijau hampir penuh dengan potongan kecil merah",
+   "Illustration of an almost complete green percentage ring with a small red slice"
+  ],
+  "up-batas.png": [
+   "Batas downtime per bulan menurut tingkat uptime",
+   "Grafik batang: 432, 216, 43,2, 21,6, dan 4,32 menit untuk uptime 99 sampai 99,99 persen",
+   "Bar chart: 432, 216, 43.2, 21.6 and 4.32 minutes for 99 to 99.99 percent uptime"
+  ],
+  "up-batas-en.png": [
+   "Monthly downtime budget by uptime level (English)",
+   "Grafik batang: 432, 216, 43.2, 21.6, dan 4.32 menit untuk uptime 99 sampai 99.99 persen",
+   "Bar chart: 432, 216, 43.2, 21.6 and 4.32 minutes for 99 to 99.99 percent uptime"
+  ],
+  "wp-cover.png": [
+   "Website phishing - sampul",
+   "Ilustrasi dua jendela browser mirip, satu centang hijau dan satu silang merah",
+   "Illustration of two similar browser windows, one with a green tick and one with a red cross"
+  ],
+  "wp-langkah.png": [
+   "Empat langkah menghadapi situs palsu",
+   "Ikon kaca pembesar, perisai dengan silang merah, bendera, dan pengeras suara bernomor 1 sampai 4",
+   "Numbered icons of a magnifying glass, a shield with a red cross, a flag and a megaphone"
   ]
  },
  "articles": [
@@ -418,6 +463,106 @@
     "seo_title": "Website Down: 12 Common Causes and How to Fix Them",
     "seo_desc": "Why do websites go down? The 12 most common causes, from domains and DNS to DDoS and cloud outages, with the symptoms and quick steps to fix each one.",
     "body_file": "wd.en.md"
+   }
+  },
+  {
+   "slug": "kebocoran-data",
+   "category": "Keamanan",
+   "tags": "kebocoran data, data breach, UU PDP, PP 33 2026, keamanan siber",
+   "cover": "kb-cover.png",
+   "files": "kb",
+   "status": "published",
+   "publish_at": "2027-01-11T08:00:00+07:00",
+   "id": {
+    "title": "Kebocoran Data: Pengertian, Kasus di Indonesia, dan Cara Mencegah",
+    "excerpt": "Apa itu kebocoran data, pelajaran dari kasus Astro Desember 2026, kewajiban lapor 3 × 24 jam menurut UU PDP, dan langkah praktis untuk mencegahnya.",
+    "points": "Kebocoran data adalah terbukanya data pribadi atau rahasia kepada pihak yang tidak berhak.\nAstro mengonfirmasi insiden keamanan siber pada 28 Desember 2026 yang membuka nama, nomor telepon, dan email semua pelanggannya.\nUU PDP mewajibkan pemberitahuan tertulis paling lambat 3 × 24 jam; PP 33/2026 mulai berlaku 16 Januari 2027.\nIBM mencatat rata-rata biaya pelanggaran data global US$4,99 juta pada 2026, dengan phishing sebagai pintu masuk paling umum.",
+    "seo_title": "Kebocoran Data: Pengertian, Kasus, dan Cara Mencegah",
+    "seo_desc": "Apa itu kebocoran data? Pelajari kasus Astro 2026, kewajiban lapor 3 × 24 jam menurut UU PDP, aturan PP 33/2026, dan langkah praktis mencegahnya.",
+    "body_file": "kb.id.md"
+   },
+   "en": {
+    "title": "Data Breaches: What They Are, Indonesian Cases and How to Prevent Them",
+    "excerpt": "What a data breach is, lessons from the December 2026 Astro case, the 72-hour reporting duty under Indonesia’s PDP law, and practical prevention steps.",
+    "points": "A data breach is the exposure of personal or confidential data to someone who isn’t authorised.\nAstro confirmed a cyber incident on 28 December 2026 that exposed the names, phone numbers and emails of all its customers.\nIndonesia’s PDP law requires written notice within 3 × 24 hours; Government Regulation 33/2026 takes effect on 16 January 2027.\nIBM puts the 2026 global average cost of a breach at US$4.99 million, with phishing the most common way in.",
+    "seo_title": "Data Breach: Meaning, Indonesian Cases, Prevention",
+    "seo_desc": "What is a data breach? Lessons from the 2026 Astro case, the 72-hour duty under Indonesia’s PDP law, the new GR 33/2026 rules and practical prevention.",
+    "body_file": "kb.en.md"
+   }
+  },
+  {
+   "slug": "monitoring-website",
+   "category": "Panduan",
+   "tags": "monitoring website, uptime, website down, notifikasi, ssl",
+   "cover": "mw-cover.png",
+   "files": "mw",
+   "status": "published",
+   "publish_at": "2027-01-12T08:00:00+07:00",
+   "id": {
+    "title": "Monitoring Website: Panduan Lengkap untuk Pemilik Bisnis",
+    "excerpt": "Apa itu monitoring website, apa saja yang perlu dipantau, seberapa sering website harus dicek, dan cara memulainya dalam satu sore.",
+    "points": "Monitoring website mengecek ketersediaan, kecepatan, SSL, dan isi halaman secara otomatis, lalu mengirim notifikasi saat ada masalah.\nGangguan Biznet Gio (14 Desember 2026) dan Google di Indonesia (21 Desember 2026) menunjukkan masalah bisa datang dari luar website Anda.\nWebsite yang menghasilkan transaksi sebaiknya dicek setiap menit; blog cukup lima menit.\nKirim notifikasi ke aplikasi yang benar-benar dibaca tim, dengan satu penanggung jawab yang jelas.",
+    "seo_title": "Monitoring Website: Panduan Lengkap untuk Bisnis",
+    "seo_desc": "Panduan monitoring website: apa yang perlu dipantau, interval pengecekan ideal, cara kerja notifikasi, dan langkah memulai, termasuk pilihan gratis.",
+    "body_file": "mw.id.md"
+   },
+   "en": {
+    "title": "Website Monitoring: A Complete Guide for Business Owners",
+    "excerpt": "What website monitoring is, what to watch, how often to check and how to get started in a single afternoon.",
+    "points": "Website monitoring automatically checks availability, speed, SSL and page content, and alerts you when something breaks.\nThe Biznet Gio outage (14 December 2026) and Google’s disruption in Indonesia (21 December 2026) show problems can start outside your own site.\nSites that bring in sales should be checked every minute; a blog is fine at five minutes.\nSend alerts to the app your team actually reads, with one clear owner.",
+    "seo_title": "Website Monitoring: A Complete Guide for Businesses",
+    "seo_desc": "A practical guide to website monitoring: what to watch, ideal check intervals, how alerts work and how to start, including free options for small teams.",
+    "body_file": "mw.en.md"
+   }
+  },
+  {
+   "slug": "uptime-adalah",
+   "category": "Panduan",
+   "tags": "uptime, sla, uptime 99,9%, downtime, monitoring website",
+   "cover": "up-cover.png",
+   "files": "up",
+   "status": "published",
+   "publish_at": "2027-01-14T08:00:00+07:00",
+   "id": {
+    "title": "Uptime Adalah: Arti 99,9% dan Cara Menghitung SLA",
+    "excerpt": "Uptime 99,9% berarti sekitar 43 menit down per bulan. Tabel lengkap tingkat uptime, rumus menghitungnya, beda SLA dan SLO, serta contoh SLA AWS dan Google.",
+    "points": "Uptime adalah persentase waktu website bisa diakses dan berfungsi normal.\nUptime 99,9% berarti batas down sekitar 43 menit per bulan 30 hari atau 8 jam 46 menit per tahun.\nSLA memuat konsekuensi bila target tidak tercapai, biasanya berupa kredit layanan, bukan ganti rugi penjualan.\nUptime hosting 99,9% tidak menjamin website Anda online; ukur sendiri dari luar.",
+    "seo_title": "Uptime Adalah: Arti 99,9% dan Cara Menghitung SLA",
+    "seo_desc": "Apa arti uptime 99,9%? Tabel batas downtime per hari sampai per tahun, rumus menghitung uptime, beda SLA dan SLO, plus contoh SLA AWS dan Google.",
+    "body_file": "up.id.md"
+   },
+   "en": {
+    "title": "What Is Uptime? What 99.9% Means and How to Calculate an SLA",
+    "excerpt": "99.9% uptime means about 43 minutes of downtime a month. A full table of uptime levels, how to calculate them, SLA vs SLO, and real SLAs from AWS and Google.",
+    "points": "Uptime is the percentage of time a website is reachable and working normally.\n99.9% uptime allows about 43 minutes of downtime in a 30-day month, or 8 hours 46 minutes a year.\nAn SLA includes consequences for missed targets, usually service credits rather than payment for lost sales.\n99.9% hosting uptime doesn’t guarantee your site is online; measure it yourself from outside.",
+    "seo_title": "What Is Uptime? What 99.9% Means and How to Calculate",
+    "seo_desc": "What does 99.9% uptime mean? Downtime budgets per day to per year, the uptime formula, SLA vs SLO, and real SLA examples from AWS and Google Workspace.",
+    "body_file": "up.en.md"
+   }
+  },
+  {
+   "slug": "website-phishing",
+   "category": "Keamanan",
+   "tags": "website phishing, situs palsu, phishing, brand protection, keamanan website",
+   "cover": "wp-cover.png",
+   "files": "wp",
+   "status": "published",
+   "publish_at": "2027-01-15T08:00:00+07:00",
+   "id": {
+    "title": "Website Phishing: Cara Mengenali Situs Palsu yang Meniru Brand Anda",
+    "excerpt": "Cara mengenali situs palsu yang meniru bank, instansi, atau brand Anda, contoh kasus Desember 2026, cara mendeteksinya lebih cepat, dan ke mana melaporkannya.",
+    "points": "Website phishing meniru tampilan dan alamat situs asli untuk mencuri kata sandi, OTP, data kartu, atau uang.\nIDADX PANDI menandai 6.491 laporan phishing di semester I 2026; APWG mencatat 1,24 juta serangan phishing global di kuartal III 2026.\nIkon gembok tidak membuktikan situs asli; periksa ejaan domain huruf demi huruf.\nDomain .id yang terbukti bermasalah bisa ditangguhkan PANDI paling lama 24 jam.",
+    "seo_title": "Website Phishing: Cara Mengenali Situs Palsu",
+    "seo_desc": "Cara mengenali website phishing yang meniru brand Anda: trik domain palsu, contoh kasus di Indonesia, cara mendeteksi lebih cepat, dan tempat melapor.",
+    "body_file": "wp.id.md"
+   },
+   "en": {
+    "title": "Phishing Websites: How to Spot Fake Sites Copying Your Brand",
+    "excerpt": "How to recognise fake sites that copy banks, agencies or your own brand, recent Indonesian cases, how to find them sooner and where to report them.",
+    "points": "A phishing website copies the look and address of a real site to steal passwords, OTPs, card details or money.\nPANDI’s IDADX logged 6,491 phishing reports in the first half of 2026; APWG counted 1.24 million phishing attacks worldwide in Q3 2026.\nThe padlock icon doesn’t prove a site is genuine; check the domain letter by letter.\nA problematic .id domain can be suspended by PANDI within 24 hours.",
+    "seo_title": "Phishing Websites: How to Spot Fake Sites",
+    "seo_desc": "How to spot phishing websites that copy your brand: fake domain tricks, recent cases in Indonesia, ways to detect copycats sooner and where to report them.",
+    "body_file": "wp.en.md"
    }
   }
  ]
