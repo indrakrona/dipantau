@@ -2230,6 +2230,12 @@ S = {
     'mt_paid_p': ('{amount} via {method} on {when}. Your {plan} plan is active until {until}. A receipt is on its way to your e-mail.', '{amount} via {method} pada {when}. Paket {plan} Anda aktif sampai {until}. Tanda terima dikirim ke e-mail Anda.'),
     'mt_to_dash': ('Go to dashboard', 'Ke dasbor'),
     'mt_receipt': ('Print receipt', 'Cetak tanda terima'),
+    'saff_partner_h': ('You earn {pct}% of every invoice your referrals pay.', 'Anda mendapat {pct}% dari setiap tagihan yang dibayar referral Anda.'),
+    'saff_copy': ('Copy', 'Salin'),
+    'saff_copied': ('Copied ✓', 'Tersalin ✓'),
+    'saff_earned': ('Earned', 'Pendapatan'),
+    'saff_paying_k': ('Paying clients', 'Klien berbayar'),
+    'saff_paying_v': ('{n} of {m}', '{n} dari {m}'),
 }
 
 

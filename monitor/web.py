@@ -201,6 +201,7 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
                           for n in store.notifications_for(user["id"], 6)] if user and request.path.startswith("/app") else [],
             profile=site.profile(store), wa_digits=site.wa_digits,
             uc_menu=usecases.menu(lang) if not request.path.startswith("/app") else None,
+            side_aff=affiliate_banner(user, lang) if user and request.path.startswith("/app") and not request.path.startswith("/app/admin") else None,
             ref_partner=rf.is_active_partner(store, user["id"]) if user and request.path.startswith("/app") else False,
             ref_open=rf.conf(store)["enabled"] if user and request.path.startswith("/app") else False,
         )
@@ -1588,11 +1589,10 @@ def build_app(store, engine, notifier, billing=None, lifecycle=None):
             next_plan=nxt, options=options, invoices=[invoice_view(i, lang) for i in store.invoices_for(user["id"])],
             unpaid=store.unpaid_invoice(user["id"]), promo=promo_state(sub, lang),
             credit=bl.rupiah(sub["credit"]) if sub["credit"] else None,
-            aff=affiliate_banner(user, lang),
         )
 
     def affiliate_banner(user, lang):
-        """What the affiliate banner on Billing shows: an invitation, or the partner's link and earnings."""
+        """What the affiliate card in the dashboard sidebar shows: an invitation, or the partner's link and earnings."""
         c = rf.conf(store)
         if not c["enabled"]:
             return None

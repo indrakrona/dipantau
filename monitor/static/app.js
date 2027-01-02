@@ -631,16 +631,19 @@ document.querySelectorAll('.rm-custom').forEach(function (c) {
   });
 });
 
-// Billing: the affiliate banner can be hidden for 30 days (per browser).
+// Sidebar (and phone "More" sheet) affiliate card: can be hidden for 30 days (per browser).
 (function () {
-  var b = document.querySelector('[data-aff-dismissable]');
-  if (!b) return;
+  var cards = [].slice.call(document.querySelectorAll('[data-aff-dismissable]'));
+  if (!cards.length) return;
   var KEY = 'dp_aff_hidden_until';
-  try { if (+localStorage.getItem(KEY) > Date.now()) { b.hidden = true; return; } } catch (e) {}
-  var x = b.querySelector('[data-aff-close]');
-  if (x) x.addEventListener('click', function () {
-    b.hidden = true;
-    try { localStorage.setItem(KEY, String(Date.now() + 30 * 864e5)); } catch (e) {}
+  function hideAll() { cards.forEach(function (c) { c.hidden = true; }); }
+  try { if (+localStorage.getItem(KEY) > Date.now()) { hideAll(); return; } } catch (e) {}
+  cards.forEach(function (b) {
+    var x = b.querySelector('[data-aff-close]');
+    if (x) x.addEventListener('click', function () {
+      hideAll();
+      try { localStorage.setItem(KEY, String(Date.now() + 30 * 864e5)); } catch (e) {}
+    });
   });
 })();
 

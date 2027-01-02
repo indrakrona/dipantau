@@ -48,6 +48,32 @@
             <button role="menuitem" type="submit">{{ ic.icon('logout', 18) }}{{ tr('logout') }}</button>
           </form>
 {%- endmacro %}
+{% macro aff_card(a, where) -%}
+{% if a %}
+<section class="saff{{ ' is-partner' if a.partner }} saff-{{ where }}" aria-labelledby="saff-h-{{ where }}" {% if not a.partner %}data-aff-dismissable{% endif %}>
+  <svg class="saff-pulse" viewBox="0 0 240 26" preserveAspectRatio="none" aria-hidden="true"><path d="M0 18 H80 l5 -4 4 8 6 -18 6 22 5 -9 H150 l4 -3 4 6 5 -12 5 15 4 -6 H240"/></svg>
+  {% if not a.partner %}<button class="saff-x" type="button" data-aff-close aria-label="{{ tr('aff_hide') }}">{{ ic.icon('x', 14) }}</button>{% endif %}
+  <span class="saff-tag">{{ ic.icon('gift', 12) }}{{ tr('aff_tag') }}</span>
+  {% if a.partner %}
+  <p class="saff-h" id="saff-h-{{ where }}">{{ tr('saff_partner_h', pct=a.pct) }}</p>
+  <div class="saff-link">
+    <input type="text" readonly value="{{ a.url }}" aria-label="{{ tr('ref_your_link') }}">
+    <button class="btn sm" type="button" data-copy="{{ a.url }}" data-copied="{{ tr('saff_copied') }}">{{ tr('saff_copy') }}</button>
+  </div>
+  <dl class="saff-stats">
+    <div><dt>{{ tr('saff_earned') }}</dt><dd>{{ a.earned }}</dd></div>
+    <div><dt>{{ tr('saff_paying_k') }}</dt><dd>{{ tr('saff_paying_v', n=a.paying, m=a.invited) }}</dd></div>
+  </dl>
+  <a class="saff-more" href="/app/referral">{{ tr('aff_open') }}</a>
+  {% else %}
+  <p class="saff-h" id="saff-h-{{ where }}"><span class="saff-num">{{ a.pct }}%</span>{{ tr('aff_h_life') if a.lifetime else tr('aff_h_months', n=a.months) }}</p>
+  <p class="saff-calc">{{ tr('aff_calc_k', n=a.clients, plan=a.plan) }}<strong>{{ a.per_month }} <small>{{ tr('per_month') }}</small></strong></p>
+  <a class="btn saff-go" href="/app/referral#join">{{ tr('aff_join') }}</a>
+  <a class="saff-more" href="/app/referral">{{ tr('aff_how') }}</a>
+  {% endif %}
+</section>
+{% endif %}
+{%- endmacro %}
 <div class="shell panel-{{ panel }}">
   <aside class="side">
     <div class="side-top">
@@ -64,6 +90,7 @@
     <nav aria-label="Dashboard">
 {{ user_links() }}
     </nav>
+    {{ aff_card(side_aff, 'side') }}
     {% endif %}
   </aside>
 
@@ -100,6 +127,7 @@
         {% endif %}
         <div class="sheet-nav sheet-account">{{ account_links() }}</div>
         <div class="sheet-lang">{{ ui.lang_switch(lang, path, tr('language')) }}</div>
+        {% if panel != 'admin' %}{{ aff_card(side_aff, 'sheet') }}{% endif %}
       </div>
     </details>
   </nav>
